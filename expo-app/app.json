@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "BroPay",
+    "slug": "bropay-wallet",
+    "scheme": "bropay",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A0A0A",
+    "splash": {
+      "backgroundColor": "#0A0A0A",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.bropay.wallet"
+    },
+    "android": {
+      "package": "com.bropay.wallet",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#FFD600"
+      },
+      "permissions": [
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT"
+      ]
+    },
+    "plugins": [
+      "expo-web-browser",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow BroPay to unlock your wallet with Face ID."
+        }
+      ]
+    ]
+  }
+}

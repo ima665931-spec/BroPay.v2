@@ -1,0 +1,141 @@
+export type MainTab = 'home' | 'order' | 'portfolio' | 'wallet' | 'profile';
+
+export type AuthStage = 'splash' | 'onboarding' | 'auth' | 'app';
+
+export type TransactionType = 'deposit' | 'withdraw' | 'invest' | 'transfer' | 'returns';
+
+export type TransactionStatus = 'completed' | 'pending' | 'failed';
+
+export type TransactionFilter = 'all' | 'deposit' | 'invest' | 'withdraw' | 'transfer';
+
+export type RiskLevel = 'Low' | 'Moderate' | 'High';
+
+export type PlanCategory = 'All' | 'Fixed Yield' | 'Digital Gold' | 'Mutual Funds' | 'Equity';
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  initials: string;
+  phone: string;
+  upiId: string;
+  kycStatus: 'Verified' | 'Pending' | 'Under Review';
+  panMasked: string;
+  memberSince: string;
+  authProvider: 'Google';
+}
+
+export interface InvestmentPlan {
+  id: string;
+  name: string;
+  shortName: string;
+  category: Exclude<PlanCategory, 'All'>;
+  roiPct: number;
+  unitPrice: number;
+  unitLabel: string;
+  durationMonths: number;
+  durationLabel: string;
+  risk: RiskLevel;
+  minAmount: number;
+  lockInLabel: string;
+  rating: string;
+  investorsCount: string;
+  description: string;
+  highlights: string[];
+  payoutFrequency: string;
+}
+
+export type AlertMetric = 'roi' | 'price';
+export type AlertDirection = 'above' | 'below';
+export type AlertStatus = 'active' | 'triggered' | 'paused';
+
+export interface PriceAlert {
+  id: string;
+  planId: string;
+  planName: string;
+  metric: AlertMetric;
+  direction: AlertDirection;
+  threshold: number;
+  status: AlertStatus;
+  createdAt: string;
+  triggeredAt?: string;
+  triggeredValue?: number;
+}
+
+export interface ActiveInvestment {
+  id: string;
+  planId: string;
+  planName: string;
+  category: Exclude<PlanCategory, 'All'>;
+  investedAmount: number;
+  currentValue: number;
+  roiPct: number;
+  startDate: string;
+  maturityDate: string;
+  dayChangeAmount: number;
+  risk: RiskLevel;
+  units?: number;
+}
+
+export interface Transaction {
+  id: string;
+  referenceId: string;
+  title: string;
+  subtitle: string;
+  type: TransactionType;
+  amount: number;
+  status: TransactionStatus;
+  timestamp: string;
+  dateLabel: string;
+  paymentMethod: string;
+  counterparty?: string;
+  note?: string;
+}
+
+export interface PaymentMethod {
+  id: string;
+  kind: 'upi' | 'bank' | 'card';
+  label: string;
+  identifier: string;
+  isPrimary: boolean;
+  provider: string;
+}
+
+export interface PromoBanner {
+  id: string;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  targetTab: MainTab;
+  targetPlanId?: string;
+  accentVariant: 'gold' | 'carbon' | 'amber';
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  timeAgo: string;
+  category: 'wallet' | 'investment' | 'security' | 'promo';
+  read: boolean;
+}
+
+export interface StatusResult {
+  success: boolean;
+  actionType: 'deposit' | 'withdraw' | 'invest' | 'transfer' | 'redeem';
+  title: string;
+  subtitle: string;
+  amount: number;
+  referenceId: string;
+  timestamp: string;
+  paymentMethod: string;
+  errorReason?: string;
+}
+
+export interface AppSettings {
+  biometricLock: boolean;
+  pushAlerts: boolean;
+  twoFactorEnabled: boolean;
+  autoReinvestDividends: boolean;
+}
