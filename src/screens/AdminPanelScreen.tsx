@@ -224,24 +224,24 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   };
 
   const statusColorClass = (status: UserAccountStatus) => {
-    if (status === 'active') return 'text-emerald-400';
-    if (status === 'blocked') return 'text-amber-400';
-    return 'text-red-400';
+    if (status === 'active') return 'text-emerald-600';
+    if (status === 'blocked') return 'text-amber-700';
+    return 'text-red-600';
   };
 
   return (
-    <div className="space-y-6 max-w-full overflow-x-hidden" data-testid="admin-panel-screen">
+    <div className="space-y-4 max-w-full overflow-x-hidden" data-testid="admin-panel-screen">
       {/* Admin Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-neutral-800">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-neutral-200">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#FFD600]">
-            <ShieldCheck className="w-4 h-4" />
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700">
+            <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
             <span>BroPay Super Admin Command Center</span>
           </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight mt-0.5">
+          <h1 className="text-xl sm:text-2xl font-bold text-neutral-950 tracking-tight mt-0.5">
             Admin Control Panel
           </h1>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-[11px] text-neutral-500 mt-0.5">
             Approve UTR orders, manage user wallets &amp; profiles, inspect IPs/locations, and control UPI pool VPAs
           </p>
         </div>
@@ -249,53 +249,53 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
         <button
           type="button"
           onClick={onExitAdmin}
-          className="min-h-[42px] px-4 rounded-xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/45 text-xs font-semibold text-white whitespace-nowrap"
+          className="min-h-[36px] px-3.5 rounded-xl bg-white border border-neutral-200 hover:border-amber-400 shadow-xs text-xs font-semibold text-neutral-950 whitespace-nowrap"
         >
           Back to User App
         </button>
       </div>
 
       {/* KPI Metrics Row */}
-      <section aria-label="Admin platform metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl bg-[#141414] border border-[#FFD600]/30">
-          <p className="text-[11px] text-neutral-400">Pending Order Approvals</p>
+      <section aria-label="Admin platform metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="p-3 rounded-xl bg-white border border-amber-300/80 shadow-xs">
+          <p className="text-[11px] text-neutral-500">Pending Order Approvals</p>
           <p
-            className="text-xl sm:text-2xl font-extrabold font-mono text-[#FFD600] tabular-nums mt-1"
+            className="text-lg sm:text-xl font-extrabold font-mono text-amber-700 tabular-nums mt-0.5"
             data-testid="admin-pending-count"
           >
             {stats.pendingOrders}
           </p>
-          <p className="text-[11px] text-neutral-400 mt-0.5">
+          <p className="text-[11px] text-neutral-500 mt-0.5">
             {stats.acceptedOrders} accepted orders
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#141414] border border-neutral-800">
-          <p className="text-[11px] text-neutral-400">Settled Volume &amp; {PLATFORM_FEE_PCT}% Fees</p>
-          <p className="text-xl sm:text-2xl font-extrabold font-mono text-white tabular-nums mt-1">
+        <div className="p-3 rounded-xl bg-white border border-neutral-200 shadow-xs">
+          <p className="text-[11px] text-neutral-500">Settled Volume &amp; {PLATFORM_FEE_PCT}% Fees</p>
+          <p className="text-lg sm:text-xl font-extrabold font-mono text-neutral-950 tabular-nums mt-0.5">
             {formatCurrency(stats.acceptedVolumeInr)}
           </p>
-          <p className="text-[11px] text-emerald-400 font-mono tabular-nums mt-0.5">
+          <p className="text-[11px] text-emerald-600 font-mono font-semibold tabular-nums mt-0.5">
             +{formatCurrency(stats.feeRevenueInr)} fee revenue
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#141414] border border-neutral-800">
-          <p className="text-[11px] text-neutral-400">Registered Users</p>
-          <p className="text-xl sm:text-2xl font-extrabold font-mono text-white tabular-nums mt-1">
+        <div className="p-3 rounded-xl bg-white border border-neutral-200 shadow-xs">
+          <p className="text-[11px] text-neutral-500">Registered Users</p>
+          <p className="text-lg sm:text-xl font-extrabold font-mono text-neutral-950 tabular-nums mt-0.5">
             {users.length}
           </p>
-          <p className="text-[11px] text-neutral-400 mt-0.5">
+          <p className="text-[11px] text-neutral-500 mt-0.5">
             {stats.activeUsers} active · {stats.restrictedUsers} blocked/banned
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#141414] border border-neutral-800">
-          <p className="text-[11px] text-neutral-400">UPI Treasury Pool</p>
-          <p className="text-xl sm:text-2xl font-extrabold font-mono text-[#FFD600] tabular-nums mt-1">
+        <div className="p-3 rounded-xl bg-white border border-neutral-200 shadow-xs">
+          <p className="text-[11px] text-neutral-500">UPI Treasury Pool</p>
+          <p className="text-lg sm:text-xl font-extrabold font-mono text-amber-700 tabular-nums mt-0.5">
             {stats.activePoolUpis}/{stats.totalPoolUpis}
           </p>
-          <p className="text-[11px] text-neutral-400 mt-0.5">
+          <p className="text-[11px] text-neutral-500 mt-0.5">
             Active clearing UPI nodes
           </p>
         </div>
@@ -305,7 +305,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       <div
         role="tablist"
         aria-label="Admin sections"
-        className="flex flex-wrap items-center gap-2 border-b border-neutral-800 pb-3"
+        className="flex flex-wrap items-center gap-2 border-b border-neutral-200 pb-3"
       >
         {[
           { id: 'orders' as const, label: `Order Requests (${stats.pendingOrders} Pending)`, icon: CheckCircle2 },
@@ -325,7 +325,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
               className={`min-h-[42px] px-4 rounded-xl text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap ${
                 active
                   ? 'bg-[#FFD600] text-[#0A0A0A]'
-                  : 'bg-[#141414] border border-neutral-800 text-neutral-300 hover:text-white'
+                  : 'bg-white border border-neutral-200 text-neutral-600 hover:text-neutral-950 shadow-xs'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -348,22 +348,22 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold capitalize ${
                     orderFilter === status
                       ? 'bg-[#FFD600] text-[#0A0A0A]'
-                      : 'bg-[#141414] border border-neutral-800 text-neutral-300 hover:text-white'
+                      : 'bg-white border border-neutral-200 text-neutral-600 hover:text-neutral-950'
                   }`}
                 >
                   {status}
                 </button>
               ))}
             </div>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-neutral-500">
               Review UTR, receipt, user IP/location &amp; pool UPI before settling
             </p>
           </div>
 
           {filteredOrders.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-[#141414] border border-neutral-800 text-center">
-              <p className="text-sm font-bold text-white">No order requests in this queue</p>
-              <p className="text-xs text-neutral-400 mt-1">
+            <div className="p-10 rounded-2xl bg-white border border-neutral-200 shadow-xs text-center">
+              <p className="text-sm font-bold text-neutral-950">No order requests in this queue</p>
+              <p className="text-xs text-neutral-500 mt-1">
                 New 12-digit UTR submissions from the Order desk will appear here automatically.
               </p>
             </div>
@@ -373,35 +373,35 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 const isPending = req.status === 'pending';
                 const statusColor =
                   req.status === 'pending'
-                    ? 'text-[#FFD600]'
+                    ? 'text-amber-700'
                     : req.status === 'accepted'
-                    ? 'text-emerald-400'
-                    : 'text-red-400';
+                    ? 'text-emerald-600'
+                    : 'text-red-600';
 
                 return (
                   <article
                     key={req.id}
                     data-testid={`admin-order-card-${req.utr}`}
-                    className="p-4 sm:p-5 rounded-2xl bg-[#141414] border border-neutral-800 space-y-4"
+                    className="p-3.5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-2.5"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                           <span className={`font-extrabold uppercase ${statusColor}`}>
                             {req.status}
                           </span>
-                          <span className="text-neutral-600">·</span>
-                          <span className="font-mono font-bold text-white">
+                          <span className="text-neutral-300">·</span>
+                          <span className="font-mono font-bold text-neutral-950">
                             {req.order.orderCode}
                           </span>
-                          <span className="text-neutral-600">·</span>
-                          <span className="font-mono text-neutral-400">
+                          <span className="text-neutral-300">·</span>
+                          <span className="font-mono text-neutral-500">
                             Ref {req.referenceId}
                           </span>
-                          <span className="text-neutral-600">·</span>
-                          <span className="text-neutral-400">{req.submittedAt}</span>
+                          <span className="text-neutral-300">·</span>
+                          <span className="text-neutral-500">{req.submittedAt}</span>
                         </div>
-                        <h2 className="text-base font-bold text-white">
+                        <h2 className="text-sm sm:text-base font-bold text-neutral-950">
                           {req.order.orderType === 'USDT'
                             ? `USDT Buy · ${req.order.usdtQty ?? 0} USDT (Paid in INR)`
                             : `INR Order · ${req.order.planName}`}
@@ -409,10 +409,10 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                       </div>
 
                       <div className="text-left sm:text-right">
-                        <p className="text-xl font-extrabold font-mono text-[#FFD600] tabular-nums">
+                        <p className="text-lg font-extrabold font-mono text-amber-700 tabular-nums">
                           {formatCurrency(req.order.totalPayableInr)}
                         </p>
-                        <p className="text-[11px] text-neutral-400 font-mono tabular-nums">
+                        <p className="text-[11px] text-neutral-500 font-mono tabular-nums">
                           Base {formatCurrency(req.order.amount)} + {PLATFORM_FEE_PCT}% fee (
                           {formatCurrency(req.order.platformFeeInr)})
                         </p>
@@ -420,20 +420,20 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     </div>
 
                     {/* Comprehensive User + Payment + IP Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
                       <div className="space-y-1 min-w-0">
                         <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
                           Buyer &amp; Network Info
                         </p>
-                        <p className="font-bold text-white truncate">
+                        <p className="font-bold text-neutral-950 truncate">
                           {req.userName} ({req.userPhone})
                         </p>
-                        <p className="text-neutral-400 truncate">{req.userEmail}</p>
-                        <p className="font-mono text-neutral-300 flex items-center gap-1.5">
-                          <Globe className="w-3.5 h-3.5 text-[#FFD600] shrink-0" />
+                        <p className="text-neutral-500 truncate">{req.userEmail}</p>
+                        <p className="font-mono text-neutral-700 flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                           <span>{req.userIp}</span>
                         </p>
-                        <p className="text-emerald-400 flex items-center gap-1.5 truncate">
+                        <p className="text-emerald-600 flex items-center gap-1.5 truncate">
                           <MapPin className="w-3.5 h-3.5 shrink-0" />
                           <span>{req.userLocation}</span>
                         </p>
@@ -443,35 +443,35 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                         <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
                           UPI &amp; Pool Routing
                         </p>
-                        <p className="font-semibold text-white">
-                          Paid via: <span className="text-[#FFD600]">{req.upiAppName}</span>
+                        <p className="font-semibold text-neutral-950">
+                          Paid via: <span className="text-amber-700">{req.upiAppName}</span>
                         </p>
-                        <p className="font-mono font-bold text-white truncate">
+                        <p className="font-mono font-bold text-neutral-950 truncate">
                           Pool UPI: {req.poolUpiVpa}
                         </p>
-                        <p className="text-neutral-400 truncate">{req.poolBankName}</p>
+                        <p className="text-neutral-500 truncate">{req.poolBankName}</p>
                       </div>
 
                       <div className="space-y-1.5 min-w-0">
                         <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
                           12-Digit UTR &amp; Receipt
                         </p>
-                        <p className="font-mono text-sm font-extrabold text-[#FFD600] tracking-wider">
+                        <p className="font-mono text-sm font-extrabold text-amber-700 tracking-wider">
                           UTR: {req.utr}
                         </p>
                         <div className="flex items-center gap-2">
-                          <span className="text-neutral-300 truncate">{req.receiptFileName}</span>
+                          <span className="text-neutral-700 truncate">{req.receiptFileName}</span>
                           <button
                             type="button"
                             onClick={() => setReceiptModalOrder(req)}
-                            className="min-h-[30px] px-2.5 rounded-lg bg-[#141414] border border-neutral-700 hover:border-[#FFD600] text-[#FFD600] font-semibold inline-flex items-center gap-1 shrink-0"
+                            className="min-h-[30px] px-2.5 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 text-amber-700 font-semibold inline-flex items-center gap-1 shrink-0"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>Receipt</span>
                           </button>
                         </div>
                         {req.rejectionReason && (
-                          <p className="text-red-400">Reason: {req.rejectionReason}</p>
+                          <p className="text-red-600">Reason: {req.rejectionReason}</p>
                         )}
                       </div>
                     </div>
@@ -484,9 +484,9 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           const found = users.find((u) => u.id === req.userId);
                           if (found) openManageUser(found);
                         }}
-                        className="min-h-[38px] px-3 rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/45 text-xs font-semibold text-neutral-200 inline-flex items-center gap-1.5"
+                        className="min-h-[38px] px-3 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-800 inline-flex items-center gap-1.5"
                       >
-                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#FFD600]" />
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
                         <span>Manage Buyer Profile</span>
                       </button>
 
@@ -499,7 +499,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                               setRejectReason('UTR mismatch or funds not reflected in pool');
                             }}
                             aria-label={`Reject order ${req.order.orderCode}`}
-                            className="min-h-[40px] px-4 rounded-xl bg-[#0A0A0A] border border-red-500/40 hover:bg-red-500/15 text-red-400 text-xs font-bold inline-flex items-center gap-1.5"
+                            className="min-h-[40px] px-4 rounded-xl bg-red-50 border border-red-200 hover:bg-red-100 text-red-700 text-xs font-bold inline-flex items-center gap-1.5"
                           >
                             <XCircle className="w-4 h-4" />
                             <span>Reject Order</span>
@@ -515,7 +515,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           </button>
                         </div>
                       ) : (
-                        <p className="text-xs text-neutral-400">
+                        <p className="text-xs text-neutral-500">
                           Reviewed {req.reviewedAt ?? 'Just now'}
                         </p>
                       )}
@@ -541,7 +541,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 placeholder="Search by email or phone number (or name, IP)..."
                 aria-label="Search users by email or phone number"
                 data-testid="admin-user-search-input"
-                className="w-full min-h-[42px] pl-10 pr-9 rounded-xl bg-[#141414] border border-neutral-800 focus:border-[#FFD600] text-xs text-white outline-none"
+                className="w-full min-h-[42px] pl-10 pr-9 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-xs text-neutral-950 outline-none shadow-xs"
               />
               {userSearch.trim().length > 0 && (
                 <button
@@ -549,7 +549,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   onClick={() => setUserSearch('')}
                   aria-label="Clear user search"
                   data-testid="admin-user-search-clear"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 flex items-center justify-center"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-neutral-400 hover:text-neutral-950 hover:bg-neutral-100 flex items-center justify-center"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -566,7 +566,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold capitalize whitespace-nowrap ${
                     userStatusFilter === st
                       ? 'bg-[#FFD600] text-[#0A0A0A]'
-                      : 'bg-[#141414] border border-neutral-800 text-neutral-300 hover:text-white'
+                      : 'bg-white border border-neutral-200 text-neutral-600 hover:text-neutral-950'
                   }`}
                 >
                   {st}
@@ -575,7 +575,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-neutral-400">
+          <div className="flex items-center justify-between text-xs text-neutral-500">
             <span data-testid="admin-user-count-summary">
               Showing {filteredUsers.length} of {users.length} users
             </span>
@@ -583,11 +583,11 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
           </div>
 
           <div
-            className="rounded-2xl bg-[#141414] border border-neutral-800 overflow-hidden"
+            className="rounded-2xl bg-white border border-neutral-200 shadow-xs overflow-hidden"
             data-testid="admin-users-table"
           >
             {/* Desktop Table Column Header */}
-            <div className="hidden lg:grid lg:grid-cols-12 gap-3 px-4 py-3 bg-[#0E0E10] border-b border-neutral-800 text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
+            <div className="hidden lg:grid lg:grid-cols-12 gap-3 px-4 py-3 bg-neutral-50 border-b border-neutral-200 text-[11px] font-semibold text-neutral-500 uppercase tracking-wider">
               <div className="lg:col-span-3">User · Email · Phone</div>
               <div className="lg:col-span-3">IP &amp; Location</div>
               <div className="lg:col-span-2">Wallet Balance</div>
@@ -597,10 +597,10 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
 
             {filteredUsers.length === 0 ? (
               <div className="p-10 text-center space-y-2.5" data-testid="admin-users-empty">
-                <p className="text-sm font-bold text-white">
+                <p className="text-sm font-bold text-neutral-950">
                   No users found for &ldquo;{userSearch || userStatusFilter}&rdquo;
                 </p>
-                <p className="text-xs text-neutral-400">
+                <p className="text-xs text-neutral-500">
                   Try another email address, phone number, or clear active status filters.
                 </p>
                 <button
@@ -615,14 +615,14 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="divide-y divide-neutral-800">
+              <div className="divide-y divide-neutral-200">
                 {filteredUsers.map((u) => {
                   const isBlocked = u.accountStatus === 'blocked';
                   return (
                     <article
                       key={u.id}
                       data-testid={`admin-user-row-${u.id}`}
-                      className="p-4 grid grid-cols-1 lg:grid-cols-12 lg:items-center gap-3.5 hover:bg-[#19191B] transition-colors"
+                      className="p-3 grid grid-cols-1 lg:grid-cols-12 lg:items-center gap-2.5 hover:bg-neutral-50 transition-colors"
                     >
                       {/* Col 1: User, Email, Phone */}
                       <div className="lg:col-span-3 flex items-start gap-3 min-w-0">
@@ -631,35 +631,35 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                         </div>
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sm font-bold text-white truncate">
+                            <span className="text-sm font-bold text-neutral-950 truncate">
                               {u.name}
                             </span>
                             {u.isPrimarySessionUser && (
-                              <span className="text-[11px] font-bold text-[#FFD600]">
+                              <span className="text-[11px] font-bold text-amber-700">
                                 · Live
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-neutral-300 truncate">{u.email}</p>
-                          <p className="text-xs font-mono text-neutral-400 truncate">{u.phone}</p>
+                          <p className="text-xs text-neutral-600 truncate">{u.email}</p>
+                          <p className="text-xs font-mono text-neutral-500 truncate">{u.phone}</p>
                         </div>
                       </div>
 
                       {/* Col 2: IP, Location, UPI */}
                       <div className="lg:col-span-3 min-w-0 space-y-0.5 text-xs">
-                        <p className="font-mono text-neutral-200 inline-flex items-center gap-1">
-                          <Globe className="w-3.5 h-3.5 text-[#FFD600] shrink-0" />
+                        <p className="font-mono text-neutral-800 inline-flex items-center gap-1">
+                          <Globe className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                           <span>{u.ipAddress}</span>
                         </p>
-                        <p className="text-emerald-400 flex items-center gap-1 truncate">
+                        <p className="text-emerald-600 flex items-center gap-1 truncate">
                           <MapPin className="w-3.5 h-3.5 shrink-0" />
                           <span className="truncate">{u.locationLabel}</span>
                         </p>
-                        <p className="text-[11px] font-mono text-neutral-400 truncate">
+                        <p className="text-[11px] font-mono text-neutral-500 truncate">
                           UPI: {u.upiId}
                         </p>
                         {u.statusReason && (
-                          <p className="text-[11px] text-amber-300 truncate">
+                          <p className="text-[11px] text-amber-700 truncate">
                             Note: {u.statusReason}
                           </p>
                         )}
@@ -667,10 +667,10 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
 
                       {/* Col 3: Wallet Balances */}
                       <div className="lg:col-span-2">
-                        <p className="text-sm font-extrabold font-mono text-white tabular-nums">
+                        <p className="text-sm font-extrabold font-mono text-neutral-950 tabular-nums">
                           {formatCurrency(u.walletBalanceInr)}
                         </p>
-                        <p className="text-[11px] font-mono text-[#FFD600] tabular-nums">
+                        <p className="text-[11px] font-mono font-semibold text-amber-700 tabular-nums">
                           {u.usdtBalance.toFixed(2)} USDT · {u.riskTier}
                         </p>
                       </div>
@@ -684,14 +684,14 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           {u.accountStatus}
                         </p>
                         {u.walletFrozen && (
-                          <p className="text-[11px] font-semibold text-amber-400">
+                          <p className="text-[11px] font-semibold text-amber-700">
                             Frozen
                           </p>
                         )}
                       </div>
 
                       {/* Col 5: Actions (Individual Block/Unblock toggle + Manage + Ban/Activate) */}
-                      <div className="lg:col-span-3 flex flex-wrap lg:flex-nowrap items-center lg:justify-end gap-1.5 pt-2 lg:pt-0 border-t lg:border-t-0 border-neutral-800">
+                      <div className="lg:col-span-3 flex flex-wrap lg:flex-nowrap items-center lg:justify-end gap-1.5 pt-2 lg:pt-0 border-t lg:border-t-0 border-neutral-200">
                         <button
                           type="button"
                           onClick={() => handleToggleBlockUser(u)}
@@ -700,8 +700,8 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           data-testid={`admin-block-toggle-${u.id}`}
                           className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
                             isBlocked
-                              ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-400 hover:bg-emerald-500/25'
-                              : 'bg-amber-500/15 border-amber-500/45 text-amber-300 hover:bg-amber-500/25'
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+                              : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
                           }`}
                         >
                           {isBlocked ? (
@@ -742,7 +742,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                               )
                             }
                             aria-label={`Ban ${u.name}`}
-                            className="min-h-[38px] px-2.5 rounded-xl bg-[#0A0A0A] border border-red-500/40 text-red-400 hover:bg-red-500/15 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                            className="min-h-[38px] px-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
                           >
                             <Ban className="w-3.5 h-3.5" />
                             <span>Ban</span>
@@ -762,7 +762,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                               )
                             }
                             aria-label={`Activate ${u.name}`}
-                            className="min-h-[38px] px-2.5 rounded-xl bg-[#0A0A0A] border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/15 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                            className="min-h-[38px] px-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
                           >
                             <UserCheck className="w-3.5 h-3.5" />
                             <span>Activate</span>
@@ -778,15 +778,15 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
         </section>
       )}
 
-      {/* TAB 3: UPI POOL MANAGER (ALL 7 USER-ADDED VPAs + CRUD) */}
+      {/* TAB 3: UPI POOL MANAGER */}
       {activeTab === 'pool' && (
         <section aria-label="UPI pool management" className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-7 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-white">
+              <h2 className="text-base font-bold text-neutral-950">
                 Active Clearing Pool ({pool.length} VPAs)
               </h2>
-              <p className="text-xs text-neutral-400">
+              <p className="text-xs text-neutral-500">
                 User QR codes rotate strictly from Active pool VPAs
               </p>
             </div>
@@ -795,22 +795,22 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
               <div
                 key={p.id}
                 data-testid={`pool-upi-row-${p.vpa}`}
-                className="p-4 rounded-2xl bg-[#141414] border border-neutral-800 flex flex-wrap items-center justify-between gap-3"
+                className="p-3 rounded-xl bg-white border border-neutral-200 shadow-xs flex flex-wrap items-center justify-between gap-2.5"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 text-xs">
-                    <span className={`font-bold ${p.active ? 'text-emerald-400' : 'text-neutral-500'}`}>
+                    <span className={`font-bold ${p.active ? 'text-emerald-600' : 'text-neutral-500'}`}>
                       {p.active ? 'ACTIVE' : 'PAUSED'}
                     </span>
-                    <span className="text-neutral-600">·</span>
-                    <span className="font-mono text-[#FFD600]">{p.poolCode}</span>
-                    <span className="text-neutral-600">·</span>
-                    <span className="text-neutral-400">{p.bankName}</span>
+                    <span className="text-neutral-300">·</span>
+                    <span className="font-mono font-semibold text-amber-700">{p.poolCode}</span>
+                    <span className="text-neutral-300">·</span>
+                    <span className="text-neutral-500">{p.bankName}</span>
                   </div>
-                  <p className="text-sm font-mono font-extrabold text-white truncate">
+                  <p className="text-sm font-mono font-extrabold text-neutral-950 truncate">
                     {p.vpa}
                   </p>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-neutral-500">
                     {p.payeeName} · Collected {formatCurrency(p.collectedInr)} ({p.txnCount} txns) · Limit {formatCurrency(p.dailyLimitInr)}
                   </p>
                 </div>
@@ -821,7 +821,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     onClick={() => onTogglePoolUpi(p.id)}
                     className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold ${
                       p.active
-                        ? 'bg-[#0A0A0A] border-neutral-700 text-neutral-200 hover:border-amber-400'
+                        ? 'bg-neutral-50 border-neutral-200 text-neutral-800 hover:border-amber-400'
                         : 'bg-[#FFD600] border-[#FFD600] text-[#0A0A0A]'
                     }`}
                   >
@@ -832,7 +832,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     onClick={() => onDeletePoolUpi(p.id)}
                     aria-label={`Delete pool UPI ${p.vpa}`}
                     disabled={pool.length <= 1}
-                    className="min-h-[38px] min-w-[38px] rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-red-500/45 text-neutral-400 hover:text-red-400 disabled:opacity-40 flex items-center justify-center"
+                    className="min-h-[38px] min-w-[38px] rounded-xl bg-neutral-50 border border-neutral-200 hover:border-red-300 text-neutral-500 hover:text-red-600 disabled:opacity-40 flex items-center justify-center"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -843,15 +843,15 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
 
           <form
             onSubmit={handleAddPoolSubmit}
-            className="lg:col-span-5 p-5 rounded-2xl bg-[#141414] border border-[#FFD600]/30 space-y-4 h-fit"
+            className="lg:col-span-5 p-5 rounded-2xl bg-white border border-amber-300/80 shadow-xs space-y-4 h-fit"
           >
             <div className="flex items-center gap-2">
-              <Plus className="w-4 h-4 text-[#FFD600]" />
-              <h2 className="text-base font-bold text-white">Add Pool UPI ID</h2>
+              <Plus className="w-4 h-4 text-amber-600" />
+              <h2 className="text-base font-bold text-neutral-950">Add Pool UPI ID</h2>
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="pool-vpa-input" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="pool-vpa-input" className="block text-xs font-semibold text-neutral-700">
                 UPI VPA Address
               </label>
               <input
@@ -860,12 +860,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 value={newVpa}
                 onChange={(e) => setNewVpa(e.target.value)}
                 placeholder="e.g. desk08@okicici"
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-xs font-mono text-white outline-none"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xs font-mono text-neutral-950 outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="pool-payee-input" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="pool-payee-input" className="block text-xs font-semibold text-neutral-700">
                 Treasury Node / Payee Label
               </label>
               <input
@@ -874,12 +874,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 value={newPayeeName}
                 onChange={(e) => setNewPayeeName(e.target.value)}
                 placeholder="e.g. BroPay Treasury Node 08"
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-xs text-white outline-none"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xs text-neutral-950 outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="pool-bank-input" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="pool-bank-input" className="block text-xs font-semibold text-neutral-700">
                 Bank / Pool Name
               </label>
               <input
@@ -888,12 +888,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 value={newBankName}
                 onChange={(e) => setNewBankName(e.target.value)}
                 placeholder="e.g. ICICI Clearing Pool"
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-xs text-white outline-none"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xs text-neutral-950 outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="pool-limit-input" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="pool-limit-input" className="block text-xs font-semibold text-neutral-700">
                 Daily Collection Limit (INR)
               </label>
               <input
@@ -903,12 +903,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 step={50000}
                 value={newDailyLimit}
                 onChange={(e) => setNewDailyLimit(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-xs font-mono text-white outline-none"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xs font-mono text-neutral-950 outline-none"
               />
             </div>
 
             {poolFormError && (
-              <p className="text-xs text-red-400" role="alert">
+              <p className="text-xs text-red-600" role="alert">
                 {poolFormError}
               </p>
             )}
@@ -926,11 +926,11 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
 
       {/* TAB 4: AUDIT LOG */}
       {activeTab === 'audit' && (
-        <section aria-label="Admin audit log" className="rounded-2xl bg-[#141414] border border-neutral-800 divide-y divide-neutral-800">
+        <section aria-label="Admin audit log" className="rounded-2xl bg-white border border-neutral-200 shadow-xs divide-y divide-neutral-200">
           {auditLog.length === 0 ? (
             <div className="p-10 text-center">
-              <p className="text-sm font-bold text-white">No admin audit entries yet</p>
-              <p className="text-xs text-neutral-400 mt-1">
+              <p className="text-sm font-bold text-neutral-950">No admin audit entries yet</p>
+              <p className="text-xs text-neutral-500 mt-1">
                 Order approvals, wallet updates, and UPI pool actions will be logged here.
               </p>
             </div>
@@ -938,9 +938,9 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
             auditLog.map((entry) => (
               <div key={entry.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
-                  <p className="font-bold text-white">{entry.action}</p>
-                  <p className="text-neutral-400 mt-0.5">
-                    Target: <span className="text-[#FFD600]">{entry.target}</span> · By {entry.actor}
+                  <p className="font-bold text-neutral-950">{entry.action}</p>
+                  <p className="text-neutral-500 mt-0.5">
+                    Target: <span className="font-semibold text-amber-700">{entry.target}</span> · By {entry.actor}
                   </p>
                 </div>
                 <span className="font-mono text-neutral-500">{entry.timestamp}</span>
@@ -953,22 +953,22 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       {/* MODAL: MANAGE USER PROFILE, WALLET & MODERATION */}
       {managedUser && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="manage-user-title"
           data-testid="admin-manage-user-modal"
         >
-          <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-[#141414] border border-[#FFD600]/35 p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-5">
+          <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white border border-neutral-200 shadow-2xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-bold text-[#FFD600]">
+                <p className="text-xs font-bold text-amber-700">
                   User Control Console · {managedUser.id}
                 </p>
-                <h2 id="manage-user-title" className="text-xl font-bold text-white mt-0.5">
+                <h2 id="manage-user-title" className="text-xl font-bold text-neutral-950 mt-0.5">
                   {managedUser.name}
                 </h2>
-                <p className="text-xs text-neutral-400 font-mono mt-0.5">
+                <p className="text-xs text-neutral-500 font-mono mt-0.5">
                   IP {managedUser.ipAddress} · {managedUser.locationLabel} ({managedUser.ispName})
                 </p>
               </div>
@@ -976,17 +976,17 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 type="button"
                 onClick={() => setManagedUserId(null)}
                 aria-label="Close manage user modal"
-                className="min-h-[40px] min-w-[40px] rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800 flex items-center justify-center"
+                className="min-h-[40px] min-w-[40px] rounded-xl text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100 flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Section A: Account Status & Wallet Freeze */}
-            <div className="p-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 space-y-3">
+            <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-white inline-flex items-center gap-1.5">
-                  <ShieldAlert className="w-4 h-4 text-[#FFD600]" />
+                <span className="text-xs font-bold text-neutral-950 inline-flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-amber-600" />
                   Account Moderation &amp; Wallet Lock
                 </span>
                 <span className={`text-xs font-bold uppercase ${statusColorClass(managedUser.accountStatus)}`}>
@@ -1000,7 +1000,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 onChange={(e) => setModerationReason(e.target.value)}
                 placeholder="Reason / admin remark (optional)"
                 aria-label="Moderation reason"
-                className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-xs text-white outline-none"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-xs text-neutral-950 outline-none"
               />
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1013,7 +1013,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                       'Activated user & unfroze wallet'
                     )
                   }
-                  className="min-h-[40px] rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-xs font-bold"
+                  className="min-h-[40px] rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 text-xs font-bold"
                 >
                   Activate
                 </button>
@@ -1029,7 +1029,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                       'Blocked user account'
                     )
                   }
-                  className="min-h-[40px] rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-400 text-xs font-bold"
+                  className="min-h-[40px] rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-800 text-xs font-bold"
                 >
                   Block User
                 </button>
@@ -1046,7 +1046,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                       'Banned user account & froze wallet'
                     )
                   }
-                  className="min-h-[40px] rounded-xl bg-red-500/15 border border-red-500/40 text-red-400 text-xs font-bold"
+                  className="min-h-[40px] rounded-xl bg-red-50 border border-red-200 hover:bg-red-100 text-red-700 text-xs font-bold"
                 >
                   Ban User
                 </button>
@@ -1059,16 +1059,16 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                       managedUser.walletFrozen ? 'Unfroze user wallet' : 'Froze user wallet'
                     )
                   }
-                  className="min-h-[40px] rounded-xl bg-[#141414] border border-neutral-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1"
+                  className="min-h-[40px] rounded-xl bg-white border border-neutral-200 hover:border-amber-400 text-neutral-950 text-xs font-bold inline-flex items-center justify-center gap-1"
                 >
                   {managedUser.walletFrozen ? (
                     <>
-                      <Unlock className="w-3.5 h-3.5 text-[#FFD600]" />
+                      <Unlock className="w-3.5 h-3.5 text-amber-600" />
                       <span>Unfreeze</span>
                     </>
                   ) : (
                     <>
-                      <Lock className="w-3.5 h-3.5 text-[#FFD600]" />
+                      <Lock className="w-3.5 h-3.5 text-amber-600" />
                       <span>Freeze Wallet</span>
                     </>
                   )}
@@ -1079,14 +1079,14 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
             {/* Section B: Wallet INR & USDT Adjustment */}
             <form
               onSubmit={handleWalletSubmit}
-              className="p-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 space-y-3"
+              className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-white inline-flex items-center gap-1.5">
-                  <Wallet className="w-4 h-4 text-[#FFD600]" />
+                <span className="text-xs font-bold text-neutral-950 inline-flex items-center gap-1.5">
+                  <Wallet className="w-4 h-4 text-amber-600" />
                   Manage Wallet Balance
                 </span>
-                <span className="text-xs font-mono text-[#FFD600] font-bold">
+                <span className="text-xs font-mono text-amber-700 font-bold">
                   INR: {formatCurrency(managedUser.walletBalanceInr)} · USDT: {managedUser.usdtBalance.toFixed(2)}
                 </span>
               </div>
@@ -1100,7 +1100,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     className={`min-h-[38px] rounded-xl text-xs font-bold capitalize ${
                       walletMode === m
                         ? 'bg-[#FFD600] text-[#0A0A0A]'
-                        : 'bg-[#141414] border border-neutral-800 text-neutral-300'
+                        : 'bg-white border border-neutral-200 text-neutral-700'
                     }`}
                   >
                     {m === 'set' ? 'Set Exact' : `${m} INR`}
@@ -1116,7 +1116,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   value={walletAmountStr}
                   onChange={(e) => setWalletAmountStr(e.target.value)}
                   aria-label="Wallet INR adjustment amount"
-                  className="min-h-[42px] px-3.5 rounded-xl bg-[#141414] border border-neutral-800 text-xs font-mono font-bold text-white outline-none"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-xs font-mono font-bold text-neutral-950 outline-none"
                 />
                 <input
                   type="text"
@@ -1124,12 +1124,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   onChange={(e) => setWalletNote(e.target.value)}
                   aria-label="Wallet adjustment note"
                   placeholder="Ledger note"
-                  className="min-h-[42px] px-3.5 rounded-xl bg-[#141414] border border-neutral-800 text-xs text-white outline-none"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-xs text-neutral-950 outline-none"
                 />
               </div>
 
               {walletAdjustError && (
-                <p className="text-xs text-red-400" role="alert">
+                <p className="text-xs text-red-600" role="alert">
                   {walletAdjustError}
                 </p>
               )}
@@ -1149,7 +1149,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     value={usdtDeltaStr}
                     onChange={(e) => setUsdtDeltaStr(e.target.value)}
                     aria-label="USDT delta"
-                    className="w-20 min-h-[40px] px-2.5 rounded-xl bg-[#141414] border border-neutral-800 text-xs font-mono text-white outline-none"
+                    className="w-20 min-h-[40px] px-2.5 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-xs font-mono text-neutral-950 outline-none"
                   />
                   <button
                     type="button"
@@ -1159,7 +1159,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                         onAdjustUserUsdt(managedUser.id, d);
                       }
                     }}
-                    className="min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-700 hover:border-[#FFD600] text-xs font-bold text-[#FFD600] inline-flex items-center gap-1"
+                    className="min-h-[40px] px-3 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-xs font-bold text-amber-800 inline-flex items-center gap-1"
                   >
                     <Coins className="w-3.5 h-3.5" />
                     <span>+USDT</span>
@@ -1171,57 +1171,57 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
             {/* Section C: Edit Full Profile Details */}
             <form
               onSubmit={handleSaveUserProfile}
-              className="p-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 space-y-3"
+              className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-3"
             >
-              <p className="text-xs font-bold text-white">Edit User Profile</p>
+              <p className="text-xs font-bold text-neutral-950">Edit User Profile</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
-                  <label htmlFor="admin-edit-name" className="block text-neutral-400 mb-1">Full Name</label>
+                  <label htmlFor="admin-edit-name" className="block text-neutral-600 mb-1">Full Name</label>
                   <input
                     id="admin-edit-name"
                     type="text"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-white outline-none"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-neutral-950 outline-none"
                   />
                 </div>
                 <div>
-                  <label htmlFor="admin-edit-email" className="block text-neutral-400 mb-1">Email</label>
+                  <label htmlFor="admin-edit-email" className="block text-neutral-600 mb-1">Email</label>
                   <input
                     id="admin-edit-email"
                     type="email"
                     value={editEmail}
                     onChange={(e) => setEditEmail(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-white outline-none"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-neutral-950 outline-none"
                   />
                 </div>
                 <div>
-                  <label htmlFor="admin-edit-phone" className="block text-neutral-400 mb-1">Phone</label>
+                  <label htmlFor="admin-edit-phone" className="block text-neutral-600 mb-1">Phone</label>
                   <input
                     id="admin-edit-phone"
                     type="text"
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-white outline-none"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-neutral-950 outline-none"
                   />
                 </div>
                 <div>
-                  <label htmlFor="admin-edit-upi" className="block text-neutral-400 mb-1">Linked UPI ID</label>
+                  <label htmlFor="admin-edit-upi" className="block text-neutral-600 mb-1">Linked UPI ID</label>
                   <input
                     id="admin-edit-upi"
                     type="text"
                     value={editUpiId}
                     onChange={(e) => setEditUpiId(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 font-mono text-white outline-none"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 font-mono text-neutral-950 outline-none"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label htmlFor="admin-edit-risk" className="block text-neutral-400 mb-1">Risk Tier</label>
+                  <label htmlFor="admin-edit-risk" className="block text-neutral-600 mb-1">Risk Tier</label>
                   <select
                     id="admin-edit-risk"
                     value={editRisk}
                     onChange={(e) => setEditRisk(e.target.value as AdminUserRecord['riskTier'])}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-white outline-none"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-neutral-950 outline-none"
                   >
                     <option value="VIP">VIP</option>
                     <option value="Standard">Standard</option>
@@ -1244,21 +1244,21 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       {/* MODAL: REJECT ORDER REASON */}
       {rejectTarget && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="reject-order-title"
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#141414] border border-red-500/40 p-5 space-y-4">
-            <h2 id="reject-order-title" className="text-lg font-bold text-white">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-red-200 shadow-2xl p-5 space-y-4">
+            <h2 id="reject-order-title" className="text-lg font-bold text-neutral-950">
               Reject Order {rejectTarget.order.orderCode}
             </h2>
-            <p className="text-xs text-neutral-400">
-              UTR: <span className="font-mono text-white">{rejectTarget.utr}</span> · Amount:{' '}
+            <p className="text-xs text-neutral-500">
+              UTR: <span className="font-mono font-semibold text-neutral-950">{rejectTarget.utr}</span> · Amount:{' '}
               {formatCurrency(rejectTarget.order.totalPayableInr)}
             </p>
             <div>
-              <label htmlFor="reject-reason-input" className="block text-xs font-semibold text-neutral-300 mb-1">
+              <label htmlFor="reject-reason-input" className="block text-xs font-semibold text-neutral-700 mb-1">
                 Rejection Reason
               </label>
               <input
@@ -1266,14 +1266,14 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 type="text"
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-xs text-white outline-none"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-red-400 text-xs text-neutral-950 outline-none"
               />
             </div>
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRejectTarget(null)}
-                className="min-h-[42px] px-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-xs font-semibold text-neutral-300"
+                className="min-h-[42px] px-4 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-semibold text-neutral-700"
               >
                 Cancel
               </button>
@@ -1296,21 +1296,21 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       {/* MODAL: RECEIPT PREVIEW */}
       {receiptModalOrder && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="receipt-preview-title"
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#141414] border border-[#FFD600]/35 p-5 space-y-4">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 id="receipt-preview-title" className="text-base font-bold text-white">
+              <h2 id="receipt-preview-title" className="text-base font-bold text-neutral-950">
                 Payment Receipt · {receiptModalOrder.order.orderCode}
               </h2>
               <button
                 type="button"
                 onClick={() => setReceiptModalOrder(null)}
                 aria-label="Close receipt preview"
-                className="min-h-[36px] min-w-[36px] rounded-xl text-neutral-400 hover:text-white flex items-center justify-center"
+                className="min-h-[36px] min-w-[36px] rounded-xl text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100 flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1320,14 +1320,14 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
               <img
                 src={receiptModalOrder.receiptDataUrl}
                 alt={`Uploaded receipt for UTR ${receiptModalOrder.utr}`}
-                className="w-full max-h-72 object-contain rounded-xl bg-[#0A0A0A] border border-neutral-800"
+                className="w-full max-h-72 object-contain rounded-xl bg-neutral-50 border border-neutral-200"
               />
             ) : (
-              <div className="p-6 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-center space-y-2">
-                <p className="text-xs font-mono text-[#FFD600]">
+              <div className="p-6 rounded-xl bg-neutral-50 border border-neutral-200 text-center space-y-2">
+                <p className="text-xs font-mono font-semibold text-amber-700">
                   {receiptModalOrder.receiptFileName}
                 </p>
-                <p className="text-xs text-neutral-400">
+                <p className="text-xs text-neutral-500">
                   UTR {receiptModalOrder.utr} · {receiptModalOrder.upiAppName} → {receiptModalOrder.poolUpiVpa}
                 </p>
               </div>

@@ -95,7 +95,7 @@ interface OrderScreenProps {
   onToggleAlertStatus: (alertId: string) => void;
   onDeleteAlert: (alertId: string) => void;
   onSimulateMarketMove: (bias: 'up' | 'down') => void;
-  onNavigatePortfolio: () => void;
+  onNavigateTeam: () => void;
 }
 
 type OrderWorkspaceTab = 'inr' | 'usdt' | 'plans' | 'alerts';
@@ -134,7 +134,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   onToggleAlertStatus,
   onDeleteAlert,
   onSimulateMarketMove,
-  onNavigatePortfolio,
+  onNavigateTeam,
 }) => {
   const [workspaceTab, setWorkspaceTab] = useState<OrderWorkspaceTab>('inr');
   const [liveOrders, setLiveOrders] = useState<LiveOrder[]>(() =>
@@ -442,21 +442,21 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   };
 
   return (
-    <div className="space-y-5 max-w-full overflow-x-hidden">
-      {/* BroPay Gold Top Tab Header matching Screenshots 3 & 8 */}
+    <div className="space-y-2.5 sm:space-y-3 max-w-full overflow-x-hidden">
+      {/* BroPay Gold Top Tab Header */}
       <section
         aria-label="Order Mode Header"
-        className="rounded-2xl overflow-hidden border border-[#FFD600]/30 bg-[#141414]"
+        className="rounded-xl sm:rounded-2xl overflow-hidden border border-neutral-200 bg-white shadow-xs"
       >
-        <div className="bg-[#FFD600] px-4 sm:px-6 pt-3 flex items-end justify-between gap-4">
-          <div className="flex items-center gap-6" role="tablist" aria-label="Buy currency tabs">
+        <div className="bg-[#FFD600] px-3.5 sm:px-5 pt-2 flex items-end justify-between gap-3">
+          <div className="flex items-center gap-5" role="tablist" aria-label="Buy currency tabs">
             <button
               type="button"
               role="tab"
               aria-selected={workspaceTab === 'inr'}
               onClick={() => setWorkspaceTab('inr')}
               data-testid="order-tab-inr"
-              className={`pb-3 text-base font-extrabold tracking-tight border-b-[3px] transition-colors ${
+              className={`pb-1.5 text-sm sm:text-base font-extrabold tracking-tight border-b-[3px] transition-colors ${
                 workspaceTab === 'inr'
                   ? 'border-[#0A0A0A] text-[#0A0A0A]'
                   : 'border-transparent text-[#0A0A0A]/55 hover:text-[#0A0A0A]'
@@ -470,7 +470,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
               aria-selected={workspaceTab === 'usdt'}
               onClick={() => setWorkspaceTab('usdt')}
               data-testid="order-tab-usdt"
-              className={`pb-3 text-base font-extrabold tracking-tight border-b-[3px] transition-colors ${
+              className={`pb-1.5 text-sm sm:text-base font-extrabold tracking-tight border-b-[3px] transition-colors ${
                 workspaceTab === 'usdt'
                   ? 'border-[#0A0A0A] text-[#0A0A0A]'
                   : 'border-transparent text-[#0A0A0A]/55 hover:text-[#0A0A0A]'
@@ -480,7 +480,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             </button>
           </div>
 
-          <div className="pb-2.5 text-right text-xs text-[#0A0A0A]">
+          <div className="pb-1.5 text-right text-[11px] text-[#0A0A0A] whitespace-nowrap">
             <span className="font-semibold opacity-75">USDT Balance: </span>
             <span className="font-mono font-extrabold tabular-nums" data-testid="usdt-balance-text">
               {usdtBalance.toFixed(2)} USDT
@@ -488,16 +488,16 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
           </div>
         </div>
 
-        {/* Sub-workspace navigation & controls */}
-        <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-800/80">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Sub-workspace navigation & controls (compact single-scroll strip) */}
+        <div className="px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar border-t border-neutral-200 bg-white">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setWorkspaceTab('plans')}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+              className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 workspaceTab === 'plans'
-                  ? 'bg-[#FFD600] text-[#0A0A0A]'
-                  : 'bg-[#0A0A0A] text-neutral-300 border border-neutral-800 hover:text-white'
+                  ? 'bg-[#FFD600] text-[#0A0A0A] shadow-xs'
+                  : 'bg-neutral-50 text-neutral-700 border border-neutral-200 hover:text-neutral-950'
               }`}
             >
               Plans &amp; Calculator
@@ -505,31 +505,31 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             <button
               type="button"
               onClick={() => setWorkspaceTab('alerts')}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+              className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 workspaceTab === 'alerts'
-                  ? 'bg-[#FFD600] text-[#0A0A0A]'
-                  : 'bg-[#0A0A0A] text-neutral-300 border border-neutral-800 hover:text-white'
+                  ? 'bg-[#FFD600] text-[#0A0A0A] shadow-xs'
+                  : 'bg-neutral-50 text-neutral-700 border border-neutral-200 hover:text-neutral-950'
               }`}
             >
-              Price Alerts ({priceAlerts.length})
+              Alerts ({priceAlerts.length})
             </button>
             <button
               type="button"
               onClick={() => openOrderModal(plans[0])}
-              className="min-h-[34px] px-3 rounded-lg bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/45 text-xs font-semibold text-white inline-flex items-center gap-1"
+              className="min-h-[30px] px-2.5 rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-[11px] font-semibold text-neutral-950 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
             >
-              <Plus className="w-3.5 h-3.5 text-[#FFD600]" />
+              <Plus className="w-3 h-3 text-amber-600" />
               <span>Place INR Order</span>
             </button>
           </div>
 
           <button
             type="button"
-            onClick={onNavigatePortfolio}
-            className="text-xs font-semibold text-[#FFD600] hover:underline inline-flex items-center gap-1 min-h-[32px]"
+            onClick={onNavigateTeam}
+            className="text-[11px] font-semibold text-amber-700 hover:underline inline-flex items-center gap-1 min-h-[30px] whitespace-nowrap shrink-0"
           >
-            <span>Portfolio ({activeInvestments.length})</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <span>Team</span>
+            <ArrowRight className="w-3 h-3" />
           </button>
         </div>
       </section>
@@ -537,19 +537,19 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       {(isTradingRestricted || restrictionNotice) && (
         <div
           role="alert"
-          className="p-3.5 rounded-xl bg-red-950/30 border border-red-500/40 text-xs text-red-300"
+          className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
         >
           {restrictionNotice ||
             'Trading and UPI order checkouts are paused because your wallet or account is restricted by Admin.'}
         </div>
       )}
 
-      {/* VIEW 1: INR ORDER BOOK (Screenshot 3 + Live 1-Second Book + Buy Now Fix) */}
+      {/* VIEW 1: INR ORDER BOOK */}
       {workspaceTab === 'inr' && (
-        <div className="space-y-4">
-          {/* Controls bar matching Screenshot 3: From Low To High + All | Small | Medium | Large + Pause/Live */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2">
+        <div className="space-y-2.5">
+          {/* Controls bar: From Low To High + Live Feed + All | Small | Medium | Large */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() =>
@@ -558,9 +558,9 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   )
                 }
                 data-testid="inr-sort-toggle"
-                className="min-h-[36px] px-3 rounded-xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/50 text-xs font-semibold text-white inline-flex items-center gap-1.5"
+                className="min-h-[30px] px-2.5 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 shadow-xs text-[11px] font-semibold text-neutral-950 inline-flex items-center gap-1 whitespace-nowrap"
               >
-                <ArrowDownUp className="w-3.5 h-3.5 text-[#FFD600]" />
+                <ArrowDownUp className="w-3 h-3 text-amber-600" />
                 <span>
                   {sortDirection === 'low-to-high' ? 'From Low To High' : 'From High To Low'}
                 </span>
@@ -570,28 +570,28 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 type="button"
                 onClick={() => setStreamPaused((p) => !p)}
                 data-testid="order-stream-pause-toggle"
-                className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${
+                className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs whitespace-nowrap ${
                   streamPaused
-                    ? 'bg-[#FFD600]/15 border-[#FFD600]/45 text-[#FFD600]'
-                    : 'bg-[#141414] border-neutral-800 text-neutral-300 hover:text-white'
+                    ? 'bg-amber-50 border-amber-300 text-amber-800'
+                    : 'bg-white border-neutral-200 text-neutral-700 hover:text-neutral-950'
                 }`}
               >
-                {streamPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                {streamPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
                 <span>{streamPaused ? 'Resume Feed' : 'Live Feed'}</span>
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5" role="group" aria-label="Order size tiers">
+            <div className="flex items-center gap-1" role="group" aria-label="Order size tiers">
               {SIZE_TIERS.map((tier) => (
                 <button
                   key={tier.id}
                   type="button"
                   onClick={() => setSizeTier(tier.id)}
                   data-testid={`tier-btn-${tier.id}`}
-                  className={`min-h-[34px] px-3 rounded-lg text-xs font-bold transition-colors ${
+                  className={`min-h-[28px] px-2 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                     sizeTier === tier.id
                       ? 'bg-[#FFD600] text-[#0A0A0A]'
-                      : 'bg-[#141414] text-neutral-400 border border-neutral-800 hover:text-white'
+                      : 'bg-white text-neutral-600 border border-neutral-200 hover:text-neutral-950'
                   }`}
                 >
                   {tier.label}
@@ -600,22 +600,22 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             </div>
           </div>
 
-          {/* Stable Interactive Order Cards (auto-pauses SSE shifts while pointer is inside so Buy Now never detaches!) */}
+          {/* Stable Interactive Order Cards (compact 2-row grid so 4-5 orders fit comfortably in viewport) */}
           <section
             aria-label="Live INR Order Book"
             data-testid="live-order-feed"
             onMouseEnter={() => setIsPointerInsideFeed(true)}
             onMouseLeave={() => setIsPointerInsideFeed(false)}
             onTouchStart={() => setIsPointerInsideFeed(true)}
-            className="space-y-2.5"
+            className="space-y-1.5"
           >
             {inrOrders.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-[#141414] border border-neutral-800 text-center space-y-3">
-                <p className="text-sm font-semibold text-white">No orders in this tier right now</p>
+              <div className="p-5 rounded-xl bg-white border border-neutral-200 shadow-xs text-center space-y-2">
+                <p className="text-sm font-semibold text-neutral-950">No orders in this tier right now</p>
                 <button
                   type="button"
                   onClick={() => setSizeTier('all')}
-                  className="min-h-[38px] px-4 rounded-xl bg-[#FFD600] text-[#0A0A0A] text-xs font-bold"
+                  className="min-h-[34px] px-4 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
                 >
                   Show All Orders
                 </button>
@@ -633,56 +633,50 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                     data-testid="live-order-row"
                     data-order-id={order.id}
                     data-order-type={order.orderType}
-                    className="p-4 rounded-2xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/45 transition-colors space-y-3"
+                    className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-white border border-neutral-200 hover:border-amber-400 shadow-xs transition-colors"
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-full bg-[#FFD600] text-[#0A0A0A] font-extrabold text-sm flex items-center justify-center shrink-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-6 h-6 rounded-full bg-[#FFD600] text-[#0A0A0A] font-extrabold text-[11px] flex items-center justify-center shrink-0">
                           ₹
                         </div>
-                        <p className="text-lg font-extrabold font-mono text-white tabular-nums">
+                        <p className="text-[15px] sm:text-base font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none whitespace-nowrap truncate">
                           {order.amount.toLocaleString('en-IN', {
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2,
                           })}{' '}
-                          <span className="text-xs font-bold text-neutral-400">INR</span>
+                          <span className="text-[10px] font-bold text-neutral-500">INR</span>
                         </p>
-                        <span className="text-[11px] font-semibold text-emerald-400">
-                          • Bank / UPI
+                        <span className="text-[10px] font-semibold text-emerald-600 leading-none whitespace-nowrap shrink-0">
+                          · Bank
                         </span>
                       </div>
 
-                      <span className="text-[11px] font-mono text-neutral-400 shrink-0">
+                      <span className="text-[10px] font-mono text-neutral-500 tabular-nums leading-none whitespace-nowrap shrink-0">
                         {order.orderCode} · {order.ageSeconds === 0 ? 'Live' : `${order.ageSeconds}s`}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-end justify-between gap-3">
-                      <div className="grid grid-cols-2 gap-6 min-w-0">
-                        <div>
-                          <p className="text-[11px] text-neutral-400">Reward</p>
-                          <p className="text-sm font-extrabold font-mono text-white tabular-nums mt-0.5">
-                            ₹{rewardCalc.rewardInr.toFixed(2)}{' '}
-                            <span className="text-xs font-normal text-neutral-400">
-                              ({PLATFORM_FEE_PCT}%{!firstBuyClaimed ? '+₹50' : ''})
-                            </span>
-                          </p>
+                    <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2 pt-1.5 mt-1.5 border-t border-neutral-100">
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-neutral-500 leading-none truncate">
+                          Reward · {PLATFORM_FEE_PCT}%
                           {!firstBuyClaimed && (
-                            <p className="text-[11px] font-semibold text-orange-400 mt-0.5">
-                              First buy reward ₹50
-                            </p>
+                            <span className="font-semibold text-orange-600"> +₹50</span>
                           )}
-                        </div>
+                        </p>
+                        <p className="text-xs sm:text-[13px] font-bold font-mono text-neutral-950 tabular-nums leading-tight mt-0.5 truncate">
+                          ₹{rewardCalc.rewardInr.toFixed(2)}
+                        </p>
+                      </div>
 
-                        <div>
-                          <p className="text-[11px] text-neutral-400">Quota</p>
-                          <p className="text-sm font-extrabold font-mono text-[#FFD600] tabular-nums mt-0.5">
-                            +₹{rewardCalc.quotaTotalInr.toFixed(2)}
-                          </p>
-                          <p className="text-[11px] text-neutral-500 mt-0.5 truncate">
-                            {order.planName}
-                          </p>
-                        </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-neutral-500 leading-none truncate">
+                          Quota · {order.shortName || order.planName}
+                        </p>
+                        <p className="text-xs sm:text-[13px] font-bold font-mono text-amber-700 tabular-nums leading-tight mt-0.5 truncate">
+                          +₹{rewardCalc.quotaTotalInr.toFixed(2)}
+                        </p>
                       </div>
 
                       <button
@@ -694,7 +688,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                           handleCatchOrder(order);
                         }}
                         aria-label={`Buy Now ${order.orderCode}`}
-                        className="relative z-10 min-h-[42px] min-w-[104px] px-5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] active:scale-[0.98] text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap transition-transform cursor-pointer"
+                        className="relative z-10 min-h-[34px] px-3 sm:px-3.5 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] active:scale-[0.98] text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap transition-transform cursor-pointer shrink-0"
                       >
                         Buy Now
                       </button>
@@ -709,7 +703,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             testId="order-screen-banner"
             eyebrow={`INR & USDT Order Desk · ${PLATFORM_FEE_PCT}% Platform Fee`}
             highlightBadge="Exact Pre-Filled QR"
-            title={`Earn ${PLATFORM_FEE_PCT}% on every buy order + ₹50 first buy bonus`}
+            title={`Earn ${PLATFORM_FEE_PCT}% on every order + ₹50 first buy bonus`}
             subtitle="Tap Buy Now on any INR or USDT order to pick your UPI app, pay via pool QR, and submit your 12-digit UTR & receipt."
             ctaLabel="Switch to USDT (₹3 Off)"
             onAction={() => setWorkspaceTab('usdt')}
@@ -721,53 +715,55 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
         </div>
       )}
 
-      {/* VIEW 2: USDT ORDER WORKSPACE (Screenshot 8 + Instant UPI QR + Live USDT Feed) */}
+      {/* VIEW 2: USDT ORDER WORKSPACE */}
       {workspaceTab === 'usdt' && (
-        <div className="space-y-5">
+        <div className="space-y-2.5">
           <section
             aria-label="BroPay USDT Buy Desk"
             data-testid="usdt-workspace-card"
-            className="p-5 sm:p-6 rounded-2xl bg-[#141414] border border-[#FFD600]/30 space-y-5"
+            className="p-3.5 rounded-xl sm:rounded-2xl bg-white border border-amber-300/80 shadow-xs space-y-2.5"
           >
-            {/* 2-Column Price Comparison matching Screenshot 8 */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-center">
-                <p className="text-xs text-neutral-400">Binance / Market Price</p>
-                <p className="text-xl font-extrabold font-mono text-white tabular-nums mt-1">
+            {/* 2-Column Price Comparison */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="px-3 py-2 rounded-xl bg-neutral-50 border border-neutral-200 text-center">
+                <p className="text-[10px] text-neutral-500 leading-none">Market Price</p>
+                <p className="text-base font-extrabold font-mono text-neutral-950 tabular-nums leading-tight mt-1">
                   {usdtQuote.marketRateInr.toFixed(2)}{' '}
-                  <span className="text-xs font-bold text-neutral-400">INR</span>
+                  <span className="text-[10px] font-bold text-neutral-500">INR</span>
                 </p>
               </div>
-              <div className="p-4 rounded-xl bg-[#0A0A0A] border border-[#FFD600]/45 text-center">
-                <p className="text-xs text-[#FFD600]">Platform Price (₹{USDT_DISCOUNT_INR} Off)</p>
-                <p className="text-xl font-extrabold font-mono text-[#FFD600] tabular-nums mt-1">
+              <div className="px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-300 text-center">
+                <p className="text-[10px] font-semibold text-amber-800 leading-none">
+                  Platform (₹{USDT_DISCOUNT_INR} Off)
+                </p>
+                <p className="text-base font-extrabold font-mono text-amber-700 tabular-nums leading-tight mt-1">
                   {usdtQuote.discountedBuyRateInr.toFixed(2)}{' '}
-                  <span className="text-xs font-bold text-neutral-400">INR</span>
+                  <span className="text-[10px] font-bold text-neutral-600">INR</span>
                 </p>
               </div>
             </div>
 
-            {/* Ratio Row matching Screenshot 8 */}
-            <div className="flex items-center gap-2.5 text-sm">
-              <span className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 font-extrabold text-xs flex items-center justify-center">
+            {/* Ratio Row */}
+            <div className="flex flex-wrap items-center gap-1.5 text-xs leading-tight">
+              <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 font-extrabold text-[10px] flex items-center justify-center shrink-0">
                 ₮
               </span>
-              <span className="text-neutral-300 font-semibold">Ratio:</span>
-              <span className="font-mono font-extrabold text-white">
+              <span className="text-neutral-600 font-semibold">Rate:</span>
+              <span className="font-mono font-extrabold text-neutral-950 tabular-nums">
                 1 USDT = {usdtQuote.discountedBuyRateInr.toFixed(1)} INR
               </span>
-              <span className="font-mono text-xs text-red-400 line-through">
+              <span className="font-mono text-[11px] text-red-600 line-through tabular-nums">
                 {usdtQuote.marketRateInr.toFixed(2)} INR
               </span>
             </div>
 
             {/* Transfer (USDT) Input */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <label htmlFor="usdt-qty-input" className="font-semibold text-white">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] leading-none">
+                <label htmlFor="usdt-qty-input" className="font-semibold text-neutral-950">
                   Transfer (USDT)
                 </label>
-                <span className="text-neutral-400">
+                <span className="text-neutral-500">
                   Save ₹{USDT_DISCOUNT_INR}/USDT · Pay in INR
                 </span>
               </div>
@@ -780,20 +776,20 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   value={usdtQtyStr}
                   onChange={(e) => setUsdtQtyStr(e.target.value)}
                   placeholder="Enter USDT amount"
-                  className="w-full min-h-[48px] pl-4 pr-16 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-base font-bold font-mono text-white tabular-nums outline-none"
+                  className="w-full min-h-[38px] pl-3 pr-14 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm font-bold font-mono text-neutral-950 tabular-nums outline-none"
                 />
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#FFD600]">
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-amber-700">
                   USDT
                 </span>
               </div>
 
-              <div className="grid grid-cols-4 gap-2 pt-1">
+              <div className="grid grid-cols-4 gap-1.5">
                 {[10, 25, 50, 100].map((qty) => (
                   <button
                     key={qty}
                     type="button"
                     onClick={() => setUsdtQtyStr(String(qty))}
-                    className="min-h-[36px] rounded-lg bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600] text-xs font-mono text-neutral-200 tabular-nums"
+                    className="min-h-[28px] rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-[11px] font-mono text-neutral-800 tabular-nums"
                   >
                     {qty} USDT
                   </button>
@@ -802,22 +798,22 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             </div>
 
             {/* Reward / Fee & Pay in INR Readouts */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800">
-                <p className="text-xs text-neutral-400">
-                  Platform Fee ({PLATFORM_FEE_PCT}%) · Discount Saved
+            <div className="grid grid-cols-2 gap-2">
+              <div className="px-2.5 py-2 rounded-xl bg-neutral-50 border border-neutral-200">
+                <p className="text-[10px] text-neutral-500 leading-none">
+                  Fee ({PLATFORM_FEE_PCT}%) · Saved
                 </p>
-                <p className="text-sm font-bold font-mono text-white tabular-nums mt-1">
+                <p className="text-xs font-bold font-mono text-neutral-950 tabular-nums leading-tight mt-0.5 truncate">
                   {formatCurrency(usdtQuote.platformFeeInr)}{' '}
-                  <span className="text-emerald-400">
-                    (Save {formatCurrency(usdtQuote.savingsInr)})
+                  <span className="text-emerald-600">
+                    (-{formatCurrency(usdtQuote.savingsInr)})
                   </span>
                 </p>
               </div>
-              <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800">
-                <p className="text-xs text-neutral-400">Amount to Pay (INR)</p>
+              <div className="px-2.5 py-2 rounded-xl bg-neutral-50 border border-neutral-200">
+                <p className="text-[10px] text-neutral-500 leading-none">Payable (INR)</p>
                 <p
-                  className="text-base font-extrabold font-mono text-[#FFD600] tabular-nums mt-0.5"
+                  className="text-xs sm:text-sm font-extrabold font-mono text-amber-700 tabular-nums leading-tight mt-0.5 truncate"
                   data-testid="usdt-total-payable-inr"
                 >
                   {formatCurrency(usdtQuote.totalPayableInr)}
@@ -826,17 +822,17 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             </div>
 
             {usdtError && (
-              <p className="text-xs text-red-400" role="alert">
+              <p className="text-xs text-red-600" role="alert">
                 {usdtError}
               </p>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={handleUsdtUpiCheckout}
                 data-testid="usdt-confirm-upi-btn"
-                className="w-full min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-extrabold text-sm transition-colors"
+                className="w-full min-h-[40px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-extrabold text-xs sm:text-sm transition-colors"
               >
                 Confirm &amp; Pay via UPI QR
               </button>
@@ -844,7 +840,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 type="button"
                 onClick={handleUsdtWalletSubmit}
                 data-testid="usdt-confirm-wallet-btn"
-                className="w-full min-h-[48px] rounded-xl bg-[#0A0A0A] hover:bg-[#1A1A1A] border border-neutral-800 hover:border-[#FFD600]/50 text-white font-bold text-xs transition-colors"
+                className="w-full min-h-[40px] rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 hover:border-amber-400 text-neutral-950 font-bold text-xs transition-colors"
               >
                 Pay from INR Wallet ({formatCurrency(walletBalance)})
               </button>
@@ -853,27 +849,26 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
 
           {/* Live USDT Orders from Stream */}
           {usdtLiveOrders.length > 0 && (
-            <section aria-label="Live USDT OTC Orders" className="space-y-2.5">
-              <h2 className="text-sm font-bold text-white">Live USDT Market Orders</h2>
+            <section aria-label="Live USDT OTC Orders" className="space-y-1.5">
+              <h2 className="text-xs font-bold text-neutral-700">Live USDT Market Orders</h2>
               {usdtLiveOrders.map((order) => (
                 <article
                   key={order.id}
                   data-testid="live-order-row"
                   data-order-id={order.id}
                   data-order-type={order.orderType}
-                  className="p-4 rounded-2xl bg-[#141414] border border-neutral-800 flex flex-wrap items-center justify-between gap-3"
+                  className="px-3 py-2 rounded-xl bg-white border border-neutral-200 shadow-xs flex items-center justify-between gap-2"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-center shrink-0">
-                      <Coins className="w-4 h-4 text-[#FFD600]" />
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+                      <Coins className="w-3.5 h-3.5 text-amber-600" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-white truncate">
-                        {order.usdtQty ?? 0} USDT Instant Buy · {order.orderCode}
+                      <p className="text-xs font-bold text-neutral-950 leading-tight truncate">
+                        {order.usdtQty ?? 0} USDT · {order.orderCode}
                       </p>
-                      <p className="text-[11px] text-neutral-400">
-                        ₹{(order.usdtBuyRateInr ?? 84).toFixed(2)}/USDT (₹{USDT_DISCOUNT_INR} below
-                        market) · Total {formatCurrency(order.totalPayableInr)}
+                      <p className="text-[11px] font-mono text-neutral-500 tabular-nums leading-tight truncate mt-0.5">
+                        ₹{(order.usdtBuyRateInr ?? 84).toFixed(2)}/USDT · Total {formatCurrency(order.totalPayableInr)}
                       </p>
                     </div>
                   </div>
@@ -882,7 +877,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                     type="button"
                     data-testid="buy-now-btn"
                     onClick={() => handleCatchOrder(order)}
-                    className="min-h-[40px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap"
+                    className="min-h-[32px] px-3 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap shrink-0"
                   >
                     Buy Now
                   </button>
@@ -895,9 +890,9 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
 
       {/* VIEW 3: INVESTMENT PLANS & CALCULATOR */}
       {workspaceTab === 'plans' && (
-        <div className="space-y-6">
+        <div className="space-y-3">
           <div
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
             role="tablist"
             aria-label="Order plan categories"
           >
@@ -908,10 +903,10 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 role="tab"
                 aria-selected={selectedCategory === cat}
                 onClick={() => setSelectedCategory(cat)}
-                className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   selectedCategory === cat
                     ? 'bg-[#FFD600] text-[#0A0A0A]'
-                    : 'bg-[#141414] text-neutral-400 border border-neutral-800 hover:text-white'
+                    : 'bg-white text-neutral-600 border border-neutral-200 hover:text-neutral-950'
                 }`}
               >
                 {cat}
@@ -919,7 +914,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {filteredPlans.map((plan) => {
               const planActiveAlerts = priceAlerts.filter(
                 (a) => a.planId === plan.id && a.status === 'active'
@@ -928,46 +923,46 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
               return (
                 <article
                   key={plan.id}
-                  className="p-5 rounded-2xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/50 transition-colors flex flex-col justify-between"
+                  className="p-3 rounded-xl sm:rounded-2xl bg-white border border-neutral-200 hover:border-amber-400 shadow-xs transition-colors flex flex-col justify-between"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 text-xs text-neutral-400 mb-2">
-                      <span className="text-[#FFD600] font-semibold">{plan.category}</span>
+                    <div className="flex items-center justify-between gap-2 text-[10px] leading-none text-neutral-500 mb-1">
+                      <span className="text-amber-700 font-semibold">{plan.category}</span>
                       <span>
                         {plan.risk} Risk · {plan.rating}
                       </span>
                     </div>
 
-                    <h2 className="text-lg font-bold text-white leading-snug">{plan.name}</h2>
-                    <p className="text-xs text-neutral-400 mt-1.5 line-clamp-2">
+                    <h2 className="text-sm font-bold text-neutral-950 leading-tight">{plan.name}</h2>
+                    <p className="text-[11px] text-neutral-500 leading-snug mt-0.5 line-clamp-1">
                       {plan.description}
                     </p>
 
-                    <div className="grid grid-cols-3 gap-2 py-3.5 my-4 border-y border-neutral-800">
+                    <div className="grid grid-cols-3 gap-2 py-2 my-2 border-y border-neutral-100">
                       <div>
-                        <p className="text-[11px] text-neutral-400">Target ROI</p>
-                        <p className="text-base font-extrabold font-mono text-[#FFD600] tabular-nums mt-0.5">
+                        <p className="text-[10px] text-neutral-500 leading-none">Target ROI</p>
+                        <p className="text-xs sm:text-sm font-extrabold font-mono text-amber-700 tabular-nums leading-tight mt-0.5">
                           {plan.roiPct.toFixed(1)}%
                         </p>
                       </div>
                       <div>
-                        <p className="text-[11px] text-neutral-400">{plan.unitLabel}</p>
-                        <p className="text-sm font-bold font-mono text-white tabular-nums mt-0.5">
+                        <p className="text-[10px] text-neutral-500 leading-none truncate">{plan.unitLabel}</p>
+                        <p className="text-xs font-bold font-mono text-neutral-950 tabular-nums leading-tight mt-0.5">
                           {formatCurrency(plan.unitPrice)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[11px] text-neutral-400">Duration</p>
-                        <p className="text-sm font-bold text-white mt-0.5">{plan.durationLabel}</p>
+                        <p className="text-[10px] text-neutral-500 leading-none">Duration</p>
+                        <p className="text-xs font-bold text-neutral-950 leading-tight mt-0.5">{plan.durationLabel}</p>
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-neutral-400">
+                    <span className="text-[10px] text-neutral-500 truncate">
                       Min {formatCompactCurrency(plan.minAmount)} · {PLATFORM_FEE_PCT}% fee
                     </span>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         aria-label={`Set price alert for ${plan.name}`}
@@ -975,13 +970,13 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                           setAlertModalPlanId(plan.id);
                           setAlertModalOpen(true);
                         }}
-                        className={`min-h-[44px] min-w-[44px] px-2.5 rounded-xl border inline-flex items-center justify-center gap-1 text-xs font-semibold transition-colors ${
+                        className={`min-h-[32px] min-w-[32px] px-2 rounded-lg border inline-flex items-center justify-center gap-1 text-xs font-semibold transition-colors ${
                           planActiveAlerts > 0
-                            ? 'bg-[#FFD600]/15 border-[#FFD600]/40 text-[#FFD600]'
-                            : 'bg-[#0A0A0A] border-neutral-800 hover:border-[#FFD600]/40 text-neutral-300 hover:text-[#FFD600]'
+                            ? 'bg-amber-50 border-amber-300 text-amber-700'
+                            : 'bg-neutral-50 border-neutral-200 hover:border-amber-400 text-neutral-600 hover:text-amber-700'
                         }`}
                       >
-                        <Bell className="w-4 h-4" />
+                        <Bell className="w-3.5 h-3.5" />
                         {planActiveAlerts > 0 && (
                           <span className="font-mono tabular-nums">{planActiveAlerts}</span>
                         )}
@@ -989,10 +984,10 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => openOrderModal(plan)}
-                        className="min-h-[44px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-xs inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                        className="min-h-[32px] px-3 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-xs inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                       >
                         <span>Order Now</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <ArrowRight className="w-3 h-3" />
                       </button>
                     </div>
                   </div>
@@ -1009,37 +1004,37 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       {workspaceTab === 'alerts' && (
         <section
           aria-label="Price and ROI Alerts"
-          className="p-5 sm:p-6 rounded-2xl bg-[#141414] border border-neutral-800 space-y-4"
+          className="p-3.5 rounded-xl sm:rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-2.5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#FFD600]/15 border border-[#FFD600]/30 flex items-center justify-center">
-                <BellRing className="w-4 h-4 text-[#FFD600]" />
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center">
+                <BellRing className="w-4 h-4 text-amber-600" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-white">Price &amp; ROI Alerts</h2>
-                <p className="text-xs text-neutral-400">
-                  Notify me automatically when plans cross my target thresholds
+                <h2 className="text-sm font-bold text-neutral-950 leading-tight">Price &amp; ROI Alerts</h2>
+                <p className="text-[11px] text-neutral-500 leading-tight">
+                  Automatic notifications when targets cross thresholds
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => onSimulateMarketMove('up')}
-                className="min-h-[40px] px-3 rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/40 text-xs font-semibold text-neutral-200 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[34px] px-2.5 rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-[11px] font-semibold text-neutral-800 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
               >
-                <TrendingUp className="w-3.5 h-3.5 text-[#FFD600]" />
-                <span>Market Tick +</span>
+                <TrendingUp className="w-3 h-3 text-emerald-600" />
+                <span>Market +</span>
               </button>
               <button
                 type="button"
                 onClick={() => onSimulateMarketMove('down')}
-                className="min-h-[40px] px-3 rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/40 text-xs font-semibold text-neutral-200 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[34px] px-2.5 rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-[11px] font-semibold text-neutral-800 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
               >
-                <TrendingDown className="w-3.5 h-3.5 text-neutral-400" />
-                <span>Market Tick -</span>
+                <TrendingDown className="w-3 h-3 text-neutral-500" />
+                <span>Market -</span>
               </button>
               <button
                 type="button"
@@ -1047,23 +1042,23 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   setAlertModalPlanId(plans[0]?.id ?? null);
                   setAlertModalOpen(true);
                 }}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[34px] px-3 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3 h-3" />
                 <span>New Alert</span>
               </button>
             </div>
           </div>
 
           {priceAlerts.length === 0 ? (
-            <div className="p-8 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-center">
-              <p className="text-sm font-semibold text-white">No price alerts set</p>
-              <p className="text-xs text-neutral-400 mt-1">
+            <div className="p-6 rounded-xl bg-neutral-50 border border-neutral-200 text-center">
+              <p className="text-xs sm:text-sm font-semibold text-neutral-950">No price alerts set</p>
+              <p className="text-[11px] text-neutral-500 mt-0.5">
                 Tap New Alert to track target ROI or NAV thresholds.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-neutral-800 rounded-xl bg-[#0A0A0A] border border-neutral-800 overflow-hidden">
+            <div className="divide-y divide-neutral-200 rounded-xl bg-neutral-50 border border-neutral-200 overflow-hidden">
               {priceAlerts.map((alert) => {
                 const livePlan = plans.find((p) => p.id === alert.planId);
                 const liveValue = livePlan
@@ -1076,17 +1071,17 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   <div
                     key={alert.id}
                     data-testid={`alert-row-${alert.id}`}
-                    className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
+                    className="px-3 py-2.5 flex items-center justify-between gap-2.5"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs">
+                      <div className="flex items-center gap-1.5 text-[10px] leading-none">
                         <span
                           className={`font-bold ${
                             alert.status === 'triggered'
-                              ? 'text-[#FFD600]'
+                              ? 'text-amber-700'
                               : alert.status === 'paused'
                               ? 'text-neutral-500'
-                              : 'text-emerald-400'
+                              : 'text-emerald-600'
                           }`}
                         >
                           {alert.status === 'triggered'
@@ -1095,39 +1090,39 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                             ? 'Paused'
                             : 'Watching'}
                         </span>
-                        <span className="text-neutral-600">·</span>
-                        <span className="text-neutral-400">
+                        <span className="text-neutral-300">·</span>
+                        <span className="text-neutral-500">
                           Live:{' '}
-                          <span className="font-mono text-white tabular-nums">{liveValue}</span>
+                          <span className="font-mono font-semibold text-neutral-950 tabular-nums">{liveValue}</span>
                         </span>
                       </div>
-                      <p className="text-sm font-bold text-white mt-0.5 truncate">
+                      <p className="text-xs sm:text-sm font-bold text-neutral-950 leading-tight mt-0.5 truncate">
                         {alert.planName}
                       </p>
-                      <p className="text-xs font-mono text-[#FFD600] tabular-nums mt-0.5">
+                      <p className="text-[11px] font-mono font-semibold text-amber-700 tabular-nums leading-tight mt-0.5">
                         {formatAlertCondition(alert.metric, alert.direction, alert.threshold)}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => onToggleAlertStatus(alert.id)}
-                        className="min-h-[40px] px-3 rounded-lg bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/40 text-xs font-semibold text-neutral-200 inline-flex items-center gap-1.5"
+                        className="min-h-[34px] px-2.5 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 text-[11px] font-semibold text-neutral-800 inline-flex items-center gap-1"
                       >
                         {alert.status === 'triggered' ? (
                           <>
-                            <RotateCcw className="w-3.5 h-3.5 text-[#FFD600]" />
+                            <RotateCcw className="w-3 h-3 text-amber-600" />
                             <span>Re-arm</span>
                           </>
                         ) : alert.status === 'paused' ? (
                           <>
-                            <Play className="w-3.5 h-3.5 text-[#FFD600]" />
+                            <Play className="w-3 h-3 text-amber-600" />
                             <span>Resume</span>
                           </>
                         ) : (
                           <>
-                            <Pause className="w-3.5 h-3.5 text-neutral-400" />
+                            <Pause className="w-3 h-3 text-neutral-500" />
                             <span>Pause</span>
                           </>
                         )}
@@ -1136,9 +1131,9 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                         type="button"
                         onClick={() => onDeleteAlert(alert.id)}
                         aria-label={`Delete alert for ${alert.planName}`}
-                        className="min-h-[40px] min-w-[40px] rounded-lg bg-[#141414] border border-neutral-800 hover:border-red-500/40 text-neutral-400 hover:text-red-400 flex items-center justify-center"
+                        className="min-h-[34px] min-w-[34px] rounded-lg bg-white border border-neutral-200 hover:border-red-300 text-neutral-500 hover:text-red-600 flex items-center justify-center"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -1152,21 +1147,21 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       {/* INR Order Execution Modal (Place Custom Plan Order from Wallet Balance) */}
       {activePlan && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="order-detail-title"
           data-testid="inr-order-modal"
         >
-          <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#141414] border border-[#FFD600]/30 p-6 max-h-[90vh] overflow-y-auto">
-            <div className="w-10 h-1 bg-neutral-700 rounded-full mx-auto mb-4 sm:hidden" />
+          <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
+            <div className="w-10 h-1 bg-neutral-300 rounded-full mx-auto mb-4 sm:hidden" />
 
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>
-                <p className="text-xs font-semibold text-[#FFD600]">
+                <p className="text-xs font-semibold text-amber-700">
                   INR Order · {activePlan.category} · {activePlan.risk} Risk
                 </p>
-                <h2 id="order-detail-title" className="text-xl font-bold text-white mt-0.5">
+                <h2 id="order-detail-title" className="text-xl font-bold text-neutral-950 mt-0.5">
                   {activePlan.name}
                 </h2>
               </div>
@@ -1174,14 +1169,14 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 type="button"
                 onClick={closePlan}
                 aria-label="Close order dialog"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="mb-4">
-              <label htmlFor="order-plan-select" className="block text-xs text-neutral-400 mb-1.5">
+              <label htmlFor="order-plan-select" className="block text-xs font-medium text-neutral-600 mb-1.5">
                 Select Instrument
               </label>
               <select
@@ -1191,7 +1186,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   const found = plans.find((p) => p.id === e.target.value);
                   if (found) setActivePlan(found);
                 }}
-                className="w-full min-h-[44px] px-3 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm font-semibold text-white outline-none"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm font-semibold text-neutral-950 outline-none"
               >
                 {plans.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -1201,20 +1196,20 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
               </select>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 mb-4">
+            <div className="grid grid-cols-3 gap-2.5 p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 mb-4">
               <div>
-                <p className="text-[11px] text-neutral-400">Expected ROI</p>
-                <p className="text-base font-extrabold font-mono text-[#FFD600] tabular-nums">
+                <p className="text-[11px] text-neutral-500">Expected ROI</p>
+                <p className="text-base font-extrabold font-mono text-amber-700 tabular-nums">
                   {activePlan.roiPct.toFixed(1)}% p.a.
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-neutral-400">Duration</p>
-                <p className="text-sm font-bold text-white">{activePlan.durationLabel}</p>
+                <p className="text-[11px] text-neutral-500">Duration</p>
+                <p className="text-sm font-bold text-neutral-950">{activePlan.durationLabel}</p>
               </div>
               <div>
-                <p className="text-[11px] text-neutral-400">Platform Fee</p>
-                <p className="text-sm font-bold font-mono text-white tabular-nums">
+                <p className="text-[11px] text-neutral-500">Platform Fee</p>
+                <p className="text-sm font-bold font-mono text-neutral-950 tabular-nums">
                   {PLATFORM_FEE_PCT}%
                 </p>
               </div>
@@ -1222,25 +1217,25 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
 
             <ul className="space-y-2 mb-5">
               {activePlan.highlights.slice(0, 2).map((item) => (
-                <li key={item} className="flex items-start gap-2 text-xs text-neutral-300">
-                  <CheckCircle2 className="w-4 h-4 text-[#FFD600] shrink-0 mt-0.5" />
+                <li key={item} className="flex items-start gap-2 text-xs text-neutral-600">
+                  <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>{item}</span>
                 </li>
               ))}
             </ul>
 
-            <form onSubmit={handleOrderSubmit} className="space-y-4 pt-4 border-t border-neutral-800">
+            <form onSubmit={handleOrderSubmit} className="space-y-4 pt-4 border-t border-neutral-200">
               <div className="flex items-center justify-between text-xs">
-                <label htmlFor="order-amount-input" className="font-semibold text-white">
+                <label htmlFor="order-amount-input" className="font-semibold text-neutral-950">
                   INR Order Amount
                 </label>
-                <span className="text-neutral-400 tabular-nums">
+                <span className="text-neutral-500 tabular-nums">
                   Available: {formatCurrency(walletBalance)}
                 </span>
               </div>
 
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-[#FFD600]">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-amber-700">
                   ₹
                 </span>
                 <input
@@ -1250,7 +1245,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   step="any"
                   value={investAmountStr}
                   onChange={(e) => setInvestAmountStr(e.target.value)}
-                  className="w-full min-h-[50px] pl-9 pr-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-lg font-bold font-mono text-white tabular-nums outline-none"
+                  className="w-full min-h-[50px] pl-9 pr-4 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-lg font-bold font-mono text-neutral-950 tabular-nums outline-none"
                 />
               </div>
 
@@ -1260,7 +1255,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                     key={amt}
                     type="button"
                     onClick={() => setInvestAmountStr(String(amt))}
-                    className="min-h-[38px] rounded-lg bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600] text-xs font-mono text-neutral-200 tabular-nums"
+                    className="min-h-[38px] rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-mono text-neutral-800 tabular-nums"
                   >
                     ₹{amt.toLocaleString('en-IN')}
                   </button>
@@ -1268,51 +1263,51 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
               </div>
 
               <div
-                className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 space-y-2 text-xs"
+                className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2 text-xs"
                 data-testid="inr-fee-breakdown"
               >
-                <div className="flex items-center justify-between text-neutral-300">
+                <div className="flex items-center justify-between text-neutral-600">
                   <span>Base Order Amount</span>
-                  <span className="font-mono tabular-nums text-white">
+                  <span className="font-mono tabular-nums text-neutral-950">
                     {formatCurrency(inrFeeBreakdown.baseAmountInr)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-neutral-300">
+                <div className="flex items-center justify-between text-neutral-600">
                   <span>Platform Fee ({PLATFORM_FEE_PCT}%)</span>
-                  <span className="font-mono tabular-nums text-[#FFD600]">
+                  <span className="font-mono tabular-nums font-semibold text-amber-700">
                     {formatCurrency(inrFeeBreakdown.platformFeeInr)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between pt-2 border-t border-neutral-800 font-bold text-white">
+                <div className="flex items-center justify-between pt-2 border-t border-neutral-200 font-bold text-neutral-950">
                   <span>Total Payable (INR)</span>
-                  <span className="font-mono tabular-nums text-sm text-[#FFD600]">
+                  <span className="font-mono tabular-nums text-sm text-amber-700">
                     {formatCurrency(inrFeeBreakdown.totalPayableInr)}
                   </span>
                 </div>
               </div>
 
               {projectedPlanOutcome && projectedPlanOutcome.totalValue > 0 && (
-                <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-between">
+                <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-[#FFD600]" />
-                    <span className="text-xs text-neutral-300">
+                    <TrendingUp className="w-4 h-4 text-amber-600" />
+                    <span className="text-xs text-neutral-700">
                       Est. Value in {activePlan.durationLabel}
                     </span>
                   </div>
-                  <span className="text-sm font-extrabold font-mono text-[#FFD600] tabular-nums">
+                  <span className="text-sm font-extrabold font-mono text-amber-700 tabular-nums">
                     {formatCompactCurrency(projectedPlanOutcome.totalValue)}
                   </span>
                 </div>
               )}
 
               {investError && (
-                <p className="text-xs text-red-400" role="alert">
+                <p className="text-xs text-red-600" role="alert">
                   {investError}
                 </p>
               )}
 
               <div className="flex items-center gap-2 text-[11px] text-neutral-500">
-                <ShieldCheck className="w-4 h-4 text-[#FFD600] shrink-0" />
+                <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>{activePlan.lockInLabel}</span>
               </div>
 

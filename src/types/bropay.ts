@@ -1,4 +1,4 @@
-export type MainTab = 'home' | 'order' | 'portfolio' | 'wallet' | 'profile';
+export type MainTab = 'home' | 'order' | 'team' | 'wallet' | 'profile';
 
 export type AuthStage = 'splash' | 'onboarding' | 'auth' | 'app';
 

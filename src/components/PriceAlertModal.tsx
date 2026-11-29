@@ -113,24 +113,24 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="price-alert-modal-title"
     >
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-[#141414] border border-[#FFD600]/30 p-6 max-h-[90vh] overflow-y-auto">
-        <div className="w-10 h-1 bg-neutral-700 rounded-full mx-auto mb-4 sm:hidden" />
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
+        <div className="w-10 h-1 bg-neutral-300 rounded-full mx-auto mb-4 sm:hidden" />
 
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#FFD600]/15 border border-[#FFD600]/30 flex items-center justify-center shrink-0">
-              <BellRing className="w-4 h-4 text-[#FFD600]" />
+            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+              <BellRing className="w-4 h-4 text-amber-600" />
             </div>
             <div>
-              <h2 id="price-alert-modal-title" className="text-lg font-bold text-white">
+              <h2 id="price-alert-modal-title" className="text-lg font-bold text-neutral-950">
                 Set Price &amp; ROI Alert
               </h2>
-              <p className="text-xs text-neutral-400">
+              <p className="text-xs text-neutral-500">
                 Get notified when a plan hits your target
               </p>
             </div>
@@ -139,7 +139,7 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close price alert modal"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100"
           >
             <X className="w-5 h-5" />
           </button>
@@ -149,7 +149,7 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
           <div>
             <label
               htmlFor="alert-plan-select"
-              className="block text-xs font-medium text-neutral-300 mb-1.5"
+              className="block text-xs font-medium text-neutral-700 mb-1.5"
             >
               Investment Plan
             </label>
@@ -157,7 +157,7 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
               id="alert-plan-select"
               value={selectedPlan.id}
               onChange={(e) => handlePlanChange(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
             >
               {plans.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -168,18 +168,18 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
           </div>
 
           {/* Current live metrics reference */}
-          <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800">
+          <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-neutral-50 border border-neutral-200">
             <div>
-              <p className="text-[11px] text-neutral-400">Current Target ROI</p>
-              <p className="text-sm font-bold font-mono text-[#FFD600] tabular-nums mt-0.5">
+              <p className="text-[11px] text-neutral-500">Current Target ROI</p>
+              <p className="text-sm font-bold font-mono text-amber-700 tabular-nums mt-0.5">
                 {selectedPlan.roiPct.toFixed(1)}% p.a.
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-neutral-400">
+              <p className="text-[11px] text-neutral-500">
                 Current Price ({selectedPlan.unitLabel})
               </p>
-              <p className="text-sm font-bold font-mono text-white tabular-nums mt-0.5">
+              <p className="text-sm font-bold font-mono text-neutral-950 tabular-nums mt-0.5">
                 {formatCurrency(selectedPlan.unitPrice)}
               </p>
             </div>
@@ -187,17 +187,17 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
 
           {/* Metric toggle */}
           <div>
-            <span className="block text-xs font-medium text-neutral-300 mb-1.5">
+            <span className="block text-xs font-medium text-neutral-700 mb-1.5">
               Alert Metric
             </span>
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#0A0A0A] border border-neutral-800">
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-neutral-100 border border-neutral-200">
               <button
                 type="button"
                 onClick={() => handleMetricChange('roi')}
                 className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
                   metric === 'roi'
-                    ? 'bg-[#FFD600] text-[#0A0A0A]'
-                    : 'text-neutral-400 hover:text-white'
+                    ? 'bg-[#FFD600] text-[#0A0A0A] shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-950'
                 }`}
               >
                 Target ROI (%)
@@ -207,8 +207,8 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
                 onClick={() => handleMetricChange('price')}
                 className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
                   metric === 'price'
-                    ? 'bg-[#FFD600] text-[#0A0A0A]'
-                    : 'text-neutral-400 hover:text-white'
+                    ? 'bg-[#FFD600] text-[#0A0A0A] shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-950'
                 }`}
               >
                 Unit Price (₹)
@@ -218,17 +218,17 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
 
           {/* Condition toggle */}
           <div>
-            <span className="block text-xs font-medium text-neutral-300 mb-1.5">
+            <span className="block text-xs font-medium text-neutral-700 mb-1.5">
               Trigger Condition
             </span>
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#0A0A0A] border border-neutral-800">
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-neutral-100 border border-neutral-200">
               <button
                 type="button"
                 onClick={() => handleDirectionChange('above')}
                 className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
                   direction === 'above'
-                    ? 'bg-[#FFD600] text-[#0A0A0A]'
-                    : 'text-neutral-400 hover:text-white'
+                    ? 'bg-[#FFD600] text-[#0A0A0A] shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-950'
                 }`}
               >
                 Rises Above (&gt;=)
@@ -238,8 +238,8 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
                 onClick={() => handleDirectionChange('below')}
                 className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
                   direction === 'below'
-                    ? 'bg-[#FFD600] text-[#0A0A0A]'
-                    : 'text-neutral-400 hover:text-white'
+                    ? 'bg-[#FFD600] text-[#0A0A0A] shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-950'
                 }`}
               >
                 Drops Below (&lt;=)
@@ -251,14 +251,14 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
           <div>
             <label
               htmlFor="alert-threshold-input"
-              className="block text-xs font-medium text-neutral-300 mb-1.5"
+              className="block text-xs font-medium text-neutral-700 mb-1.5"
             >
               {metric === 'roi'
                 ? 'Target ROI Threshold (% p.a.)'
                 : `Target Price Threshold (${selectedPlan.unitLabel})`}
             </label>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-base font-bold text-[#FFD600]">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-base font-bold text-amber-600">
                 {metric === 'roi' ? '%' : '₹'}
               </span>
               <input
@@ -267,7 +267,7 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
                 step="any"
                 value={thresholdStr}
                 onChange={(e) => setThresholdStr(e.target.value)}
-                className="w-full min-h-[50px] pl-9 pr-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-lg font-bold font-mono text-white tabular-nums outline-none"
+                className="w-full min-h-[50px] pl-9 pr-4 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-lg font-bold font-mono text-neutral-950 tabular-nums outline-none"
               />
             </div>
 
@@ -278,7 +278,7 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
                     key={delta}
                     type="button"
                     onClick={() => applyOffsetPreset(delta)}
-                    className="min-h-[36px] rounded-lg bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600] text-xs font-mono text-neutral-300 tabular-nums"
+                    className="min-h-[36px] rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-mono text-neutral-700 tabular-nums"
                   >
                     {delta > 0 ? `+${delta}%` : `${delta}%`}
                   </button>
@@ -288,7 +288,7 @@ export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
           </div>
 
           {errorMsg && (
-            <p className="text-xs text-red-400" role="alert">
+            <p className="text-xs text-red-600" role="alert">
               {errorMsg}
             </p>
           )}

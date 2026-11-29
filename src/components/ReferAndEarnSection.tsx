@@ -105,7 +105,7 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
     <section
       aria-label="Refer and Earn"
       data-testid="refer-and-earn-section"
-      className="p-6 rounded-2xl bg-[#141414] border border-[#FFD600]/30 space-y-6"
+      className="p-6 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-6"
     >
       {/* Header + Code Share Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -114,19 +114,19 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
             <Gift className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white">Refer &amp; Earn Bonus Points</h2>
-            <p className="text-xs text-neutral-400 mt-0.5 leading-relaxed">
+            <h2 className="text-lg font-bold text-neutral-950">Refer &amp; Earn Bonus Points</h2>
+            <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
               Earn +50 pts on every invite and +200 pts when your friend joins BroPay. Redeem 100 pts = ₹50 wallet cash.
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap lg:flex-nowrap lg:shrink-0 items-center gap-2">
-          <div className="min-h-[44px] px-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center gap-3">
-            <span className="text-[11px] text-neutral-400">Your Code</span>
+          <div className="min-h-[44px] px-4 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center gap-3">
+            <span className="text-[11px] text-neutral-500">Your Code</span>
             <span
               data-testid="referral-code-value"
-              className="text-sm font-extrabold font-mono text-[#FFD600] tracking-wider"
+              className="text-sm font-extrabold font-mono text-amber-700 tracking-wider"
             >
               {referralCode}
             </span>
@@ -135,12 +135,12 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
           <button
             type="button"
             onClick={handleCopyCode}
-            className="min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/45 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
+            className="min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-900 inline-flex items-center gap-1.5 transition-colors"
           >
             {copied ? (
-              <Check className="w-4 h-4 text-[#FFD600]" />
+              <Check className="w-4 h-4 text-amber-600" />
             ) : (
-              <Copy className="w-4 h-4 text-[#FFD600]" />
+              <Copy className="w-4 h-4 text-amber-600" />
             )}
             <span>{copied ? 'Copied' : 'Copy Code'}</span>
           </button>
@@ -159,37 +159,37 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
       {feedbackMsg && (
         <div
           role="status"
-          className="px-4 py-2.5 rounded-xl bg-[#0A0A0A] border border-[#FFD600]/35 text-xs text-[#FFD600] flex items-center gap-2"
+          className="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2"
         >
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0" />
           <span>{feedbackMsg}</span>
         </div>
       )}
 
       {/* Rewards Metrics & Redeem */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-5 border-t border-neutral-800 items-center">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-5 border-t border-neutral-200 items-center">
         <div>
-          <p className="text-xs text-neutral-400">Available Points</p>
+          <p className="text-xs text-neutral-500">Available Points</p>
           <p
             data-testid="available-bonus-points"
-            className="text-2xl font-extrabold font-mono text-[#FFD600] tabular-nums mt-0.5"
+            className="text-2xl font-extrabold font-mono text-amber-700 tabular-nums mt-0.5"
           >
             {summary.availablePoints} pts
           </p>
         </div>
 
         <div>
-          <p className="text-xs text-neutral-400">Total Earned</p>
-          <p className="text-xl font-bold font-mono text-white tabular-nums mt-0.5">
+          <p className="text-xs text-neutral-500">Total Earned</p>
+          <p className="text-xl font-bold font-mono text-neutral-950 tabular-nums mt-0.5">
             {summary.totalEarnedPoints} pts
           </p>
         </div>
 
         <div>
-          <p className="text-xs text-neutral-400">Friends Joined</p>
-          <p className="text-xl font-bold font-mono text-white tabular-nums mt-0.5">
+          <p className="text-xs text-neutral-500">Friends Joined</p>
+          <p className="text-xl font-bold font-mono text-neutral-950 tabular-nums mt-0.5">
             {summary.joinedCount}{' '}
-            <span className="text-xs font-normal text-neutral-400">
+            <span className="text-xs font-normal text-neutral-500">
               · {summary.invitedCount} pending
             </span>
           </p>
@@ -206,7 +206,7 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
             }}
             disabled={!canRedeem}
             data-testid="redeem-points-btn"
-            className="w-full lg:w-auto min-h-[44px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-800 disabled:text-neutral-500 text-[#0A0A0A] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors"
+            className="w-full lg:w-auto min-h-[44px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-100 disabled:text-neutral-400 text-[#0A0A0A] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors"
           >
             <Wallet className="w-4 h-4" />
             <span>
@@ -219,15 +219,15 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
       </div>
 
       {/* Invite a Friend Form + Invited Friends List */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-5 border-t border-neutral-800">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-5 border-t border-neutral-200">
         <form onSubmit={handleInviteSubmit} className="lg:col-span-5 space-y-3">
           <div className="flex items-center gap-2">
-            <UserPlus className="w-4 h-4 text-[#FFD600]" />
-            <h3 className="text-sm font-bold text-white">Invite a Friend</h3>
+            <UserPlus className="w-4 h-4 text-amber-600" />
+            <h3 className="text-sm font-bold text-neutral-950">Invite a Friend</h3>
           </div>
 
           <div>
-            <label htmlFor="ref-friend-name" className="block text-xs text-neutral-300 mb-1">
+            <label htmlFor="ref-friend-name" className="block text-xs text-neutral-700 mb-1">
               Friend Name
             </label>
             <input
@@ -236,12 +236,12 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
               value={friendName}
               onChange={(e) => setFriendName(e.target.value)}
               placeholder="e.g. Riya Sharma"
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="ref-friend-email" className="block text-xs text-neutral-300 mb-1">
+            <label htmlFor="ref-friend-email" className="block text-xs text-neutral-700 mb-1">
               Friend Email
             </label>
             <input
@@ -250,12 +250,12 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
               value={friendEmail}
               onChange={(e) => setFriendEmail(e.target.value)}
               placeholder="riya.sharma@gmail.com"
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
             />
           </div>
 
           {inviteError && (
-            <p role="alert" className="text-xs text-red-400">
+            <p role="alert" className="text-xs text-red-600">
               {inviteError}
             </p>
           )}
@@ -270,20 +270,20 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
 
         <div className="lg:col-span-7 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-white">
+            <h3 className="text-sm font-bold text-neutral-950">
               Referral Rewards History ({referrals.length})
             </h3>
-            <span className="text-xs text-neutral-400 font-mono tabular-nums">
+            <span className="text-xs text-neutral-500 font-mono tabular-nums">
               Redeemed: {summary.redeemedPoints} pts
             </span>
           </div>
 
           {referrals.length === 0 ? (
-            <p className="text-xs text-neutral-400 py-6">
+            <p className="text-xs text-neutral-500 py-6">
               No friends invited yet. Send an invite to earn your first bonus points.
             </p>
           ) : (
-            <div className="divide-y divide-neutral-800 rounded-xl bg-[#0A0A0A] border border-neutral-800 overflow-hidden">
+            <div className="divide-y divide-neutral-200 rounded-xl bg-neutral-50 border border-neutral-200 overflow-hidden">
               {referrals.map((ref) => (
                 <div
                   key={ref.id}
@@ -291,10 +291,10 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
                   className="px-4 py-3 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white truncate">
+                    <p className="text-sm font-semibold text-neutral-950 truncate">
                       {ref.friendName}
                     </p>
-                    <p className="text-xs text-neutral-400 truncate">
+                    <p className="text-xs text-neutral-500 truncate">
                       {ref.friendEmail} · {ref.createdAt}
                     </p>
                   </div>
@@ -303,12 +303,12 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
                     <div className="text-right">
                       <p
                         className={`text-xs font-bold ${
-                          ref.status === 'joined' ? 'text-[#FFD600]' : 'text-emerald-400'
+                          ref.status === 'joined' ? 'text-amber-700' : 'text-emerald-600'
                         }`}
                       >
                         {ref.status === 'joined' ? 'Joined' : 'Invited'}
                       </p>
-                      <p className="text-xs font-mono text-white tabular-nums">
+                      <p className="text-xs font-mono text-neutral-950 tabular-nums">
                         +{ref.pointsAwarded} pts
                       </p>
                     </div>
@@ -322,7 +322,7 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
                             `${ref.friendName} joined BroPay! +200 bonus points credited.`
                           );
                         }}
-                        className="min-h-[36px] px-3 rounded-lg bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/45 text-xs font-semibold text-[#FFD600]"
+                        className="min-h-[36px] px-3 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-amber-700"
                       >
                         Mark Joined (+200)
                       </button>

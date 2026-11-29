@@ -9,9 +9,9 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #0A0A0A;
-    color: #FFFFFF;
-    color-scheme: dark;
+    background-color: #F7F8FA;
+    color: #0A0A0A;
+    color-scheme: light;
   }
 
   h1, h2, h3, h4 {
@@ -24,23 +24,23 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom sleek dark scrollbar */
+/* Custom sleek light scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0A0A0A;
+  background: #F7F8FA;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #262626;
+  background: #D4D4D8;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #FFD600;
+  background: #D97706;
 }
 
 .no-scrollbar::-webkit-scrollbar {

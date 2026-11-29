@@ -26,15 +26,15 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
   const renderIcon = () => {
     switch (transaction.type) {
       case 'deposit':
-        return <ArrowDownLeft className="w-4 h-4 text-[#FFD600]" />;
+        return <ArrowDownLeft className="w-4 h-4 text-amber-600" />;
       case 'withdraw':
-        return <ArrowUpRight className="w-4 h-4 text-neutral-300" />;
+        return <ArrowUpRight className="w-4 h-4 text-neutral-700" />;
       case 'invest':
-        return <TrendingUp className="w-4 h-4 text-[#FFD600]" />;
+        return <TrendingUp className="w-4 h-4 text-amber-600" />;
       case 'transfer':
-        return <Send className="w-4 h-4 text-neutral-300" />;
+        return <Send className="w-4 h-4 text-neutral-700" />;
       case 'returns':
-        return <Sparkles className="w-4 h-4 text-[#FFD600]" />;
+        return <Sparkles className="w-4 h-4 text-amber-600" />;
     }
   };
 
@@ -43,17 +43,17 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
       type="button"
       onClick={() => onSelect(transaction)}
       aria-label={`View transaction ${transaction.title} ${formatCurrency(transaction.amount, masked)}`}
-      className="w-full min-h-[64px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#1C1C1C] transition-colors border-b border-neutral-800/80 last:border-b-0"
+      className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-neutral-50 transition-colors border-b border-neutral-200 last:border-b-0"
     >
-      <div className="flex items-center gap-3 min-w-0">
-        <div className="w-10 h-10 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-center shrink-0">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-9 h-9 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-center shrink-0">
           {renderIcon()}
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-white truncate">
+          <p className="text-xs sm:text-sm font-semibold text-neutral-950 truncate">
             {transaction.title}
           </p>
-          <p className="text-xs text-neutral-400 truncate mt-0.5">
+          <p className="text-[11px] text-neutral-500 truncate mt-0.5">
             {transaction.subtitle} · {transaction.timestamp}
           </p>
         </div>
@@ -63,7 +63,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
         <div className="text-right">
           <p
             className={`text-sm font-bold font-mono tabular-nums ${
-              isPositive ? 'text-[#FFD600]' : 'text-white'
+              isPositive ? 'text-emerald-600' : 'text-neutral-950'
             }`}
           >
             {isPositive ? '+' : ''}
@@ -73,7 +73,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
             {transaction.status}
           </p>
         </div>
-        <ChevronRight className="w-4 h-4 text-neutral-600" />
+        <ChevronRight className="w-4 h-4 text-neutral-400" />
       </div>
     </button>
   );

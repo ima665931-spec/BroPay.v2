@@ -27,9 +27,9 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
 
   if (syncedData.length === 0) {
     return (
-      <div className="p-6 rounded-2xl bg-[#141414] border border-neutral-800 h-full flex flex-col items-center justify-center text-center min-h-[220px]">
-        <p className="text-sm font-bold text-white">No portfolio history yet</p>
-        <p className="text-xs text-neutral-400 mt-1 max-w-xs">
+      <div className="p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs h-full flex flex-col items-center justify-center text-center min-h-[160px]">
+        <p className="text-sm font-bold text-neutral-950">No portfolio history yet</p>
+        <p className="text-xs text-neutral-500 mt-1 max-w-xs">
           Your live portfolio valuation curve will plot automatically as you purchase holdings.
         </p>
       </div>
@@ -68,30 +68,30 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
   const gain = selected.value - selected.invested;
 
   return (
-    <div className="p-5 rounded-2xl bg-[#141414] border border-neutral-800">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
         <div>
-          <p className="text-xs text-neutral-400">
+          <p className="text-[11px] text-neutral-500">
             Portfolio Growth · {selected.label}
           </p>
-          <div className="flex items-baseline gap-3 mt-1">
-            <span className="text-lg font-bold font-mono text-white tabular-nums">
+          <div className="flex items-baseline gap-2.5 mt-0.5">
+            <span className="text-base font-bold font-mono text-neutral-950 tabular-nums">
               {formatCompactCurrency(selected.value)}
             </span>
-            <span className="text-xs font-mono text-[#FFD600] tabular-nums">
+            <span className="text-xs font-mono font-semibold text-amber-700 tabular-nums">
               {gain >= 0 ? '+' : ''}
               {formatCompactCurrency(gain)} gain
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-4 text-xs text-neutral-400">
+        <div className="flex items-center gap-3 text-[11px] text-neutral-600">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-0.5 bg-[#FFD600] inline-block" />
+            <span className="w-3 h-0.5 bg-amber-500 inline-block" />
             Portfolio Value
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-0.5 bg-neutral-500 inline-block" />
+            <span className="w-3 h-0.5 bg-neutral-400 inline-block" />
             Invested
           </span>
         </div>
@@ -99,14 +99,14 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-40 overflow-visible"
+        className="w-full h-32 sm:h-36 overflow-visible"
         role="img"
         aria-label="Portfolio value growth chart"
       >
         <defs>
           <linearGradient id="bropayChartFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FFD600" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#FFD600" stopOpacity="0" />
+            <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
           </linearGradient>
         </defs>
 
@@ -114,7 +114,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
 
         <polyline
           fill="none"
-          stroke="#525252"
+          stroke="#A1A1AA"
           strokeWidth="2"
           strokeDasharray="4 4"
           points={investedPoints}
@@ -122,7 +122,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
 
         <polyline
           fill="none"
-          stroke="#FFD600"
+          stroke="#D97706"
           strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -139,15 +139,15 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
               cx={cx}
               cy={cy}
               r={isSelected ? 6 : 3.5}
-              fill={isSelected ? '#FFD600' : '#0A0A0A'}
-              stroke="#FFD600"
+              fill={isSelected ? '#D97706' : '#FFFFFF'}
+              stroke="#D97706"
               strokeWidth="2"
             />
           );
         })}
       </svg>
 
-      <div className="grid grid-flow-col auto-cols-fr gap-1 mt-3 pt-2 border-t border-neutral-800/80">
+      <div className="grid grid-flow-col auto-cols-fr gap-1 mt-2 pt-1.5 border-t border-neutral-200">
         {syncedData.map((d, idx) => (
           <button
             key={`${d.label}-${idx}`}
@@ -155,8 +155,8 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
             onClick={() => setActiveIndex(idx)}
             className={`py-1.5 text-xs font-mono rounded-lg transition-colors truncate px-1 ${
               idx === safeIndex
-                ? 'bg-[#FFD600]/15 text-[#FFD600] font-semibold'
-                : 'text-neutral-500 hover:text-neutral-200'
+                ? 'bg-amber-50 text-amber-700 font-semibold'
+                : 'text-neutral-500 hover:text-neutral-950'
             }`}
           >
             {d.label}

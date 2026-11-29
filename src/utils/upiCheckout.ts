@@ -17,6 +17,7 @@ export interface UpiAppOption {
   name: string;
   tagline: string;
   brandColor: string;
+  androidPackage: string;
 }
 
 export interface PoolUpiAccount {
@@ -46,15 +47,15 @@ export interface OrderInstrumentDetails {
 }
 
 export const UPI_APPS: UpiAppOption[] = [
-  { id: 'phonepe', name: 'PhonePe', tagline: 'Instant UPI AutoPay', brandColor: '#5F259F' },
-  { id: 'paytm', name: 'Paytm', tagline: 'Paytm UPI & Bank', brandColor: '#00BAF2' },
-  { id: 'mobikwik', name: 'MobiKwik', tagline: 'ZIP & UPI Wallet', brandColor: '#0067FF' },
-  { id: 'freecharge', name: 'Freecharge', tagline: 'Axis UPI Handle', brandColor: '#E3714D' },
-  { id: 'navi', name: 'Navi', tagline: 'Navi UPI Rewards', brandColor: '#2ED16C' },
-  { id: 'airtel', name: 'Airtel Payments', tagline: 'Airtel Thanks UPI', brandColor: '#E40000' },
-  { id: 'slice', name: 'Slice', tagline: 'Slice UPI Scan & Pay', brandColor: '#9333EA' },
-  { id: 'gpay', name: 'Google Pay', tagline: 'Tez Shield Verified', brandColor: '#4285F4' },
-  { id: 'bhim', name: 'BHIM UPI', tagline: 'NPCI Direct Rail', brandColor: '#F97316' },
+  { id: 'phonepe', name: 'PhonePe', tagline: 'Instant UPI AutoPay', brandColor: '#5F259F', androidPackage: 'com.phonepe.app' },
+  { id: 'paytm', name: 'Paytm', tagline: 'Paytm UPI & Bank', brandColor: '#00BAF2', androidPackage: 'net.one97.paytm' },
+  { id: 'mobikwik', name: 'MobiKwik', tagline: 'ZIP & UPI Wallet', brandColor: '#0067FF', androidPackage: 'com.mobikwik_new' },
+  { id: 'freecharge', name: 'Freecharge', tagline: 'Axis UPI Handle', brandColor: '#E3714D', androidPackage: 'com.freecharge.android' },
+  { id: 'navi', name: 'Navi', tagline: 'Navi UPI Rewards', brandColor: '#2ED16C', androidPackage: 'com.naviapp' },
+  { id: 'airtel', name: 'Airtel Payments', tagline: 'Airtel Thanks UPI', brandColor: '#E40000', androidPackage: 'com.myairtelapp' },
+  { id: 'slice', name: 'Slice', tagline: 'Slice UPI Scan & Pay', brandColor: '#9333EA', androidPackage: 'indwin.c3.shareapp' },
+  { id: 'gpay', name: 'Google Pay', tagline: 'Tez Shield Verified', brandColor: '#4285F4', androidPackage: 'com.google.android.apps.nbu.paisa.user' },
+  { id: 'bhim', name: 'BHIM UPI', tagline: 'NPCI Direct Rail', brandColor: '#F97316', androidPackage: 'in.org.npci.upiapp' },
 ];
 
 export const UPI_POOL: PoolUpiAccount[] = [
@@ -170,6 +171,24 @@ export function buildUpiPaymentUri(params: {
     tn: `BroPay ${params.orderCode}`,
   });
   return `upi://pay?${query.toString()}`;
+}
+
+export function buildAndroidUpiIntentUri(params: {
+  vpa: string;
+  payeeName: string;
+  amountInr: number;
+  orderCode: string;
+  androidPackage: string;
+}): string {
+  const exactAmount = Math.max(1, Math.round(params.amountInr * 100) / 100).toFixed(2);
+  const query = new URLSearchParams({
+    pa: params.vpa,
+    pn: params.payeeName,
+    am: exactAmount,
+    cu: 'INR',
+    tn: `BroPay ${params.orderCode}`,
+  });
+  return `intent://pay?${query.toString()}#Intent;scheme=upi;package=${params.androidPackage};end`;
 }
 
 export function validateUtrNumber(rawUtr: string): {

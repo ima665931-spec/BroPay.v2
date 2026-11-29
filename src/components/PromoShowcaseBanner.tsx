@@ -34,79 +34,73 @@ export const PromoShowcaseBanner: React.FC<PromoShowcaseBannerProps> = ({
     <section
       data-testid={testId}
       aria-label={title}
-      className="relative overflow-hidden rounded-2xl bg-[#111111] border border-[#FFD600]/35"
+      className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-white via-amber-50/45 to-amber-50/90 border border-amber-300/80 shadow-xs"
     >
-      {/* Artwork Backdrop on Right */}
-      {imageSrc && !imgFailed ? (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none select-none"
-        >
-          <img
-            src={imageSrc}
-            alt={imageAlt}
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-right opacity-55 sm:opacity-100"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0A0A0A] via-[#0A0A0A]/95 sm:via-[#0A0A0A]/85 to-[#0A0A0A]/60 sm:to-[#0A0A0A]/25" />
-        </div>
-      ) : (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none bg-gradient-to-r from-[#0A0A0A] via-[#141414] to-[#1F1A06]"
-        >
-          <div className="absolute right-6 top-1/2 -translate-y-1/2 opacity-15">
-            <Gift className="w-24 h-24 text-[#FFD600]" />
-          </div>
-        </div>
-      )}
+      <div className="relative z-10 p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+        <div className="flex-1 min-w-0 space-y-2.5">
+          <div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="font-bold text-amber-700 tracking-wide">
+                {eyebrow}
+              </span>
+              {highlightBadge && (
+                <>
+                  <span aria-hidden="true" className="text-neutral-300">
+                    ·
+                  </span>
+                  <span className="font-mono font-semibold text-neutral-700">
+                    {highlightBadge}
+                  </span>
+                </>
+              )}
+            </div>
 
-      {/* Foreground Content */}
-      <div className="relative z-10 p-5 sm:p-6 lg:px-7 lg:py-6 max-w-2xl flex flex-col justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold text-[#FFD600] tracking-wide">
-              {eyebrow}
-            </span>
-            {highlightBadge && (
-              <>
-                <span aria-hidden="true" className="text-neutral-600">
-                  ·
-                </span>
-                <span className="font-mono font-semibold text-neutral-200">
-                  {highlightBadge}
-                </span>
-              </>
-            )}
+            <h2 className="text-base sm:text-lg font-extrabold text-neutral-950 tracking-tight leading-snug mt-1 [text-wrap:balance]">
+              {title}
+            </h2>
+            <p className="text-xs text-neutral-600 mt-1 leading-snug max-w-xl">
+              {subtitle}
+            </p>
           </div>
 
-          <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight leading-snug mt-1.5 [text-wrap:balance]">
-            {title}
-          </h2>
-          <p className="text-xs sm:text-sm text-neutral-300 mt-1.5 leading-relaxed max-w-xl">
-            {subtitle}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={onAction}
-            className="min-h-[42px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-          >
-            <span>{ctaLabel}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-
-          {secondaryLabel && onSecondaryAction && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onSecondaryAction}
-              className="min-h-[42px] px-4 rounded-xl bg-[#0A0A0A]/85 hover:bg-[#1A1A1A] border border-neutral-700 hover:border-[#FFD600]/45 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+              onClick={onAction}
+              className="min-h-[36px] px-3.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shadow-xs"
             >
-              {secondaryLabel}
+              <span>{ctaLabel}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
+
+            {secondaryLabel && onSecondaryAction && (
+              <button
+                type="button"
+                onClick={onSecondaryAction}
+                className="min-h-[36px] px-3.5 rounded-xl bg-white hover:bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-900 transition-colors whitespace-nowrap"
+              >
+                {secondaryLabel}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Framed Visual Card on Desktop/Tablet */}
+        <div className="hidden sm:flex items-center justify-center shrink-0">
+          {imageSrc && !imgFailed ? (
+            <div className="w-28 h-24 md:w-36 md:h-28 rounded-xl overflow-hidden border border-amber-300/80 bg-white shadow-xs">
+              <img
+                src={imageSrc}
+                alt={imageAlt}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          ) : (
+            <div className="w-20 h-20 rounded-xl bg-[#FFD600]/20 border border-amber-300 flex items-center justify-center">
+              <Gift className="w-8 h-8 text-amber-600" />
+            </div>
           )}
         </div>
       </div>

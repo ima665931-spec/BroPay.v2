@@ -55,16 +55,16 @@ export const ExpoBlueprintModal: React.FC<ExpoBlueprintModalProps> = ({ onClose 
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="expo-blueprint-title"
     >
-      <div className="w-full max-w-2xl rounded-2xl bg-[#141414] border border-[#FFD600]/30 p-6 max-h-[88vh] overflow-y-auto space-y-6">
+      <div className="w-full max-w-2xl rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 max-h-[88vh] overflow-y-auto space-y-6">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Smartphone className="w-5 h-5 text-[#FFD600]" />
-            <h2 id="expo-blueprint-title" className="text-lg font-bold text-white">
+            <Smartphone className="w-5 h-5 text-amber-600" />
+            <h2 id="expo-blueprint-title" className="text-lg font-bold text-neutral-950">
               Expo Mobile Project &amp; APK Build Guide
             </h2>
           </div>
@@ -72,20 +72,20 @@ export const ExpoBlueprintModal: React.FC<ExpoBlueprintModalProps> = ({ onClose 
             type="button"
             onClick={onClose}
             aria-label="Close Expo guide"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Logo Concept */}
-        <div className="p-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 flex flex-col sm:flex-row items-start sm:items-center gap-4">
           <BroPayLogo size="lg" showWordmark={false} />
           <div>
-            <h3 className="text-sm font-bold text-white">
+            <h3 className="text-sm font-bold text-neutral-950">
               BroPay Logo Concept (Yellow + Black)
             </h3>
-            <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
+            <p className="text-xs text-neutral-600 mt-1 leading-relaxed">
               A rounded-square vault tile in #FFD600 housing a bold geometric &ldquo;B&rdquo;
               cutout in #0A0A0A with an angled upper-right growth wedge—communicating
               instant wallet liquidity and upward compounding returns at 24px or 512px
@@ -96,11 +96,11 @@ export const ExpoBlueprintModal: React.FC<ExpoBlueprintModalProps> = ({ onClose 
 
         {/* Folder Structure */}
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-neutral-300 mb-2">
-            <FolderTree className="w-4 h-4 text-[#FFD600]" />
+          <div className="flex items-center gap-2 text-xs font-semibold text-neutral-700 mb-2">
+            <FolderTree className="w-4 h-4 text-amber-600" />
             <span>Included Expo Managed Workflow Structure (/expo-app)</span>
           </div>
-          <pre className="p-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-xs font-mono text-neutral-300 overflow-x-auto leading-relaxed">
+          <pre className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-mono text-neutral-800 overflow-x-auto leading-relaxed">
             {EXPO_TREE}
           </pre>
         </div>
@@ -108,20 +108,20 @@ export const ExpoBlueprintModal: React.FC<ExpoBlueprintModalProps> = ({ onClose 
         {/* EAS APK Build */}
         <div>
           <div className="flex items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-neutral-300">
-              <Terminal className="w-4 h-4 text-[#FFD600]" />
+            <div className="flex items-center gap-2 text-xs font-semibold text-neutral-700">
+              <Terminal className="w-4 h-4 text-amber-600" />
               <span>Build Android APK via EAS</span>
             </div>
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 text-xs text-[#FFD600] hover:underline min-h-[32px]"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 hover:underline min-h-[32px]"
             >
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Copied' : 'Copy command'}</span>
             </button>
           </div>
-          <pre className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-xs font-mono text-[#FFD600] overflow-x-auto">
+          <pre className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-mono text-amber-700 overflow-x-auto">
             {EAS_COMMAND}
           </pre>
         </div>

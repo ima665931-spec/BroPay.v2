@@ -28,10 +28,10 @@ import {
   BellRing,
   Home,
   Lock,
-  PieChart,
   ShieldCheck,
   Smartphone,
   User,
+  Users,
   Wallet,
   X,
 } from 'lucide-react';
@@ -60,8 +60,8 @@ import {
 import { AdminPanelScreen } from './screens/AdminPanelScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { OrderScreen } from './screens/OrderScreen';
-import { PortfolioScreen } from './screens/PortfolioScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
+import { TeamScreen } from './screens/TeamScreen';
 import {
   NotificationsDrawer,
   StatusResultModal,
@@ -140,7 +140,7 @@ const TAB_ITEMS: {
 }[] = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'order', label: 'Order', icon: ArrowLeftRight },
-  { id: 'portfolio', label: 'Portfolio', icon: PieChart },
+  { id: 'team', label: 'Team', icon: Users },
   { id: 'wallet', label: 'Wallet', icon: Wallet },
   { id: 'profile', label: 'Profile', icon: User },
 ];
@@ -259,6 +259,10 @@ function mapFirebaseAuthError(err: unknown): string {
   }
   if (code === 'auth/cancelled-popup-request') {
     return 'A sign-in request is already open. Please finish or retry.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Domain "${host}" is not authorized in Firebase Auth. Add it under Firebase Console → Authentication → Settings → Authorized domains.`;
   }
   if (code === 'auth/network-request-failed') {
     return 'Network error while connecting to Google Auth. Check your connection and retry.';
@@ -2731,10 +2735,10 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#0A0A0A] text-white flex flex-col items-center justify-center gap-4 px-6">
+      <div className="min-h-screen bg-[#F7F8FA] text-neutral-950 flex flex-col items-center justify-center gap-4 px-6">
         <BroPayLogo size="lg" />
-        <div className="w-8 h-8 rounded-full border-2 border-[#FFD600] border-t-transparent animate-spin" />
-        <p className="text-xs text-neutral-400">Connecting to BroPay...</p>
+        <div className="w-8 h-8 rounded-full border-2 border-amber-500 border-t-transparent animate-spin" />
+        <p className="text-xs text-neutral-500">Connecting to BroPay...</p>
       </div>
     );
   }
@@ -2767,9 +2771,9 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] text-white flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#F7F8FA] text-neutral-950 flex flex-col lg:flex-row">
       {/* Desktop Left Sidebar Navigation */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#0A0A0A] border-r border-neutral-800/90 p-5 justify-between">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-neutral-200 p-5 justify-between">
         <div className="space-y-8">
           <BroPayLogo size="md" />
 
@@ -2789,7 +2793,7 @@ export default function App() {
                   className={`w-full min-h-[46px] px-4 rounded-xl flex items-center gap-3 text-sm font-semibold transition-colors ${
                     isActive
                       ? 'bg-[#FFD600] text-[#0A0A0A]'
-                      : 'text-neutral-400 hover:text-white hover:bg-[#141414]'
+                      : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100'
                   }`}
                 >
                   <Icon className="w-5 h-5 shrink-0" />
@@ -2809,19 +2813,19 @@ export default function App() {
               className={`w-full min-h-[44px] px-3.5 rounded-xl border text-xs font-bold flex items-center justify-between transition-colors ${
                 isAdminView
                   ? 'bg-[#FFD600] border-[#FFD600] text-[#0A0A0A]'
-                  : 'bg-[#141414] border-neutral-800 hover:border-[#FFD600]/45 text-white'
+                  : 'bg-neutral-50 border-neutral-200 hover:border-amber-400 text-neutral-950'
               }`}
             >
               <span className="inline-flex items-center gap-2">
                 <ShieldCheck
-                  className={`w-4 h-4 ${isAdminView ? 'text-[#0A0A0A]' : 'text-[#FFD600]'}`}
+                  className={`w-4 h-4 ${isAdminView ? 'text-[#0A0A0A]' : 'text-amber-600'}`}
                 />
                 <span>Admin Panel</span>
               </span>
               {pendingAdminOrdersCount > 0 && (
                 <span
                   className={`font-mono font-extrabold text-[11px] tabular-nums ${
-                    isAdminView ? 'text-[#0A0A0A]' : 'text-[#FFD600]'
+                    isAdminView ? 'text-[#0A0A0A]' : 'text-amber-700'
                   }`}
                 >
                   {pendingAdminOrdersCount}
@@ -2833,19 +2837,19 @@ export default function App() {
           <button
             type="button"
             onClick={() => setExpoGuideOpen(true)}
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/40 text-xs font-semibold text-neutral-300 hover:text-[#FFD600] flex items-center gap-2.5 transition-colors"
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-700 hover:text-amber-700 flex items-center gap-2.5 transition-colors"
           >
-            <Smartphone className="w-4 h-4 text-[#FFD600]" />
+            <Smartphone className="w-4 h-4 text-amber-600" />
             <span>Expo Source &amp; APK</span>
           </button>
 
-          <div className="p-3.5 rounded-xl bg-[#141414] border border-neutral-800 flex items-center gap-3">
+          <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center gap-3">
             {user.photoURL ? (
               <img
                 src={user.photoURL}
                 alt={user.name}
                 referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-lg object-cover shrink-0 border border-[#FFD600]/30"
+                className="w-9 h-9 rounded-lg object-cover shrink-0 border border-amber-300"
               />
             ) : (
               <div className="w-9 h-9 rounded-lg bg-[#FFD600] text-[#0A0A0A] font-bold text-xs flex items-center justify-center shrink-0">
@@ -2853,8 +2857,8 @@ export default function App() {
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-xs font-bold text-white truncate">{user.name}</p>
-              <p className="text-[11px] text-neutral-400 truncate">
+              <p className="text-xs font-bold text-neutral-950 truncate">{user.name}</p>
+              <p className="text-[11px] text-neutral-500 truncate">
                 {user.email}
               </p>
             </div>
@@ -2865,12 +2869,12 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 flex flex-col min-h-screen min-w-0 overflow-x-hidden">
         {/* Compact Top Bar (<= 52px on mobile to keep sticky chrome < 15%) */}
-        <header className="sticky top-0 z-30 h-[52px] lg:h-16 bg-[#0A0A0A]/90 backdrop-blur-md border-b border-neutral-800/80 px-4 sm:px-6 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-[52px] lg:h-16 bg-white/95 backdrop-blur-md border-b border-neutral-200 px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="lg:hidden">
             <BroPayLogo size="sm" />
           </div>
           <div className="hidden lg:block">
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-neutral-500">
               {isAdmin && isAdminView
                 ? 'BroPay Super Admin · Order Approvals, Users, Wallets & UPI Pool'
                 : 'BroPay Command Center · All prices & payouts in INR'}
@@ -2887,7 +2891,7 @@ export default function App() {
                 className={`lg:hidden min-h-[40px] px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-colors ${
                   isAdminView
                     ? 'bg-[#FFD600] border-[#FFD600] text-[#0A0A0A]'
-                    : 'bg-[#141414] border-neutral-800 text-[#FFD600]'
+                    : 'bg-neutral-50 border-neutral-200 text-amber-700'
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" />
@@ -2904,7 +2908,7 @@ export default function App() {
                 onClick={handleLockVaultNow}
                 aria-label="Lock wallet vault"
                 title="Lock wallet vault"
-                className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/40 flex items-center justify-center gap-1.5 text-neutral-300 hover:text-[#FFD600] transition-colors"
+                className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 flex items-center justify-center gap-1.5 text-neutral-700 hover:text-amber-700 transition-colors"
               >
                 <Lock className="w-4 h-4" />
                 <span className="hidden sm:inline text-xs font-semibold">Lock</span>
@@ -2915,7 +2919,7 @@ export default function App() {
               type="button"
               onClick={() => setExpoGuideOpen(true)}
               aria-label="Open Expo source and APK build guide"
-              className="lg:hidden min-h-[40px] min-w-[40px] rounded-xl bg-[#141414] border border-neutral-800 flex items-center justify-center text-[#FFD600]"
+              className="lg:hidden min-h-[40px] min-w-[40px] rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-center text-amber-600"
             >
               <Smartphone className="w-4 h-4" />
             </button>
@@ -2924,11 +2928,11 @@ export default function App() {
               type="button"
               onClick={() => setNotificationsOpen(true)}
               aria-label={`Open notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
-              className="relative min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/40 flex items-center justify-center gap-1.5 text-neutral-200 hover:text-[#FFD600] transition-colors"
+              className="relative min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 flex items-center justify-center gap-1.5 text-neutral-700 hover:text-amber-700 transition-colors"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="text-[11px] font-mono font-bold text-[#FFD600] tabular-nums">
+                <span className="text-[11px] font-mono font-bold text-amber-700 tabular-nums">
                   {unreadCount}
                 </span>
               )}
@@ -2936,22 +2940,22 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 pb-24 lg:pb-10">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-6 py-4 pb-20 lg:pb-8">
           {activeAlertBanner && (
             <div
               role="status"
               data-testid="triggered-alert-banner"
-              className="mb-5 p-4 rounded-2xl bg-[#141414] border border-[#FFD600] flex flex-wrap items-center justify-between gap-3"
+              className="mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-[#FFD600] text-[#0A0A0A] flex items-center justify-center shrink-0">
                   <BellRing className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#FFD600]">
+                  <p className="text-xs font-bold text-amber-800">
                     Price Alert Triggered · {activeAlertBanner.planName}
                   </p>
-                  <p className="text-xs text-neutral-200 truncate mt-0.5">
+                  <p className="text-xs text-neutral-700 truncate mt-0.5">
                     {activeAlertBanner.detail}
                   </p>
                 </div>
@@ -2964,7 +2968,7 @@ export default function App() {
                     setNotificationsOpen(true);
                     setActiveAlertBanner(null);
                   }}
-                  className="min-h-[36px] px-3 rounded-lg bg-[#FFD600] text-[#0A0A0A] text-xs font-bold"
+                  className="min-h-[36px] px-3 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
                 >
                   View Notification
                 </button>
@@ -2972,7 +2976,7 @@ export default function App() {
                   type="button"
                   onClick={() => setActiveAlertBanner(null)}
                   aria-label="Dismiss price alert banner"
-                  className="min-h-[36px] min-w-[36px] rounded-lg bg-[#0A0A0A] border border-neutral-800 text-neutral-400 hover:text-white flex items-center justify-center"
+                  className="min-h-[36px] min-w-[36px] rounded-lg bg-white border border-neutral-200 text-neutral-500 hover:text-neutral-950 flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2999,17 +3003,17 @@ export default function App() {
             <section
               aria-label="Account suspended notice"
               data-testid="banned-account-screen"
-              className="max-w-lg mx-auto mt-10 p-6 rounded-2xl bg-[#141414] border border-red-500/40 text-center space-y-4"
+              className="max-w-lg mx-auto mt-10 p-6 rounded-2xl bg-white border border-red-200 shadow-xs text-center space-y-4"
             >
-              <div className="w-14 h-14 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-400 mx-auto flex items-center justify-center">
+              <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-200 text-red-600 mx-auto flex items-center justify-center">
                 <Lock className="w-7 h-7" />
               </div>
-              <h1 className="text-xl font-bold text-white">Account Banned by Admin</h1>
-              <p className="text-xs text-neutral-300">
+              <h1 className="text-xl font-bold text-neutral-950">Account Banned by Admin</h1>
+              <p className="text-xs text-neutral-600">
                 {primaryAdminUser.statusReason ||
                   'Access to BroPay wallet and order execution has been suspended.'}
               </p>
-              <p className="text-xs font-mono text-neutral-400">
+              <p className="text-xs font-mono text-neutral-500">
                 Session IP: {primaryAdminUser.ipAddress} · {primaryAdminUser.locationLabel}
               </p>
               {isAdmin && (
@@ -3062,18 +3066,21 @@ export default function App() {
                   onToggleAlertStatus={handleToggleAlertStatus}
                   onDeleteAlert={handleDeleteAlert}
                   onSimulateMarketMove={(bias) => handleSimulateMarketMove(bias)}
-                  onNavigatePortfolio={() => setActiveTab('portfolio')}
+                  onNavigateTeam={() => setActiveTab('team')}
                 />
               )}
 
-              {activeTab === 'portfolio' && (
-                <PortfolioScreen
-                  holdings={holdings}
-                  summary={portfolioSummary}
-                  maskBalances={maskBalances}
-                  onExplorePlans={() => setActiveTab('order')}
-                  onOpenReferrals={() => setActiveTab('profile')}
-                  onRedeemHolding={handleRedeemHolding}
+              {activeTab === 'team' && (
+                <TeamScreen
+                  user={user}
+                  isAdmin={isAdmin}
+                  referralCode={referralCode}
+                  referrals={referrals}
+                  redeemedPoints={redeemedPoints}
+                  onBack={() => setActiveTab('home')}
+                  onInviteFriend={handleInviteFriend}
+                  onCompleteReferralJoin={handleCompleteReferralJoin}
+                  onRedeemPoints={handleRedeemReferralPoints}
                 />
               )}
 
@@ -3090,7 +3097,7 @@ export default function App() {
                   onRemoveLinkedUpi={handleRemoveLinkedUpi}
                   onSetDefaultLinkedUpi={handleSetDefaultLinkedUpi}
                   onOpenWalletAction={(kind) => setWalletModalKind(kind)}
-                  onOpenReferrals={() => setActiveTab('profile')}
+                  onOpenReferrals={() => setActiveTab('team')}
                   onSelectTransaction={(txn) => setSelectedTransaction(txn)}
                   onSetPrimaryMethod={handleSetPrimaryMethod}
                 />
@@ -3103,14 +3110,8 @@ export default function App() {
                   walletBalance={walletBalance}
                   settings={settings}
                   biometricMethod={biometricMethod}
-                  referralCode={referralCode}
-                  referrals={referrals}
-                  redeemedPoints={redeemedPoints}
                   rewardHistory={rewardHistory}
                   transactions={transactions}
-                  onInviteFriend={handleInviteFriend}
-                  onCompleteReferralJoin={handleCompleteReferralJoin}
-                  onRedeemPoints={handleRedeemReferralPoints}
                   onChangeBiometricMethod={handleChangeBiometricMethod}
                   onLockVaultNow={handleLockVaultNow}
                   onUpdateSetting={handleToggleSetting}
@@ -3133,7 +3134,7 @@ export default function App() {
       {/* Mobile Fixed Bottom Tab Bar (64px height, total sticky <= 116px < 15% of 844px) */}
       <nav
         aria-label="Bottom tab navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[#0A0A0A]/95 backdrop-blur-md border-t border-neutral-800 grid grid-cols-5 items-center"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/95 backdrop-blur-md border-t border-neutral-200 grid grid-cols-5 items-center"
       >
         {TAB_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -3151,12 +3152,12 @@ export default function App() {
             >
               <Icon
                 className={`w-5 h-5 ${
-                  isActive ? 'text-[#FFD600]' : 'text-neutral-400'
+                  isActive ? 'text-amber-600' : 'text-neutral-500'
                 }`}
               />
               <span
                 className={`text-[10px] font-semibold tracking-tight ${
-                  isActive ? 'text-[#FFD600]' : 'text-neutral-400'
+                  isActive ? 'text-amber-700' : 'text-neutral-500'
                 }`}
               >
                 {item.label}

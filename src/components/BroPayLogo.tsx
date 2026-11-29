@@ -42,9 +42,9 @@ export const BroPayLogo: React.FC<BroPayLogoProps> = ({
       </svg>
       {showWordmark && (
         <span
-          className={`${textSize} font-extrabold tracking-tight text-white whitespace-nowrap`}
+          className={`${textSize} font-extrabold tracking-tight text-neutral-950 whitespace-nowrap`}
         >
-          Bro<span className="text-[#FFD600]">Pay</span>
+          Bro<span className="text-amber-600">Pay</span>
         </span>
       )}
     </div>

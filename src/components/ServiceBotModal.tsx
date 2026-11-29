@@ -26,13 +26,13 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="bropay-service-title"
       data-testid="service-bot-modal"
     >
-      <div className="w-full max-w-md rounded-3xl bg-[#141414] border border-[#FFD600]/40 overflow-hidden shadow-2xl">
+      <div className="w-full max-w-md rounded-3xl bg-white border border-neutral-200 overflow-hidden shadow-2xl">
         {/* BroPay Gold Header matching reference Service modal */}
         <div className="bg-[#FFD600] text-[#0A0A0A] px-6 pt-5 pb-6 relative text-center">
           <button
@@ -57,14 +57,14 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
 
         <div className="p-5 space-y-3">
           {/* Row 1: BroPay Robot */}
-          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-between gap-3">
+          <div className="p-3.5 rounded-2xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-full bg-sky-500/15 border border-sky-400/35 flex items-center justify-center shrink-0">
-                <Bot className="w-5 h-5 text-sky-400" />
+              <div className="w-11 h-11 rounded-full bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0">
+                <Bot className="w-5 h-5 text-sky-600" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold text-white truncate">BroPay Robot</p>
-                <p className="text-xs text-neutral-400">
+                <p className="text-sm font-bold text-neutral-950 truncate">BroPay Robot</p>
+                <p className="text-xs text-neutral-500">
                   Bot · {botBound ? '₹50 Reward Claimed' : 'Bind for +₹50 bonus'}
                 </p>
               </div>
@@ -76,7 +76,7 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
               data-testid="bind-bot-btn"
               className={`min-h-[38px] px-4 rounded-xl text-xs font-bold shrink-0 ${
                 botBound
-                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-400'
+                  ? 'bg-emerald-50 border border-emerald-200 text-emerald-700'
                   : 'bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A]'
               }`}
             >
@@ -85,14 +85,14 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
           </div>
 
           {/* Row 2: BroPay Official Channel */}
-          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-between gap-3">
+          <div className="p-3.5 rounded-2xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-full bg-sky-500/15 border border-sky-400/35 flex items-center justify-center shrink-0">
-                <Send className="w-5 h-5 text-sky-400" />
+              <div className="w-11 h-11 rounded-full bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0">
+                <Send className="w-5 h-5 text-sky-600" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold text-white truncate">BroPay Official</p>
-                <p className="text-xs text-neutral-400">Channel · Live Rates &amp; Alerts</p>
+                <p className="text-sm font-bold text-neutral-950 truncate">BroPay Official</p>
+                <p className="text-xs text-neutral-500">Channel · Live Rates &amp; Alerts</p>
               </div>
             </div>
             <button
@@ -101,7 +101,7 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
               disabled={channelJoined}
               className={`min-h-[38px] px-4 rounded-xl text-xs font-bold shrink-0 ${
                 channelJoined
-                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-400'
+                  ? 'bg-emerald-50 border border-emerald-200 text-emerald-700'
                   : 'bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A]'
               }`}
             >
@@ -110,14 +110,14 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
           </div>
 
           {/* Row 3: Customer Service */}
-          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-between gap-3">
+          <div className="p-3.5 rounded-2xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-full bg-[#FFD600]/15 border border-[#FFD600]/35 flex items-center justify-center shrink-0">
-                <Headphones className="w-5 h-5 text-[#FFD600]" />
+              <div className="w-11 h-11 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+                <Headphones className="w-5 h-5 text-amber-600" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold text-white truncate">Customer Service</p>
-                <p className="text-xs text-neutral-400">Service · UTR &amp; Settlement Desk</p>
+                <p className="text-sm font-bold text-neutral-950 truncate">Customer Service</p>
+                <p className="text-xs text-neutral-500">Service · UTR &amp; Settlement Desk</p>
               </div>
             </div>
             <button
@@ -138,16 +138,16 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
                 setSupportSent(true);
                 setSupportMessage('');
               }}
-              className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-[#FFD600]/30 space-y-2.5"
+              className="p-3.5 rounded-2xl bg-neutral-50 border border-amber-200 space-y-2.5"
             >
               {supportSent ? (
-                <div className="flex items-center gap-2 text-xs text-emerald-400 font-semibold">
+                <div className="flex items-center gap-2 text-xs text-emerald-700 font-semibold">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>Ticket sent to BroPay Support Desk. We will update your notifications shortly.</span>
                 </div>
               ) : (
                 <>
-                  <label htmlFor="support-msg" className="block text-xs font-semibold text-white">
+                  <label htmlFor="support-msg" className="block text-xs font-semibold text-neutral-900">
                     Describe your UTR or payout query
                   </label>
                   <input
@@ -156,7 +156,7 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
                     value={supportMessage}
                     onChange={(e) => setSupportMessage(e.target.value)}
                     placeholder="e.g. Check status for UTR 432819045128"
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-xs text-white outline-none"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-xs text-neutral-950 outline-none"
                   />
                   <button
                     type="submit"
@@ -195,19 +195,19 @@ export const OrderCheckModal: React.FC<OrderCheckModalProps> = ({ orders, onClos
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="order-check-title"
       data-testid="order-check-modal"
     >
-      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#141414] border border-[#FFD600]/35 p-5 sm:p-6 max-h-[88vh] overflow-y-auto space-y-4">
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white border border-neutral-200 shadow-2xl p-5 sm:p-6 max-h-[88vh] overflow-y-auto space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 id="order-check-title" className="text-lg font-bold text-white">
+            <h2 id="order-check-title" className="text-lg font-bold text-neutral-950">
               Order Check &amp; UTR Lookup
             </h2>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-neutral-500">
               Track real-time verification status by 12-digit UTR or Order Code
             </p>
           </div>
@@ -215,7 +215,7 @@ export const OrderCheckModal: React.FC<OrderCheckModalProps> = ({ orders, onClos
             type="button"
             onClick={onClose}
             aria-label="Close Order Check"
-            className="min-h-[38px] min-w-[38px] rounded-xl text-neutral-400 hover:text-white flex items-center justify-center"
+            className="min-h-[38px] min-w-[38px] rounded-xl text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100 flex items-center justify-center"
           >
             <X className="w-5 h-5" />
           </button>
@@ -229,44 +229,44 @@ export const OrderCheckModal: React.FC<OrderCheckModalProps> = ({ orders, onClos
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Enter 12-digit UTR or Order Code (e.g. ORD-7412)..."
             aria-label="Search UTR or Order Code"
-            className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-xs font-mono text-white outline-none"
+            className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xs font-mono text-neutral-950 outline-none"
           />
         </div>
 
         <div className="space-y-2.5">
           {matches.length === 0 ? (
-            <div className="p-8 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-center text-xs text-neutral-400">
+            <div className="p-8 rounded-xl bg-neutral-50 border border-neutral-200 text-center text-xs text-neutral-500">
               No matching order found for &ldquo;{query}&rdquo;.
             </div>
           ) : (
             matches.map((item) => (
               <div
                 key={item.id}
-                className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-between gap-3 text-xs"
+                className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 text-xs"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-white">
+                    <span className="font-mono font-bold text-neutral-950">
                       {item.order.orderCode}
                     </span>
-                    <span className="text-neutral-600">·</span>
+                    <span className="text-neutral-400">·</span>
                     <span
                       className={`font-bold uppercase ${
                         item.status === 'accepted'
-                          ? 'text-emerald-400'
+                          ? 'text-emerald-600'
                           : item.status === 'rejected'
-                          ? 'text-red-400'
-                          : 'text-[#FFD600]'
+                          ? 'text-red-600'
+                          : 'text-amber-700'
                       }`}
                     >
                       {item.status}
                     </span>
                   </div>
-                  <p className="font-mono text-neutral-400 mt-0.5 truncate">
+                  <p className="font-mono text-neutral-500 mt-0.5 truncate">
                     UTR: {item.utr} · {item.upiAppName}
                   </p>
                 </div>
-                <span className="font-mono font-bold text-[#FFD600] shrink-0">
+                <span className="font-mono font-bold text-amber-700 shrink-0">
                   {formatCurrency(item.order.totalPayableInr)}
                 </span>
               </div>

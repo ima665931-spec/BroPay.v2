@@ -53,7 +53,7 @@ const HERO_SLIDES = [
     line3: '3.7% trading profit · zero active effort',
     target: 'order' as MainTab,
     imageSrc: heroEarnDailyImg,
-    imageAlt: 'BroPay Earn 2000+ Everyday dark gift box with gold rupee and Tether USDT coins',
+    imageAlt: 'BroPay Earn 2000+ Everyday gift box with gold rupee and Tether USDT coins',
   },
   {
     id: 'hero-2',
@@ -133,30 +133,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2.5 sm:space-y-3">
       {/* Greeting row */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs text-neutral-400">
-            Welcome back · {user.upiId}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[11px] text-neutral-500 leading-tight truncate">
+            {user.upiId} · Verified
           </p>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mt-0.5">
+          <h1 className="text-lg sm:text-xl font-bold text-neutral-950 tracking-tight leading-tight truncate">
             {user.name}
           </h1>
         </div>
-        <p className="text-xs text-neutral-400">
-          Verified Member · Daily Limit ₹2,00,000
+        <p className="text-[11px] font-mono text-neutral-500 tabular-nums whitespace-nowrap shrink-0">
+          Limit ₹2,00,000/day
         </p>
       </div>
 
-      {/* SECTION 1: Fixed-Height Compact Visual Hero Carousel (2s Auto-Scroll, Zero Movement) */}
+      {/* SECTION 1: Fixed-Height Compact Visual Hero Carousel */}
       <section
         aria-label="BroPay Hero Rewards"
         data-testid="home-hero-carousel"
         data-active-slide={heroSlideIdx}
         onMouseEnter={() => setHeroPaused(true)}
         onMouseLeave={() => setHeroPaused(false)}
-        className="relative overflow-hidden rounded-2xl bg-[#18181A] border border-neutral-800 h-[168px] sm:h-[200px]"
+        className="relative overflow-hidden rounded-xl sm:rounded-2xl bg-[#18181A] border border-neutral-200 shadow-xs h-[108px] sm:h-[144px]"
       >
         <div
           className={`flex h-full w-full transform-gpu will-change-transform transition-transform duration-500 ease-out ${
@@ -195,14 +195,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 />
               )}
 
-              <div className="relative z-10 h-full px-5 sm:px-8 pb-4 flex flex-col justify-center items-start">
-                <p className="text-lg sm:text-2xl font-bold text-white leading-tight tracking-tight whitespace-nowrap">
+              <div className="relative z-10 h-full px-3.5 sm:px-6 pb-3 flex flex-col justify-center items-start max-w-lg">
+                <p className="text-xs sm:text-base font-bold text-white leading-tight tracking-tight">
                   {slide.line1}
                 </p>
-                <p className="text-[26px] sm:text-[40px] font-extrabold text-[#FFD600] leading-none tracking-tight tabular-nums whitespace-nowrap mt-1">
+                <p className="text-xl sm:text-[26px] font-extrabold text-[#FFD600] leading-none tracking-tight tabular-nums mt-0.5">
                   {slide.heroValue}
                 </p>
-                <p className="text-[11px] sm:text-sm font-medium text-neutral-200 leading-snug whitespace-nowrap mt-2">
+                <p className="text-[11px] font-medium text-neutral-200 leading-tight mt-1 truncate max-w-full">
                   {slide.line3}
                 </p>
               </div>
@@ -211,7 +211,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
 
         <div
-          className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5"
+          className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5"
           role="group"
           aria-label="Hero banner slides"
         >
@@ -226,10 +226,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               className="p-1 flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD600]"
             >
               <span
-                className={`block w-2 h-2 rounded-full transition-colors duration-200 ${
+                className={`block h-1.5 rounded-full transition-all duration-200 ${
                   heroSlideIdx === idx
-                    ? 'bg-white'
-                    : 'bg-white/35 hover:bg-white/60'
+                    ? 'w-4 bg-[#FFD600]'
+                    : 'w-1.5 bg-white/40 hover:bg-white/70'
                 }`}
               />
             </button>
@@ -238,48 +238,44 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </section>
 
       {/* SECTION 2: Asset Balance + 1 BROPAY = 1 INR + Portfolio Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
         <section
           aria-label="Asset Balance"
-          className="lg:col-span-7 p-6 rounded-2xl bg-[#141414] border border-[#FFD600]/30 flex flex-col justify-between"
+          className="lg:col-span-7 p-3 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between"
         >
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs font-medium text-neutral-400">
-                  Asset Balance
-                </p>
-                <span className="text-neutral-600">·</span>
-                <p className="text-xs font-mono text-neutral-400">
-                  1 BROPAY = 1 INR
-                </p>
+              <div className="flex items-center gap-1.5 text-[11px] leading-none text-neutral-500">
+                <span className="font-medium">Asset Balance</span>
+                <span aria-hidden="true" className="text-neutral-300">·</span>
+                <span className="font-mono">1 BROPAY = 1 INR</span>
               </div>
-              <div className="flex items-center gap-2.5 mt-1.5">
-                <span className="w-8 h-8 rounded-full bg-[#FFD600] text-[#0A0A0A] font-extrabold text-base flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-2 mt-1.5">
+                <span className="w-6 h-6 rounded-full bg-[#FFD600] text-[#0A0A0A] font-extrabold text-xs flex items-center justify-center shrink-0">
                   ₹
                 </span>
                 <p
                   data-testid="home-wallet-balance"
-                  className="text-3xl sm:text-4xl font-extrabold font-mono text-white tabular-nums truncate"
+                  className="text-xl sm:text-2xl font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none truncate"
                 >
                   {formatCurrency(walletBalance, maskBalances)}
                 </p>
               </div>
-              <p className="text-xs text-neutral-400 mt-1.5">
-                Instant IMPS &amp; UPI enabled · Zero top-up fee
+              <p className="text-[11px] text-neutral-500 leading-tight mt-1">
+                IMPS &amp; UPI enabled · Zero top-up fee
               </p>
             </div>
             <button
               type="button"
               onClick={onToggleMask}
               aria-label={maskBalances ? 'Show wallet balance' : 'Hide wallet balance'}
-              className="min-h-[44px] min-w-[44px] rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/50 flex items-center justify-center text-neutral-300 hover:text-[#FFD600] transition-colors shrink-0"
+              className="min-h-[34px] min-w-[34px] rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 flex items-center justify-center text-neutral-600 hover:text-amber-700 transition-colors shrink-0"
             >
               {maskBalances ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
             </button>
           </div>
 
-          <div className="grid grid-cols-4 gap-2.5 mt-6">
+          <div className="grid grid-cols-4 gap-1.5 mt-2.5">
             {quickActions.map((action) => {
               const Icon = action.icon;
               return (
@@ -287,18 +283,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   key={action.id}
                   type="button"
                   onClick={action.onClick}
-                  className={`min-h-[70px] p-2.5 rounded-xl flex flex-col items-center justify-center gap-1.5 transition-colors ${
+                  className={`min-h-[44px] px-1 py-1.5 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors ${
                     action.highlight
                       ? 'bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A]'
-                      : 'bg-[#0A0A0A] hover:bg-[#1D1D1D] border border-neutral-800 text-white'
+                      : 'bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-neutral-950'
                   }`}
                 >
                   <Icon
-                    className={`w-5 h-5 ${
-                      action.highlight ? 'text-[#0A0A0A]' : 'text-[#FFD600]'
+                    className={`w-3.5 h-3.5 ${
+                      action.highlight ? 'text-[#0A0A0A]' : 'text-amber-600'
                     }`}
                   />
-                  <span className="text-xs font-semibold whitespace-nowrap">
+                  <span className="text-[11px] font-semibold leading-none tracking-tight text-center whitespace-nowrap">
                     {action.label}
                   </span>
                 </button>
@@ -307,45 +303,46 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
         </section>
 
-        {/* Investment Portfolio Card */}
+        {/* Investment Portfolio Summary */}
         <section
-          aria-label="Investment Summary"
-          className="lg:col-span-5 p-6 rounded-2xl bg-[#141414] border border-neutral-800 flex flex-col justify-between"
+          aria-label="Investment Portfolio"
+          className="lg:col-span-5 p-3 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white border border-neutral-200 shadow-xs flex flex-col justify-between"
         >
           <div>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-neutral-400">
+              <p className="text-[11px] font-medium text-neutral-500 leading-none">
                 Investment Portfolio
               </p>
               <button
                 type="button"
-                onClick={() => onNavigateTab('portfolio')}
-                className="text-xs font-semibold text-[#FFD600] hover:underline inline-flex items-center gap-1 min-h-[32px]"
+                onClick={() => onNavigateTab('order')}
+                className="text-[11px] font-semibold text-amber-700 hover:underline inline-flex items-center gap-1 leading-none py-0.5"
               >
-                <span>View Portfolio</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <span>Order Now</span>
+                <ArrowRight className="w-3 h-3" />
               </button>
             </div>
 
-            <p className="text-3xl font-extrabold font-mono text-white tabular-nums mt-1.5">
-              {formatCurrency(portfolioSummary.currentValue, maskBalances)}
-            </p>
-            <p className="text-xs font-mono text-[#FFD600] tabular-nums mt-1">
-              +{formatCompactCurrency(portfolioSummary.totalPnL, maskBalances)} (
-              {portfolioSummary.returnPct.toFixed(2)}% overall)
-            </p>
+            <div className="flex items-baseline justify-between gap-2 mt-1.5">
+              <p className="text-xl sm:text-2xl font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none truncate">
+                {formatCurrency(portfolioSummary.currentValue, maskBalances)}
+              </p>
+              <p className="text-[11px] font-mono font-semibold text-emerald-600 tabular-nums leading-none whitespace-nowrap shrink-0">
+                +{formatCompactCurrency(portfolioSummary.totalPnL, maskBalances)} ({portfolioSummary.returnPct.toFixed(2)}%)
+              </p>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-4 mt-6 border-t border-neutral-800">
+          <div className="grid grid-cols-2 gap-3 pt-2 mt-2 border-t border-neutral-100">
             <div>
-              <p className="text-xs text-neutral-400">Total Invested</p>
-              <p className="text-sm font-bold font-mono text-white tabular-nums mt-0.5">
+              <p className="text-[10px] text-neutral-500 leading-none">Total Invested</p>
+              <p className="text-xs sm:text-[13px] font-bold font-mono text-neutral-950 tabular-nums leading-tight mt-0.5">
                 {formatCompactCurrency(portfolioSummary.totalInvested, maskBalances)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-neutral-400">Today&rsquo;s Gain</p>
-              <p className="text-sm font-bold font-mono text-[#FFD600] tabular-nums mt-0.5">
+              <p className="text-[10px] text-neutral-500 leading-none">Today&rsquo;s Gain</p>
+              <p className="text-xs sm:text-[13px] font-bold font-mono text-emerald-600 tabular-nums leading-tight mt-0.5">
                 +{formatCompactCurrency(portfolioSummary.dayChange, maskBalances)}
               </p>
             </div>
@@ -357,16 +354,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <section
         aria-label="Sell Rewards shortcut"
         data-testid="home-sell-rewards-bar"
-        className="p-4 rounded-2xl bg-gradient-to-r from-[#231E06] via-[#141414] to-[#141414] border border-[#FFD600]/45 flex items-center justify-between gap-3"
+        className="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-50 via-white to-white border border-amber-300 shadow-xs flex items-center justify-between gap-2.5"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-full bg-[#FFD600] text-[#0A0A0A] flex items-center justify-center shrink-0">
-            <Gift className="w-5 h-5" />
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-full bg-[#FFD600] text-[#0A0A0A] flex items-center justify-center shrink-0">
+            <Gift className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-bold text-white truncate">Sell Rewards</p>
-            <p className="text-xs text-neutral-400 truncate">
-              Earn up to 0.4% extra tier bonus on GPay &amp; Paytm Business volume
+            <p className="text-xs font-bold text-neutral-950 leading-tight truncate">Sell Rewards</p>
+            <p className="text-[11px] text-neutral-600 leading-tight truncate">
+              Up to 0.4% tier bonus on GPay &amp; Paytm Business volume
             </p>
           </div>
         </div>
@@ -374,107 +371,100 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           type="button"
           onClick={onOpenSellRewards}
           data-testid="sell-rewards-go-btn"
-          className="min-h-[38px] px-5 rounded-full bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold shrink-0"
+          className="min-h-[32px] px-3.5 rounded-full bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold shrink-0 transition-colors"
         >
           Go
         </button>
       </section>
 
       {/* SECTION 4: Today's Buy & Today's Sell Status Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <section aria-label="Today's Buy Status" className="space-y-2.5">
-          <div className="flex items-center gap-2">
-            <span className="w-1 h-4 rounded-full bg-[#FFD600]" />
-            <h2 className="text-base font-bold text-white">Today&rsquo;s Buy</h2>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-[#231D08] to-[#141414] border border-[#FFD600]/25 flex items-center justify-between gap-2">
-              <div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+        <section aria-label="Today's Buy Status" className="space-y-1">
+          <h2 className="text-xs font-bold text-neutral-700 tracking-tight">Today&rsquo;s Buy</h2>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="px-2.5 py-2 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-2">
+              <div className="min-w-0">
                 <p
-                  className="text-2xl font-extrabold font-mono text-white tabular-nums"
+                  className="text-lg font-extrabold font-mono text-neutral-950 tabular-nums leading-none"
                   data-testid="today-buy-intxn"
                 >
                   {todayCounts.buyInTxn}
                 </p>
-                <p className="text-xs text-neutral-400 mt-0.5">In Transaction</p>
+                <p className="text-[10px] text-neutral-600 leading-tight mt-0.5 truncate">In Transaction</p>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
-                <Hourglass className="w-5 h-5 text-amber-400" />
+              <div className="w-7 h-7 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
+                <Hourglass className="w-3.5 h-3.5 text-amber-700" />
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-[#0F1B2D] to-[#141414] border border-sky-500/25 flex items-center justify-between gap-2">
-              <div>
+            <div className="px-2.5 py-2 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2">
+              <div className="min-w-0">
                 <p
-                  className="text-2xl font-extrabold font-mono text-white tabular-nums"
+                  className="text-lg font-extrabold font-mono text-neutral-950 tabular-nums leading-none"
                   data-testid="today-buy-success"
                 >
                   {todayCounts.buySuccess}
                 </p>
-                <p className="text-xs text-neutral-400 mt-0.5">Success</p>
+                <p className="text-[10px] text-neutral-600 leading-tight mt-0.5 truncate">Success</p>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-5 h-5 text-sky-400" />
+              <div className="w-7 h-7 rounded-lg bg-sky-100 border border-sky-200 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
               </div>
             </div>
           </div>
         </section>
 
-        <section aria-label="Today's Sell Status" className="space-y-2.5">
-          <div className="flex items-center gap-2">
-            <span className="w-1 h-4 rounded-full bg-[#FFD600]" />
-            <h2 className="text-base font-bold text-white">Today&rsquo;s Sell</h2>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-[#231D08] to-[#141414] border border-[#FFD600]/25 flex items-center justify-between gap-2">
-              <div>
-                <p className="text-2xl font-extrabold font-mono text-white tabular-nums">
+        <section aria-label="Today's Sell Status" className="space-y-1">
+          <h2 className="text-xs font-bold text-neutral-700 tracking-tight">Today&rsquo;s Sell</h2>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="px-2.5 py-2 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-lg font-extrabold font-mono text-neutral-950 tabular-nums leading-none">
                   {todayCounts.sellInTxn}
                 </p>
-                <p className="text-xs text-neutral-400 mt-0.5">In Transaction</p>
+                <p className="text-[10px] text-neutral-600 leading-tight mt-0.5 truncate">In Transaction</p>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
-                <Hourglass className="w-5 h-5 text-amber-400" />
+              <div className="w-7 h-7 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
+                <Hourglass className="w-3.5 h-3.5 text-amber-700" />
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-[#0F1B2D] to-[#141414] border border-sky-500/25 flex items-center justify-between gap-2">
-              <div>
-                <p className="text-2xl font-extrabold font-mono text-white tabular-nums">
+            <div className="px-2.5 py-2 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-lg font-extrabold font-mono text-neutral-950 tabular-nums leading-none">
                   {todayCounts.sellSuccess}
                 </p>
-                <p className="text-xs text-neutral-400 mt-0.5">Success</p>
+                <p className="text-[10px] text-neutral-600 leading-tight mt-0.5 truncate">Success</p>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-5 h-5 text-sky-400" />
+              <div className="w-7 h-7 rounded-lg bg-sky-100 border border-sky-200 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
               </div>
             </div>
           </div>
         </section>
       </div>
 
-      {/* SECTION 5: Trading Rewards, Team Rewards, & Platform Rewards (Screenshot 2) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {/* SECTION 5: Trading Rewards, Team Rewards, & Platform Rewards */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
         {/* Trading Rewards */}
         <section
           aria-label="Trading Rewards"
-          className="p-5 rounded-2xl bg-[#141414] border border-[#FFD600]/30 space-y-3"
+          className="p-3 rounded-xl sm:rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-1.5"
         >
-          <div className="flex items-center justify-center gap-2">
-            <span className="w-1.5 h-3.5 rounded-full bg-[#FFD600]" />
-            <h2 className="text-base font-bold text-white">Trading Rewards</h2>
-            <span className="w-1.5 h-3.5 rounded-full bg-[#FFD600]" />
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs sm:text-sm font-bold text-neutral-950 leading-none">Trading Rewards</h2>
+            <span className="text-[11px] font-mono font-bold text-amber-700 tabular-nums leading-none">
+              {PLATFORM_FEE_PCT}% profit
+            </span>
           </div>
-          <p className="text-xs text-center text-neutral-300">
-            You will receive <span className="font-bold text-[#FFD600]">{PLATFORM_FEE_PCT}%</span> of your transaction amount as your profit
+          <p className="text-[11px] text-neutral-600 leading-snug">
+            Instant <span className="font-bold text-amber-700">{PLATFORM_FEE_PCT}%</span> trading reward per settled order.
           </p>
-          <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-[#FFD600]/15 border border-[#FFD600]/35 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-5 h-5 text-[#FFD600]" />
-            </div>
-            <p className="text-xs text-neutral-300 leading-relaxed">
-              <span className="font-bold text-white">For example:</span> If you trade ₹5,000 each time and do it 20 times a day, you complete ₹1,00,000 and earn{' '}
-              <span className="font-mono font-bold text-[#FFD600]">₹3,700/day</span>.
+          <div className="pt-1.5 border-t border-neutral-100 flex items-center gap-2">
+            <TrendingUp className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <p className="text-[11px] text-neutral-600 leading-tight">
+              ₹5k × 20 orders/day →{' '}
+              <span className="font-mono font-bold text-amber-700 tabular-nums">₹3,700/day</span>
             </p>
           </div>
         </section>
@@ -482,56 +472,54 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Team Rewards */}
         <section
           aria-label="Team Rewards"
-          className="p-5 rounded-2xl bg-[#141414] border border-[#FFD600]/30 space-y-3"
+          className="p-3 rounded-xl sm:rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-1.5"
         >
-          <div className="flex items-center justify-center gap-2">
-            <span className="w-1.5 h-3.5 rounded-full bg-[#FFD600]" />
-            <h2 className="text-base font-bold text-white">Team Rewards</h2>
-            <span className="w-1.5 h-3.5 rounded-full bg-[#FFD600]" />
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs sm:text-sm font-bold text-neutral-950 leading-none">Team Rewards</h2>
+            <span className="text-[11px] font-mono font-bold text-emerald-600 tabular-nums leading-none">
+              0.3% share
+            </span>
           </div>
-          <p className="text-xs text-center text-neutral-300">
-            You will get <span className="font-bold text-[#FFD600]">0.3%</span> of your team&rsquo;s each buy transaction
+          <p className="text-[11px] text-neutral-600 leading-snug">
+            Earn <span className="font-bold text-amber-700">0.3%</span> commission on every team member trade.
           </p>
           <button
             type="button"
-            onClick={() => onNavigateTab('profile')}
-            className="w-full p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/45 flex items-center gap-3 text-left transition-colors"
+            onClick={() => onNavigateTab('team')}
+            className="w-full pt-1.5 border-t border-neutral-100 flex items-center justify-between gap-2 text-left hover:text-amber-700 transition-colors"
           >
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center shrink-0">
-              <Users className="w-5 h-5 text-emerald-400" />
+            <div className="flex items-center gap-2 min-w-0">
+              <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <p className="text-[11px] text-neutral-600 leading-tight truncate">
+                50 invites × ₹1L/day →{' '}
+                <span className="font-mono font-bold text-emerald-600 tabular-nums">₹15,000/day</span>
+              </p>
             </div>
-            <p className="text-xs text-neutral-300 leading-relaxed">
-              <span className="font-bold text-white">For example:</span> Invite 50 people trading ₹1,00,000/day each and earn{' '}
-              <span className="font-mono font-bold text-emerald-400">₹15,000/day</span>.
-            </p>
+            <ArrowRight className="w-3 h-3 text-neutral-400 shrink-0" />
           </button>
         </section>
 
         {/* Platform Rewards */}
         <section
           aria-label="Platform Rewards"
-          className="p-5 rounded-2xl bg-[#141414] border border-[#FFD600]/30 space-y-3"
+          className="p-3 rounded-xl sm:rounded-2xl bg-white border border-neutral-200 shadow-xs"
         >
-          <div className="flex items-center justify-center gap-2">
-            <span className="w-1.5 h-3.5 rounded-full bg-[#FFD600]" />
-            <h2 className="text-base font-bold text-white">Platform Rewards</h2>
-            <span className="w-1.5 h-3.5 rounded-full bg-[#FFD600]" />
-          </div>
+          <h2 className="text-xs sm:text-sm font-bold text-neutral-950 leading-none mb-2">Platform Rewards</h2>
 
-          <div className="space-y-2.5">
-            <div className="p-3 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-orange-500 text-white flex items-center justify-center shrink-0">
-                  <Coins className="w-4 h-4" />
+          <div className="divide-y divide-neutral-100">
+            <div className="pb-1.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-orange-500 text-white flex items-center justify-center shrink-0">
+                  <Coins className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-white truncate">First Buy Reward</p>
-                  <p className="text-[11px] text-neutral-400 truncate">
-                    Get ₹50 reward on your first buy order
+                  <p className="text-xs font-bold text-neutral-950 leading-tight truncate">First Buy Reward</p>
+                  <p className="text-[10px] text-neutral-500 leading-tight truncate">
+                    Bonus on your first buy order
                   </p>
                 </div>
               </div>
-              <span className={`text-[11px] font-bold shrink-0 ${firstBuyClaimed ? 'text-emerald-400' : 'text-[#FFD600]'}`}>
+              <span className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${firstBuyClaimed ? 'text-emerald-600' : 'text-amber-700'}`}>
                 {firstBuyClaimed ? 'Claimed' : '+₹50'}
               </span>
             </div>
@@ -539,20 +527,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <button
               type="button"
               onClick={onOpenServiceModal}
-              className="w-full p-3 rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/45 flex items-center justify-between gap-2.5 text-left"
+              className="w-full pt-1.5 flex items-center justify-between gap-2 text-left hover:opacity-85 transition-opacity"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-orange-500 text-white flex items-center justify-center shrink-0">
-                  <Bot className="w-4 h-4" />
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                  <Bot className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-white truncate">Bind Bot Reward</p>
-                  <p className="text-[11px] text-neutral-400 truncate">
-                    Get ₹50 reward for BroPay Bot binding
+                  <p className="text-xs font-bold text-neutral-950 leading-tight truncate">Bind Bot Reward</p>
+                  <p className="text-[10px] text-neutral-500 leading-tight truncate">
+                    Reward for BroPay Bot binding
                   </p>
                 </div>
               </div>
-              <span className={`text-[11px] font-bold shrink-0 ${botBound ? 'text-emerald-400' : 'text-[#FFD600]'}`}>
+              <span className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${botBound ? 'text-emerald-600' : 'text-amber-700'}`}>
                 {botBound ? 'Bound' : 'Bind +₹50'}
               </span>
             </button>
@@ -562,23 +550,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Recent Transactions */}
       <section aria-label="Recent Transactions">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-base font-bold text-white">Recent Transactions</h2>
+        <div className="flex items-center justify-between mb-1.5">
+          <h2 className="text-xs sm:text-sm font-bold text-neutral-950">Recent Transactions</h2>
           <button
             type="button"
             onClick={() => onNavigateTab('wallet')}
-            className="text-xs font-semibold text-[#FFD600] hover:underline min-h-[36px]"
+            className="text-xs font-semibold text-amber-700 hover:underline py-1"
           >
             View All
           </button>
         </div>
 
-        <div className="rounded-2xl bg-[#141414] border border-neutral-800 overflow-hidden">
+        <div className="rounded-xl sm:rounded-2xl bg-white border border-neutral-200 shadow-xs overflow-hidden">
           {recentTransactions.length === 0 ? (
-            <div className="p-8 text-center">
-              <p className="text-sm font-semibold text-white">No transactions yet</p>
-              <p className="text-xs text-neutral-400 mt-1">
-                Add funds or buy an order to see activity here.
+            <div className="p-5 text-center">
+              <p className="text-xs sm:text-sm font-semibold text-neutral-950">No transactions yet</p>
+              <p className="text-[11px] text-neutral-500 mt-0.5">
+                Add funds or place a buy order to see activity here.
               </p>
             </div>
           ) : (

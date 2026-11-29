@@ -141,20 +141,20 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="wallet-modal-title"
     >
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-[#141414] border border-[#FFD600]/30 p-6 max-h-[90vh] overflow-y-auto">
-        <div className="w-10 h-1 bg-neutral-700 rounded-full mx-auto mb-4 sm:hidden" />
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
+        <div className="w-10 h-1 bg-neutral-300 rounded-full mx-auto mb-4 sm:hidden" />
         <div className="flex items-center justify-between mb-5">
           <div>
-            <h2 id="wallet-modal-title" className="text-lg font-bold text-white">
+            <h2 id="wallet-modal-title" className="text-lg font-bold text-neutral-950">
               {titleMap[kind]}
             </h2>
             {kind !== 'add-method' && (
-              <p className="text-xs text-neutral-400 mt-0.5 tabular-nums">
+              <p className="text-xs text-neutral-500 mt-0.5 tabular-nums">
                 Wallet Balance: {formatCurrency(walletBalance)}
               </p>
             )}
@@ -163,7 +163,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100"
           >
             <X className="w-5 h-5" />
           </button>
@@ -180,7 +180,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                   className={`min-h-[44px] rounded-xl text-xs font-bold uppercase transition-colors ${
                     pmKind === k
                       ? 'bg-[#FFD600] text-[#0A0A0A]'
-                      : 'bg-[#0A0A0A] text-neutral-400 border border-neutral-800'
+                      : 'bg-neutral-50 text-neutral-600 border border-neutral-200 hover:text-neutral-950'
                   }`}
                 >
                   {k}
@@ -189,7 +189,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
             </div>
 
             <div>
-              <label htmlFor="pm-label" className="block text-xs text-neutral-300 mb-1.5">
+              <label htmlFor="pm-label" className="block text-xs font-medium text-neutral-700 mb-1.5">
                 Label
               </label>
               <input
@@ -198,12 +198,12 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                 value={pmLabel}
                 onChange={(e) => setPmLabel(e.target.value)}
                 placeholder={pmKind === 'upi' ? 'PhonePe UPI' : 'ICICI Savings'}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="pm-id" className="block text-xs text-neutral-300 mb-1.5">
+              <label htmlFor="pm-id" className="block text-xs font-medium text-neutral-700 mb-1.5">
                 {pmKind === 'upi'
                   ? 'UPI Handle'
                   : pmKind === 'bank'
@@ -222,12 +222,12 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                     ? 'A/C •••• 7731 · ICIC000012'
                     : '•••• •••• •••• 4412'
                 }
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="pm-provider" className="block text-xs text-neutral-300 mb-1.5">
+              <label htmlFor="pm-provider" className="block text-xs font-medium text-neutral-700 mb-1.5">
                 Bank / Network
               </label>
               <input
@@ -235,12 +235,12 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                 type="text"
                 value={pmProvider}
                 onChange={(e) => setPmProvider(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
               />
             </div>
 
             {errorMsg && (
-              <p className="text-xs text-red-400" role="alert">
+              <p className="text-xs text-red-600" role="alert">
                 {errorMsg}
               </p>
             )}
@@ -258,7 +258,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
               <div>
                 <label
                   htmlFor="transfer-recipient"
-                  className="block text-xs font-medium text-neutral-300 mb-1.5"
+                  className="block text-xs font-medium text-neutral-700 mb-1.5"
                 >
                   Recipient (@bropay / UPI ID / Mobile)
                 </label>
@@ -267,7 +267,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                   type="text"
                   value={recipient}
                   onChange={(e) => setRecipient(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
                   placeholder="recipient@upi or user@bropay"
                 />
               </div>
@@ -276,12 +276,12 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
             <div>
               <label
                 htmlFor="wallet-amount"
-                className="block text-xs font-medium text-neutral-300 mb-1.5"
+                className="block text-xs font-medium text-neutral-700 mb-1.5"
               >
                 Amount (INR)
               </label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-[#FFD600]">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-amber-600">
                   ₹
                 </span>
                 <input
@@ -291,7 +291,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                   step="any"
                   value={amountStr}
                   onChange={(e) => setAmountStr(e.target.value)}
-                  className="w-full min-h-[52px] pl-9 pr-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-xl font-bold font-mono text-white tabular-nums outline-none"
+                  className="w-full min-h-[52px] pl-9 pr-4 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xl font-bold font-mono text-neutral-950 tabular-nums outline-none"
                 />
               </div>
 
@@ -301,7 +301,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                     key={preset}
                     type="button"
                     onClick={() => setAmountStr(String(preset))}
-                    className="min-h-[38px] rounded-lg bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600] text-xs font-mono text-neutral-200 tabular-nums transition-colors"
+                    className="min-h-[38px] rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-mono text-neutral-700 tabular-nums transition-colors"
                   >
                     +₹{preset.toLocaleString('en-IN')}
                   </button>
@@ -313,7 +313,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
               <div>
                 <label
                   htmlFor="payment-method-select"
-                  className="block text-xs font-medium text-neutral-300 mb-1.5"
+                  className="block text-xs font-medium text-neutral-700 mb-1.5"
                 >
                   {kind === 'deposit' ? 'Pay Using' : 'Destination Account'}
                 </label>
@@ -321,7 +321,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                   id="payment-method-select"
                   value={selectedMethodId}
                   onChange={(e) => setSelectedMethodId(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
                 >
                   {paymentMethods.map((pm) => (
                     <option key={pm.id} value={pm.id}>
@@ -336,7 +336,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
               <div>
                 <label
                   htmlFor="transfer-note"
-                  className="block text-xs font-medium text-neutral-300 mb-1.5"
+                  className="block text-xs font-medium text-neutral-700 mb-1.5"
                 >
                   Note (Optional)
                 </label>
@@ -346,13 +346,13 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Rent split, coffee, invoice..."
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
                 />
               </div>
             )}
 
             {errorMsg && (
-              <p className="text-xs text-red-400" role="alert">
+              <p className="text-xs text-red-600" role="alert">
                 {errorMsg}
               </p>
             )}
