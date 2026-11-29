@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { YellowButton } from '../components/YellowButton';
+import { PLATFORM_FEE_PCT } from '../constants/mockData';
 import { COLORS, RADIUS } from '../constants/theme';
 import type { RootStackParamList } from '../navigation/RootNavigator';
 import { useWallet } from '../services/walletStore';
@@ -13,19 +14,23 @@ export const PlanDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const { walletBalance, investInPlan } = useWallet();
   const [amountStr, setAmountStr] = useState(String(Math.max(plan.minAmount, 5000)));
 
+  const numericAmount = Number(amountStr) || 0;
+  const feeInr = Math.round(numericAmount * (PLATFORM_FEE_PCT / 100) * 100) / 100;
+  const totalPayableInr = Math.round((numericAmount + feeInr) * 100) / 100;
+
   const handleInvest = () => {
     const amount = Number(amountStr);
     const txn = investInPlan(plan, amount);
     navigation.replace('StatusResult', {
       success: Boolean(txn),
-      title: txn ? 'Investment Confirmed' : 'Order Failed',
-      subtitle: plan.name,
-      amount: amount || 0,
+      title: txn ? 'INR Order Confirmed' : 'Order Failed',
+      subtitle: `${plan.name} (incl. ${PLATFORM_FEE_PCT}% fee)`,
+      amount: txn ? totalPayableInr : amount || 0,
       referenceId: txn?.referenceId ?? 'BP-ERR',
-      paymentMethod: 'BroPay Wallet',
+      paymentMethod: 'BroPay Wallet (INR)',
       errorReason: txn
         ? undefined
-        : `Ensure amount >= ₹${plan.minAmount} and <= available balance (₹${walletBalance}).`,
+        : `Ensure amount >= ₹${plan.minAmount} and total incl. ${PLATFORM_FEE_PCT}% fee <= ₹${walletBalance}.`,
     });
   };
 
@@ -47,8 +52,8 @@ export const PlanDetailScreen: React.FC<Props> = ({ route, navigation }) => {
           <Text style={styles.mVal}>{plan.durationLabel}</Text>
         </View>
         <View>
-          <Text style={styles.mLabel}>Minimum</Text>
-          <Text style={styles.mVal}>₹{plan.minAmount.toLocaleString('en-IN')}</Text>
+          <Text style={styles.mLabel}>Platform Fee</Text>
+          <Text style={styles.mVal}>{PLATFORM_FEE_PCT}%</Text>
         </View>
       </View>
 
@@ -63,7 +68,7 @@ export const PlanDetailScreen: React.FC<Props> = ({ route, navigation }) => {
 
       <View style={styles.orderBox}>
         <Text style={styles.mLabel}>
-          Invest Amount (Wallet: ₹{walletBalance.toLocaleString('en-IN')})
+          Order Amount (Wallet: ₹{walletBalance.toLocaleString('en-IN')})
         </Text>
         <TextInput
           keyboardType="numeric"
@@ -71,7 +76,21 @@ export const PlanDetailScreen: React.FC<Props> = ({ route, navigation }) => {
           onChangeText={setAmountStr}
           style={styles.input}
         />
-        <YellowButton title="Confirm & Invest Now" onPress={handleInvest} />
+        <View style={styles.feeBox}>
+          <View style={styles.feeRow}>
+            <Text style={styles.mLabel}>Base Amount</Text>
+            <Text style={styles.feeVal}>₹{numericAmount.toFixed(2)}</Text>
+          </View>
+          <View style={styles.feeRow}>
+            <Text style={styles.mLabel}>Platform Fee ({PLATFORM_FEE_PCT}%)</Text>
+            <Text style={[styles.feeVal, { color: COLORS.primary }]}>₹{feeInr.toFixed(2)}</Text>
+          </View>
+          <View style={[styles.feeRow, { marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: COLORS.border }]}>
+            <Text style={styles.feeTotalLabel}>Total Payable (INR)</Text>
+            <Text style={styles.feeTotalVal}>₹{totalPayableInr.toFixed(2)}</Text>
+          </View>
+        </View>
+        <YellowButton title={`Confirm & Pay ₹${totalPayableInr.toFixed(2)}`} onPress={handleInvest} />
       </View>
     </ScrollView>
   );
@@ -126,4 +145,20 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
   },
+  feeBox: {
+    backgroundColor: COLORS.background,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 12,
+    gap: 6,
+  },
+  feeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  feeVal: { fontSize: 12, fontWeight: '700', color: COLORS.textPrimary },
+  feeTotalLabel: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary },
+  feeTotalVal: { fontSize: 14, fontWeight: '800', color: COLORS.primary },
 });

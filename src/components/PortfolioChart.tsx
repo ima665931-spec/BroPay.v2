@@ -23,10 +23,17 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
       ? { ...point, invested: liveInvested, value: liveValue }
       : point
   );
-  const [activeIndex, setActiveIndex] = useState(syncedData.length - 1);
+  const [activeIndex, setActiveIndex] = useState(Math.max(0, syncedData.length - 1));
 
   if (syncedData.length === 0) {
-    return null;
+    return (
+      <div className="p-6 rounded-2xl bg-[#141414] border border-neutral-800 h-full flex flex-col items-center justify-center text-center min-h-[220px]">
+        <p className="text-sm font-bold text-white">No portfolio history yet</p>
+        <p className="text-xs text-neutral-400 mt-1 max-w-xs">
+          Your live portfolio valuation curve will plot automatically as you purchase holdings.
+        </p>
+      </div>
+    );
   }
 
   const width = 600;
@@ -56,7 +63,8 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
     'Z',
   ].join(' ');
 
-  const selected = syncedData[activeIndex] ?? syncedData[syncedData.length - 1];
+  const safeIndex = Math.min(activeIndex, syncedData.length - 1);
+  const selected = syncedData[safeIndex] ?? syncedData[syncedData.length - 1];
   const gain = selected.value - selected.invested;
 
   return (
@@ -64,14 +72,15 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <p className="text-xs text-neutral-400">
-            6-Month Growth · {selected.label} 2026
+            Portfolio Growth · {selected.label}
           </p>
           <div className="flex items-baseline gap-3 mt-1">
             <span className="text-lg font-bold font-mono text-white tabular-nums">
               {formatCompactCurrency(selected.value)}
             </span>
             <span className="text-xs font-mono text-[#FFD600] tabular-nums">
-              +{formatCompactCurrency(gain)} gain
+              {gain >= 0 ? '+' : ''}
+              {formatCompactCurrency(gain)} gain
             </span>
           </div>
         </div>
@@ -92,7 +101,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-40 overflow-visible"
         role="img"
-        aria-label="Portfolio value growth chart over 6 months"
+        aria-label="Portfolio value growth chart"
       >
         <defs>
           <linearGradient id="bropayChartFill" x1="0" y1="0" x2="0" y2="1">
@@ -123,10 +132,10 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
         {syncedData.map((d, idx) => {
           const cx = getX(idx);
           const cy = getY(d.value);
-          const isSelected = idx === activeIndex;
+          const isSelected = idx === safeIndex;
           return (
             <circle
-              key={d.label}
+              key={`${d.label}-${idx}`}
               cx={cx}
               cy={cy}
               r={isSelected ? 6 : 3.5}
@@ -138,14 +147,14 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
         })}
       </svg>
 
-      <div className="grid grid-cols-6 gap-1 mt-3 pt-2 border-t border-neutral-800/80">
+      <div className="grid grid-flow-col auto-cols-fr gap-1 mt-3 pt-2 border-t border-neutral-800/80">
         {syncedData.map((d, idx) => (
           <button
-            key={d.label}
+            key={`${d.label}-${idx}`}
             type="button"
             onClick={() => setActiveIndex(idx)}
-            className={`py-1.5 text-xs font-mono rounded-lg transition-colors ${
-              idx === activeIndex
+            className={`py-1.5 text-xs font-mono rounded-lg transition-colors truncate px-1 ${
+              idx === safeIndex
                 ? 'bg-[#FFD600]/15 text-[#FFD600] font-semibold'
                 : 'text-neutral-500 hover:text-neutral-200'
             }`}

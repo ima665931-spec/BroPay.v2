@@ -37,9 +37,8 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
   const [selectedMethodId, setSelectedMethodId] = useState(
     paymentMethods[0]?.id ?? ''
   );
-  const [recipient, setRecipient] = useState('rohan.k@bropay');
+  const [recipient, setRecipient] = useState('');
   const [note, setNote] = useState('');
-  const [simulateFailure, setSimulateFailure] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   // Add payment method state
@@ -69,7 +68,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
       onSubmitDeposit(
         numericAmount,
         selectedMethod ? `${selectedMethod.label} (${selectedMethod.identifier})` : 'UPI',
-        simulateFailure
+        false
       );
       return;
     }
@@ -90,7 +89,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
       onSubmitWithdraw(
         numericAmount,
         selectedMethod ? `${selectedMethod.label} (${selectedMethod.identifier})` : 'Primary Bank',
-        simulateFailure
+        false
       );
       return;
     }
@@ -112,7 +111,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
         return;
       }
       setErrorMsg('');
-      onSubmitTransfer(numericAmount, recipient.trim(), note.trim(), simulateFailure);
+      onSubmitTransfer(numericAmount, recipient.trim(), note.trim(), false);
     }
   };
 
@@ -269,20 +268,8 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                   value={recipient}
                   onChange={(e) => setRecipient(e.target.value)}
                   className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
-                  placeholder="friend@bropay"
+                  placeholder="recipient@upi or user@bropay"
                 />
-                <div className="flex items-center gap-2 mt-2 overflow-x-auto no-scrollbar">
-                  {['rohan.k@bropay', 'ananya.s@okaxis', 'kabir@ybl'].map((handle) => (
-                    <button
-                      key={handle}
-                      type="button"
-                      onClick={() => setRecipient(handle)}
-                      className="px-2.5 py-1 text-xs rounded-lg bg-[#0A0A0A] border border-neutral-800 text-neutral-300 hover:border-[#FFD600]/40 whitespace-nowrap"
-                    >
-                      {handle}
-                    </button>
-                  ))}
-                </div>
               </div>
             )}
 
@@ -363,16 +350,6 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
                 />
               </div>
             )}
-
-            <label className="flex items-center gap-2.5 text-xs text-neutral-400 cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={simulateFailure}
-                onChange={(e) => setSimulateFailure(e.target.checked)}
-                className="accent-[#FFD600] w-4 h-4 rounded"
-              />
-              <span>Test payment gateway failure screen</span>
-            </label>
 
             {errorMsg && (
               <p className="text-xs text-red-400" role="alert">

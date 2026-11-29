@@ -1,13 +1,4 @@
-import type {
-  ActiveInvestment,
-  InvestmentPlan,
-  NotificationItem,
-  PaymentMethod,
-  PriceAlert,
-  PromoBanner,
-  Transaction,
-  UserProfile,
-} from '../types/bropay';
+import type { InvestmentPlan, PromoBanner } from '../types/bropay';
 
 export const ONBOARDING_SLIDES = [
   {
@@ -15,7 +6,7 @@ export const ONBOARDING_SLIDES = [
     eyebrow: '01 · Instant Digital Wallet',
     title: 'Move money at lightning speed.',
     description:
-      'Add funds via UPI in seconds, pay friends seamlessly, and withdraw directly to your verified bank account with zero hidden fees.',
+      'Add funds via UPI in seconds, pay friends seamlessly, and withdraw directly to your bank account with zero hidden fees.',
     highlightMetric: '0% Fee on UPI Top-Ups',
   },
   {
@@ -24,7 +15,7 @@ export const ONBOARDING_SLIDES = [
     title: 'Grow every rupee with clarity.',
     description:
       'Choose from fixed-yield vaults, 24K digital gold, and high-conviction index funds with transparent ROI and lock-in terms.',
-    highlightMetric: 'Up to 16.8% Historical ROI',
+    highlightMetric: 'Up to 18.4% Historical ROI',
   },
   {
     id: 'slide-3',
@@ -39,25 +30,12 @@ export const ONBOARDING_SLIDES = [
     eyebrow: '04 · Protected by Design',
     title: 'Bank-grade security, Google verified.',
     description:
-      'One-tap Google sign-in, instant KYC verification, and biometric app lock keep your wallet and investments safeguarded 24/7.',
+      'One-tap Google sign-in, verified settlement pools, and biometric app lock keep your wallet and investments safeguarded 24/7.',
     highlightMetric: '256-Bit Encrypted Vault',
   },
 ];
 
-export const DEFAULT_USER: UserProfile = {
-  id: 'usr_google_9042',
-  name: 'Aarav Mehta',
-  email: 'aarav.mehta@gmail.com',
-  initials: 'AM',
-  phone: '+91 98204 51920',
-  upiId: 'aarav.mehta@bropay',
-  kycStatus: 'Verified',
-  panMasked: 'ABCDE••••F',
-  memberSince: 'March 2025',
-  authProvider: 'Google',
-};
-
-export const INITIAL_INVESTMENT_PLANS: InvestmentPlan[] = [
+export const INVESTMENT_PLANS: InvestmentPlan[] = [
   {
     id: 'plan-prime-yield',
     name: 'BroPay Prime Fixed Yield',
@@ -72,7 +50,7 @@ export const INITIAL_INVESTMENT_PLANS: InvestmentPlan[] = [
     minAmount: 1000,
     lockInLabel: 'No early exit penalty after 90 days',
     rating: 'AAA Rated',
-    investorsCount: '42.8K investors',
+    investorsCount: 'Fixed Yield Vault',
     description:
       'Corporate treasury-backed fixed yield instrument offering predictable monthly or maturity interest payouts with low volatility.',
     highlights: [
@@ -96,7 +74,7 @@ export const INITIAL_INVESTMENT_PLANS: InvestmentPlan[] = [
     minAmount: 500,
     lockInLabel: 'Zero lock-in · Sell anytime',
     rating: '99.9% Pure',
-    investorsCount: '68.1K investors',
+    investorsCount: 'Insured Bullion',
     description:
       'Accumulate 24K 999.9 pure insured gold stored in Brink’s vaults, paired with a +2.5% annual gold lease bonus.',
     highlights: [
@@ -120,11 +98,11 @@ export const INITIAL_INVESTMENT_PLANS: InvestmentPlan[] = [
     minAmount: 1500,
     lockInLabel: 'Flexible · Recommended 3Y+',
     rating: '5-Star Direct',
-    investorsCount: '31.4K investors',
+    investorsCount: 'Large-Cap Equity',
     description:
-      'Direct growth equity basket tracking top 30 high-momentum large-cap leaders with zero distributor commission.',
+      'Direct growth equity basket tracking top 30 high-momentum large-cap leaders with a transparent 3.7% platform fee.',
     highlights: [
-      '0% commission Direct Plan structure',
+      '3.7% flat platform fee · Direct Plan structure',
       'Quarterly automatic momentum rebalancing',
       'Ideal for long-term wealth compounding',
     ],
@@ -144,13 +122,13 @@ export const INITIAL_INVESTMENT_PLANS: InvestmentPlan[] = [
     minAmount: 1000,
     lockInLabel: 'Zero exit load after 12 months',
     rating: '4.8 / 5',
-    investorsCount: '24.9K investors',
+    investorsCount: 'Balanced Allocation',
     description:
       'Automatically shifts between blue-chip equities and sovereign bonds based on market valuations to cushion drawdowns.',
     highlights: [
       'Balanced 60/40 equity-to-debt allocation',
       'Tax-efficient hybrid mutual fund taxation',
-      'Outperformed benchmark in 8 of last 10 quarters',
+      'Dynamic rebalancing across market cycles',
     ],
     payoutFrequency: 'Compounded Growth',
   },
@@ -168,11 +146,11 @@ export const INITIAL_INVESTMENT_PLANS: InvestmentPlan[] = [
     minAmount: 500,
     lockInLabel: 'Instant T+0 withdrawal',
     rating: 'Sovereign Grade',
-    investorsCount: '55.2K investors',
+    investorsCount: 'T-Bill Liquidity',
     description:
       'Park idle wallet cash in overnight treasury bills and earn 7.9% p.a. with instant 24x7 withdrawal back to your wallet.',
     highlights: [
-      'Beat savings account interest by 2.5x',
+      'Higher yield than traditional savings accounts',
       'Instant liquidity up to ₹50,000 per day',
       'Invested in RBI T-Bills & sovereign money market',
     ],
@@ -192,7 +170,7 @@ export const INITIAL_INVESTMENT_PLANS: InvestmentPlan[] = [
     minAmount: 2000,
     lockInLabel: 'Zero exit load after 12 months',
     rating: '4.9 / 5',
-    investorsCount: '19.6K investors',
+    investorsCount: 'Global Equities',
     description:
       'Diversified exposure to global semiconductor, cloud infrastructure, and enterprise software compounders.',
     highlights: [
@@ -204,151 +182,23 @@ export const INITIAL_INVESTMENT_PLANS: InvestmentPlan[] = [
   },
 ];
 
-export const INITIAL_ACTIVE_INVESTMENTS: ActiveInvestment[] = [
-  {
-    id: 'hold-101',
-    planId: 'plan-prime-yield',
-    planName: 'BroPay Prime Fixed Yield',
-    category: 'Fixed Yield',
-    investedAmount: 35000,
-    currentValue: 38420,
-    roiPct: 11.4,
-    startDate: '14 Jan 2026',
-    maturityDate: '14 Jan 2027',
-    dayChangeAmount: 112.4,
-    risk: 'Low',
-  },
-  {
-    id: 'hold-102',
-    planId: 'plan-sovereign-gold',
-    planName: '24K Digital Gold Vault',
-    category: 'Digital Gold',
-    investedAmount: 22000,
-    currentValue: 25190,
-    roiPct: 13.2,
-    startDate: '03 Mar 2026',
-    maturityDate: '03 Mar 2028',
-    dayChangeAmount: 245.0,
-    risk: 'Low',
-    units: 3.18,
-  },
-  {
-    id: 'hold-103',
-    planId: 'plan-nifty-alpha',
-    planName: 'Nifty 50 Momentum Index',
-    category: 'Equity',
-    investedAmount: 40000,
-    currentValue: 46840,
-    roiPct: 16.8,
-    startDate: '19 Nov 2025',
-    maturityDate: '19 Nov 2028',
-    dayChangeAmount: 486.5,
-    risk: 'High',
-  },
-];
-
-export const INITIAL_TRANSACTIONS: Transaction[] = [
-  {
-    id: 'txn-901',
-    referenceId: 'BP84920144',
-    title: 'Added via Google Pay UPI',
-    subtitle: 'Wallet Top-up',
-    type: 'deposit',
-    amount: 10000,
-    status: 'completed',
-    timestamp: 'Today, 09:42 AM',
-    dateLabel: 'Today',
-    paymentMethod: 'aarav.mehta@okhdfcbank',
-    note: 'Monthly investment top-up',
-  },
-  {
-    id: 'txn-902',
-    referenceId: 'BP84919820',
-    title: 'BroPay Prime Fixed Yield',
-    subtitle: 'Investment Purchase',
-    type: 'invest',
-    amount: -5000,
-    status: 'completed',
-    timestamp: 'Yesterday, 04:18 PM',
-    dateLabel: 'Yesterday',
-    paymentMethod: 'BroPay Wallet',
-    note: '12M Fixed Yield allocation',
-  },
-  {
-    id: 'txn-903',
-    referenceId: 'BP84915509',
-    title: 'Transfer to Rohan Kapoor',
-    subtitle: 'Instant P2P Transfer',
-    type: 'transfer',
-    amount: -1450,
-    status: 'completed',
-    timestamp: '19 Nov, 08:11 PM',
-    dateLabel: '19 Nov 2026',
-    paymentMethod: 'BroPay Wallet',
-    counterparty: 'rohan.k@bropay',
-    note: 'Dinner split',
-  },
-  {
-    id: 'txn-904',
-    referenceId: 'BP84902311',
-    title: '24K Gold Yield Payout',
-    subtitle: 'Monthly Gold Bonus',
-    type: 'returns',
-    amount: 640,
-    status: 'completed',
-    timestamp: '16 Nov, 11:00 AM',
-    dateLabel: '16 Nov 2026',
-    paymentMethod: 'Vault Dividend',
-    note: 'Auto-credited to wallet',
-  },
-  {
-    id: 'txn-905',
-    referenceId: 'BP84890112',
-    title: 'Bank Withdrawal',
-    subtitle: 'HDFC Bank •••• 4821',
-    type: 'withdraw',
-    amount: -3200,
-    status: 'completed',
-    timestamp: '12 Nov, 02:35 PM',
-    dateLabel: '12 Nov 2026',
-    paymentMethod: 'IMPS Instant Transfer',
-    note: 'Settled in 8 seconds',
-  },
-];
-
-export const INITIAL_PAYMENT_METHODS: PaymentMethod[] = [
-  {
-    id: 'pm-1',
-    kind: 'upi',
-    label: 'Google Pay UPI',
-    identifier: 'aarav.mehta@okhdfcbank',
-    isPrimary: true,
-    provider: 'HDFC Bank',
-  },
-  {
-    id: 'pm-2',
-    kind: 'bank',
-    label: 'HDFC Savings Account',
-    identifier: 'A/C •••• 4821 · IFSC HDFC0000240',
-    isPrimary: true,
-    provider: 'IMPS / NEFT',
-  },
-  {
-    id: 'pm-3',
-    kind: 'card',
-    label: 'HDFC Millennia Debit',
-    identifier: '•••• •••• •••• 9144',
-    isPrimary: false,
-    provider: 'Visa',
-  },
-];
-
 export const PROMO_BANNERS: PromoBanner[] = [
+  {
+    id: 'banner-referral',
+    eyebrow: 'Refer & Earn Program',
+    title: 'Earn +250 Bonus Points per Friend',
+    subtitle: 'Share your BroPay invite code and redeem points straight into wallet cash.',
+    ctaLabel: 'Invite Friends',
+    targetTab: 'profile',
+    accentVariant: 'carbon',
+    imageSrc: '/src/assets/images/banner_referral_gold_1795453637773.jpg',
+    imageAlt: '24K gold referral coin and metallic ribbon artwork',
+  },
   {
     id: 'banner-1',
     eyebrow: 'Featured Plan',
     title: 'Earn 11.4% p.a. with Prime Fixed Yield',
-    subtitle: 'Zero brokerage. Flexible exit after 90 days.',
+    subtitle: '3.7% platform fee · Flexible exit after 90 days.',
     ctaLabel: 'Place Order',
     targetTab: 'order',
     targetPlanId: 'plan-prime-yield',
@@ -363,6 +213,8 @@ export const PROMO_BANNERS: PromoBanner[] = [
     targetTab: 'order',
     targetPlanId: 'plan-sovereign-gold',
     accentVariant: 'carbon',
+    imageSrc: '/src/assets/images/banner_gold_bullion_1795453637958.jpg',
+    imageAlt: 'Stacked 24K gold bullion bars artwork',
   },
   {
     id: 'banner-3',
@@ -372,51 +224,9 @@ export const PROMO_BANNERS: PromoBanner[] = [
     ctaLabel: 'Open Wallet',
     targetTab: 'wallet',
     accentVariant: 'amber',
+    imageSrc: '/src/assets/images/banner_wallet_shield_1795453638077.jpg',
+    imageAlt: 'Matte black and brushed gold security vault emblem artwork',
   },
-];
-
-export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'notif-1',
-    title: '₹10,000.00 added to your wallet',
-    message: 'Your Google Pay UPI top-up (Ref BP84920144) settled instantly.',
-    timeAgo: '2h ago',
-    category: 'wallet',
-    read: false,
-  },
-  {
-    id: 'notif-2',
-    title: 'Portfolio up +0.77% today',
-    message: 'Nifty 50 Momentum Index gained ₹486.50 in today’s session.',
-    timeAgo: '5h ago',
-    category: 'investment',
-    read: false,
-  },
-  {
-    id: 'notif-3',
-    title: 'KYC Verification Active',
-    message: 'Full wallet limits (₹2,00,000/day) and instant withdrawals are unlocked.',
-    timeAgo: '2d ago',
-    category: 'security',
-    read: true,
-  },
-  {
-    id: 'notif-4',
-    title: 'New 3-Month Turbo Liquid Plan',
-    message: 'Earn 7.9% p.a. on idle cash with T+0 instant wallet liquidity.',
-    timeAgo: '4d ago',
-    category: 'promo',
-    read: true,
-  },
-];
-
-export const PORTFOLIO_SERIES = [
-  { label: 'Jun', invested: 65000, value: 66800 },
-  { label: 'Jul', invested: 72000, value: 75400 },
-  { label: 'Aug', invested: 78000, value: 83100 },
-  { label: 'Sep', invested: 85000, value: 91200 },
-  { label: 'Oct', invested: 92000, value: 101800 },
-  { label: 'Nov', invested: 97000, value: 110450 },
 ];
 
 export const HELP_FAQS = [
@@ -437,27 +247,3 @@ export const HELP_FAQS = [
     a: 'No. Adding money via UPI to your BroPay Wallet is 100% free with zero platform surcharge.',
   },
 ];
-
-export const INITIAL_PRICE_ALERTS: PriceAlert[] = [
-  {
-    id: 'alert-gold-target',
-    planId: 'plan-sovereign-gold',
-    planName: '24K Digital Gold Vault',
-    metric: 'price',
-    direction: 'above',
-    threshold: 7500,
-    status: 'active',
-    createdAt: 'Today, 09:00 AM',
-  },
-  {
-    id: 'alert-nifty-roi',
-    planId: 'plan-nifty-alpha',
-    planName: 'Nifty 50 Momentum Index',
-    metric: 'roi',
-    direction: 'above',
-    threshold: 17.5,
-    status: 'active',
-    createdAt: 'Yesterday',
-  },
-];
-

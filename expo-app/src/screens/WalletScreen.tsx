@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenBanner } from '../components/ScreenBanner';
 import { TransactionRow } from '../components/TransactionRow';
 import { YellowButton } from '../components/YellowButton';
 import { COLORS, RADIUS } from '../constants/theme';
@@ -80,6 +81,15 @@ export const WalletScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           <Text style={styles.methodLine}>Google Pay UPI · aarav.mehta@okhdfcbank</Text>
           <Text style={styles.methodLine}>HDFC Savings · A/C •••• 4821 (Primary)</Text>
         </View>
+
+        <ScreenBanner
+          eyebrow="ZERO-FEE UPI & REWARDS"
+          title="Redeem referral points to wallet cash"
+          subtitle="Zero gateway fee on UPI top-ups. Convert 100 bonus pts into ₹50 wallet balance."
+          ctaLabel="Open Refer & Earn"
+          onPress={() => navigation.navigate('Profile')}
+          icon="shield"
+        />
 
         <Text style={styles.sectionTitle}>Transaction History</Text>
         <View style={styles.listCard}>

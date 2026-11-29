@@ -19,8 +19,7 @@ export interface UserProfile {
   initials: string;
   phone: string;
   upiId: string;
-  kycStatus: 'Verified' | 'Pending' | 'Under Review';
-  panMasked: string;
+  photoURL?: string;
   memberSince: string;
   authProvider: 'Google';
 }
@@ -66,7 +65,7 @@ export interface ActiveInvestment {
   id: string;
   planId: string;
   planName: string;
-  category: Exclude<PlanCategory, 'All'>;
+  category: Exclude<PlanCategory, 'All'> | 'USDT';
   investedAmount: number;
   currentValue: number;
   roiPct: number;
@@ -110,6 +109,8 @@ export interface PromoBanner {
   targetTab: MainTab;
   targetPlanId?: string;
   accentVariant: 'gold' | 'carbon' | 'amber';
+  imageSrc?: string;
+  imageAlt?: string;
 }
 
 export interface NotificationItem {
@@ -138,4 +139,15 @@ export interface AppSettings {
   pushAlerts: boolean;
   twoFactorEnabled: boolean;
   autoReinvestDividends: boolean;
+}
+
+export type ReferralStatus = 'joined' | 'invited';
+
+export interface ReferralInvite {
+  id: string;
+  friendName: string;
+  friendEmail: string;
+  status: ReferralStatus;
+  pointsAwarded: number;
+  createdAt: string;
 }

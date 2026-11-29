@@ -188,7 +188,7 @@ export const BiometricLockGate: React.FC<BiometricLockGateProps> = ({
                   <label htmlFor="vault-pin-input" className="text-xs font-semibold text-neutral-300">
                     Backup Vault PIN
                   </label>
-                  <span className="text-[11px] font-mono text-neutral-500">Demo PIN: 1234</span>
+                  <span className="text-[11px] font-mono text-neutral-500">Default PIN: 1234</span>
                 </div>
                 <input
                   id="vault-pin-input"

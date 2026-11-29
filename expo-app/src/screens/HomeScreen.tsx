@@ -15,13 +15,14 @@ import {
   Send,
 } from 'lucide-react-native';
 import { BroPayLogo } from '../components/BroPayLogo';
+import { ScreenBanner } from '../components/ScreenBanner';
 import { TransactionRow } from '../components/TransactionRow';
 import { PROMO_BANNERS } from '../constants/mockData';
 import { COLORS, RADIUS } from '../constants/theme';
 import { useWallet } from '../services/walletStore';
 
 export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const { user, walletBalance, portfolioTotals, transactions, plans } = useWallet();
+  const { user, walletBalance, portfolioTotals, transactions, plans, referralCode } = useWallet();
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -96,6 +97,16 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           </Text>
         </TouchableOpacity>
 
+        {/* Refer & Earn Spotlight Banner */}
+        <ScreenBanner
+          eyebrow={`REFER & EARN · ${referralCode}`}
+          title="Invite friends & earn ₹125+ per sign-up"
+          subtitle="Earn +50 pts on invite and +200 pts when they join. Redeem 100 pts = ₹50 cash."
+          ctaLabel="Invite & Earn"
+          onPress={() => navigation.navigate('Profile')}
+          icon="gift"
+        />
+
         {/* Horizontal Promo Banners */}
         <Text style={styles.sectionTitle}>Featured Offers</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bannerScroll}>
@@ -105,6 +116,10 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               <TouchableOpacity
                 key={b.id}
                 onPress={() => {
+                  if (b.targetScreen) {
+                    navigation.navigate(b.targetScreen);
+                    return;
+                  }
                   const plan = plans.find((p) => p.id === b.planId);
                   if (plan) navigation.navigate('PlanDetail', { plan });
                 }}

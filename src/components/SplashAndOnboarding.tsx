@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   ChevronLeft,
   ShieldCheck,
@@ -7,14 +8,14 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { ONBOARDING_SLIDES } from '../data/mockData';
-import type { AuthStage, UserProfile } from '../types/bropay';
+import { ONBOARDING_SLIDES } from '../data/catalog';
+import type { AuthStage } from '../types/bropay';
 import { BroPayLogo } from './BroPayLogo';
 
 interface SplashAndOnboardingProps {
   stage: Exclude<AuthStage, 'app'>;
   onStageChange: (stage: AuthStage) => void;
-  onGoogleLogin: (customProfile?: Partial<UserProfile>) => void;
+  onGoogleLogin: () => Promise<void>;
 }
 
 const SLIDE_ICONS = [Wallet, TrendingUp, Sparkles, ShieldCheck];
@@ -26,9 +27,6 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
 }) => {
   const [slideIndex, setSlideIndex] = useState(0);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [showGoogleModal, setShowGoogleModal] = useState(false);
-  const [customName, setCustomName] = useState('Aarav Mehta');
-  const [customEmail, setCustomEmail] = useState('aarav.mehta@gmail.com');
   const [authError, setAuthError] = useState('');
   const [isAuthenticating, setIsAuthenticating] = useState(false);
 
@@ -38,36 +36,25 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
     }
     const timer = window.setTimeout(() => {
       onStageChange('onboarding');
-    }, 1200);
+    }, 1000);
     return () => window.clearTimeout(timer);
   }, [stage, onStageChange]);
 
-  const handleGoogleConfirm = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedName = customName.trim();
-    const trimmedEmail = customEmail.trim();
-    if (!trimmedName || !trimmedEmail || !trimmedEmail.includes('@')) {
-      setAuthError('Enter a valid full name and Google email address.');
-      return;
-    }
+  const handleTriggerGoogleAuth = async () => {
+    if (isAuthenticating) return;
     setAuthError('');
     setIsAuthenticating(true);
-    const initials = trimmedName
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? '')
-      .join('');
-
-    window.setTimeout(() => {
+    try {
+      await onGoogleLogin();
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Google sign-in could not be completed. Please try again.';
+      setAuthError(msg);
+    } finally {
       setIsAuthenticating(false);
-      setShowGoogleModal(false);
-      onGoogleLogin({
-        name: trimmedName,
-        email: trimmedEmail,
-        initials: initials || 'BP',
-        upiId: `${trimmedEmail.split('@')[0]}@bropay`,
-      });
-    }, 350);
+    }
   };
 
   if (stage === 'splash') {
@@ -236,14 +223,16 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
         <p className="text-sm text-neutral-400 leading-relaxed mb-8">
           {authMode === 'login'
             ? 'Sign in with your Google account to access your instant UPI wallet and live investment portfolio.'
-            : 'Register in one tap with Google Auth. Instant KYC readiness and zero-fee UPI deposits included.'}
+            : 'Register in one tap with Google Auth. Instant UPI payouts and real-time portfolio tracking included.'}
         </p>
 
         <div className="p-6 rounded-2xl bg-[#141414] border border-[#FFD600]/25 space-y-4">
           <button
             type="button"
-            onClick={() => setShowGoogleModal(true)}
-            className="w-full min-h-[52px] px-5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-sm flex items-center justify-center gap-3 transition-colors"
+            onClick={handleTriggerGoogleAuth}
+            disabled={isAuthenticating}
+            data-testid="google-signin-btn"
+            className="w-full min-h-[52px] px-5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:opacity-65 text-[#0A0A0A] font-bold text-sm flex items-center justify-center gap-3 transition-colors"
           >
             <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -252,108 +241,34 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
               />
             </svg>
             <span>
-              {authMode === 'login'
+              {isAuthenticating
+                ? 'Connecting to Google...'
+                : authMode === 'login'
                 ? 'Continue with Google'
                 : 'Register with Google'}
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onGoogleLogin()}
-            className="w-full min-h-[48px] px-5 rounded-xl bg-[#1D1D1D] hover:bg-[#252525] border border-neutral-800 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-          >
-            <span>Quick Demo Access (Aarav Mehta)</span>
-            <ArrowRight className="w-4 h-4 text-[#FFD600]" />
-          </button>
+          {authError && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-red-950/40 border border-red-500/40 text-xs text-red-300 flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              <span>{authError}</span>
+            </div>
+          )}
 
           <div className="pt-2 border-t border-neutral-800 flex items-center justify-between text-xs text-neutral-400">
-            <span>Firebase + Expo AuthSession Ready</span>
+            <span>Google Verified Sign-In</span>
             <span className="text-[#FFD600]">256-Bit Encrypted</span>
           </div>
         </div>
       </main>
 
       <footer className="text-xs text-neutral-500">
-        By continuing, you agree to BroPay’s Terms of Service and RBI-compliant
-        wallet security guidelines.
+        By continuing, you agree to BroPay’s Terms of Service and wallet security guidelines.
       </footer>
-
-      {showGoogleModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="google-auth-title"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-[#141414] border border-[#FFD600]/30 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 id="google-auth-title" className="text-lg font-bold text-white">
-                {authMode === 'login'
-                  ? 'Choose a Google Account'
-                  : 'Register Google Profile'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowGoogleModal(false)}
-                className="text-xs text-neutral-400 hover:text-white min-h-[40px] px-2"
-              >
-                Close
-              </button>
-            </div>
-
-            <form onSubmit={handleGoogleConfirm} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="google-name-input"
-                  className="block text-xs font-medium text-neutral-300 mb-1.5"
-                >
-                  Full Name
-                </label>
-                <input
-                  id="google-name-input"
-                  type="text"
-                  value={customName}
-                  onChange={(e) => setCustomName(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
-                  placeholder="Enter your name"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="google-email-input"
-                  className="block text-xs font-medium text-neutral-300 mb-1.5"
-                >
-                  Google Email
-                </label>
-                <input
-                  id="google-email-input"
-                  type="email"
-                  value={customEmail}
-                  onChange={(e) => setCustomEmail(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm text-white outline-none"
-                  placeholder="name@gmail.com"
-                />
-              </div>
-
-              {authError && (
-                <p className="text-xs text-red-400" role="alert">
-                  {authError}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={isAuthenticating}
-                className="w-full min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:opacity-60 text-[#0A0A0A] font-bold text-sm transition-colors"
-              >
-                {isAuthenticating ? 'Verifying Google Token...' : 'Verify & Enter BroPay'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

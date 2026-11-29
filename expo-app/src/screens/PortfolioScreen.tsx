@@ -1,10 +1,11 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenBanner } from '../components/ScreenBanner';
 import { COLORS, RADIUS } from '../constants/theme';
 import { useWallet } from '../services/walletStore';
 
-export const PortfolioScreen: React.FC = () => {
+export const PortfolioScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { holdings, portfolioTotals } = useWallet();
 
   return (
@@ -35,6 +36,15 @@ export const PortfolioScreen: React.FC = () => {
             </View>
           </View>
         </View>
+
+        <ScreenBanner
+          eyebrow="24K GOLD & REFERRALS"
+          title="Boost returns with referral cash"
+          subtitle="Invite friends to earn +250 pts each and invest directly in 24K Gold or Fixed Yield plans."
+          ctaLabel="Claim Referral Bonus"
+          onPress={() => navigation.navigate('Profile')}
+          icon="trend"
+        />
 
         <Text style={styles.sectionTitle}>Active Investments</Text>
         {holdings.map((h) => {

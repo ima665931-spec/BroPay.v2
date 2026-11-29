@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowDownUp,
   ArrowLeftRight,
   ArrowRight,
   Bell,
   BellRing,
   CheckCircle2,
+  Coins,
   Pause,
   Play,
   Plus,
@@ -16,7 +17,12 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
+import {
+  OrderBuyCheckoutModal,
+  type CaughtOrderCompletionPayload,
+} from '../components/OrderBuyCheckoutModal';
 import { PriceAlertModal } from '../components/PriceAlertModal';
+import { PromoShowcaseBanner } from '../components/PromoShowcaseBanner';
 import { ReturnsCalculator } from '../components/ReturnsCalculator';
 import type {
   ActiveInvestment,
@@ -27,6 +33,13 @@ import type {
   PriceAlert,
 } from '../types/bropay';
 import { formatAlertCondition } from '../utils/alerts';
+import type { UserAccountStatus } from '../utils/admin';
+import {
+  computeOrderRewardAndQuota,
+  filterAndSortInrOrders,
+  type OrderSizeTier,
+  type OrderSortDirection,
+} from '../utils/bropaySections';
 import {
   calculateReturns,
   formatCompactCurrency,
@@ -35,26 +48,44 @@ import {
 } from '../utils/finance';
 import {
   ORDER_WINDOW_SIZE,
-  computeLiveOrderStats,
+  PLATFORM_FEE_PCT,
+  USDT_DISCOUNT_INR,
+  USDT_MARKET_PRICE_INR,
+  calculateOrderFeeBreakdown,
+  calculateUsdtBuyQuote,
   createInitialLiveOrders,
-  filterLiveOrders,
-  tickLiveOrderFeed,
   type LiveOrder,
-  type LiveOrderFilter,
 } from '../utils/orders';
+import type { PoolUpiAccount } from '../utils/upiCheckout';
 
 interface OrderScreenProps {
   plans: InvestmentPlan[];
   activeInvestments: ActiveInvestment[];
   priceAlerts: PriceAlert[];
   walletBalance: number;
+  usdtBalance: number;
+  firstBuyClaimed?: boolean;
+  upiPool?: PoolUpiAccount[];
+  accountStatus?: UserAccountStatus;
+  walletFrozen?: boolean;
   initialPlanId?: string | null;
   onClearInitialPlan?: () => void;
   onConfirmInvestment: (
     plan: InvestmentPlan,
-    amount: number,
+    baseAmount: number,
+    totalPayableInr: number,
     simulateFailure: boolean
   ) => void;
+  onConfirmUsdtBuy: (input: {
+    usdtQty: number;
+    marketRateInr: number;
+    buyRateInr: number;
+    subtotalInr: number;
+    platformFeeInr: number;
+    totalPayableInr: number;
+    simulateFailure: boolean;
+  }) => void;
+  onCompleteCaughtOrder: (payload: CaughtOrderCompletionPayload) => void;
   onCreateAlert: (input: {
     plan: InvestmentPlan;
     metric: AlertMetric;
@@ -67,7 +98,7 @@ interface OrderScreenProps {
   onNavigatePortfolio: () => void;
 }
 
-type OrderSubView = 'live' | 'plans' | 'alerts';
+type OrderWorkspaceTab = 'inr' | 'usdt' | 'plans' | 'alerts';
 
 const CATEGORIES: PlanCategory[] = [
   'All',
@@ -77,11 +108,11 @@ const CATEGORIES: PlanCategory[] = [
   'Equity',
 ];
 
-const SIDE_FILTERS: { id: LiveOrderFilter; label: string }[] = [
-  { id: 'ALL', label: 'All Orders' },
-  { id: 'BUY', label: 'Buy' },
-  { id: 'SELL', label: 'Sell' },
-  { id: 'SIP', label: 'SIP' },
+const SIZE_TIERS: { id: OrderSizeTier; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'small', label: 'Small' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'large', label: 'Large' },
 ];
 
 export const OrderScreen: React.FC<OrderScreenProps> = ({
@@ -89,27 +120,34 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   activeInvestments,
   priceAlerts,
   walletBalance,
+  usdtBalance,
+  firstBuyClaimed = false,
+  upiPool,
+  accountStatus = 'active',
+  walletFrozen = false,
   initialPlanId,
   onClearInitialPlan,
   onConfirmInvestment,
+  onConfirmUsdtBuy,
+  onCompleteCaughtOrder,
   onCreateAlert,
   onToggleAlertStatus,
   onDeleteAlert,
   onSimulateMarketMove,
   onNavigatePortfolio,
 }) => {
-  const [subView, setSubView] = useState<OrderSubView>('live');
+  const [workspaceTab, setWorkspaceTab] = useState<OrderWorkspaceTab>('inr');
   const [liveOrders, setLiveOrders] = useState<LiveOrder[]>(() =>
     createInitialLiveOrders(plans, ORDER_WINDOW_SIZE)
   );
-  const seqRef = useRef<number>(ORDER_WINDOW_SIZE + 1);
-  const [isStreaming, setIsStreaming] = useState(true);
-  const [sideFilter, setSideFilter] = useState<LiveOrderFilter>('ALL');
-  const [lastTurnover, setLastTurnover] = useState<{
-    vanished: number;
-    added: number;
-    tickCount: number;
-  }>({ vanished: 0, added: 0, tickCount: 0 });
+  const [sortDirection, setSortDirection] = useState<OrderSortDirection>('low-to-high');
+  const [sizeTier, setSizeTier] = useState<OrderSizeTier>('all');
+
+  // Freeze stream row replacement while hovering/touching/pausing or inside checkout so Buy Now is 100% clickable
+  const [streamPaused, setStreamPaused] = useState(false);
+  const [isPointerInsideFeed, setIsPointerInsideFeed] = useState(false);
+  const pendingOrdersRef = useRef<LiveOrder[] | null>(null);
+  const freezeRef = useRef(false);
 
   const [selectedCategory, setSelectedCategory] = useState<PlanCategory>('All');
   const [activePlan, setActivePlan] = useState<InvestmentPlan | null>(() =>
@@ -121,50 +159,107 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   const [simulateFailure, setSimulateFailure] = useState(false);
   const [investError, setInvestError] = useState('');
 
-  // Every 1 second: vanish some existing orders and slide in new orders with varied amounts
+  // USDT Instant Buy calculator state (Screenshot 8)
+  const [usdtQtyStr, setUsdtQtyStr] = useState('50');
+  const [usdtSimulateFailure, setUsdtSimulateFailure] = useState(false);
+  const [usdtError, setUsdtError] = useState('');
+
+  // Caught live order UPI QR checkout state
+  const [caughtOrder, setCaughtOrder] = useState<LiveOrder | null>(null);
+
+  const isFeedFrozen = streamPaused || isPointerInsideFeed || Boolean(caughtOrder);
+  freezeRef.current = isFeedFrozen;
+
   useEffect(() => {
-    if (!isStreaming) return;
-    const timer = window.setInterval(() => {
-      setLiveOrders((prev) => {
-        const result = tickLiveOrderFeed({
-          currentOrders: prev,
-          plans,
-          nextSeq: seqRef.current,
-          targetCount: ORDER_WINDOW_SIZE,
-        });
-        seqRef.current = result.nextSeq;
-        setLastTurnover((t) => ({
-          vanished: result.vanishedIds.length,
-          added: result.addedOrders.length,
-          tickCount: t.tickCount + 1,
-        }));
-        return result.orders;
+    if (!isFeedFrozen && pendingOrdersRef.current) {
+      setLiveOrders(pendingOrdersRef.current);
+      pendingOrdersRef.current = null;
+    }
+  }, [isFeedFrozen]);
+
+  // Subscribe to backend-driven 1-second order stream via SSE
+  useEffect(() => {
+    let active = true;
+    fetch('/api/orders/live')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.orders)) {
+          setLiveOrders(data.orders);
+        }
+      })
+      .catch(() => {
+        // Ignore transient network errors
       });
-    }, 1000);
 
-    return () => window.clearInterval(timer);
-  }, [isStreaming, plans]);
+    if (typeof window === 'undefined' || typeof window.EventSource !== 'function') {
+      return () => {
+        active = false;
+      };
+    }
 
-  const filteredLiveOrders = useMemo(
-    () => filterLiveOrders(liveOrders, sideFilter),
-    [liveOrders, sideFilter]
-  );
+    const source = new window.EventSource('/api/orders/stream');
+    source.onmessage = (event) => {
+      if (!active) return;
+      try {
+        const parsed = JSON.parse(event.data);
+        if (Array.isArray(parsed?.orders)) {
+          if (freezeRef.current) {
+            pendingOrdersRef.current = parsed.orders;
+          } else {
+            setLiveOrders(parsed.orders);
+          }
+        }
+      } catch {
+        // Ignore malformed frame
+      }
+    };
 
-  const liveStats = useMemo(
-    () => computeLiveOrderStats(liveOrders),
-    [liveOrders]
-  );
+    return () => {
+      active = false;
+      source.close();
+    };
+  }, []);
+
+  const inrOrders = useMemo(() => {
+    const onlyInr = liveOrders.filter((o) => o.orderType === 'INR');
+    const source = onlyInr.length > 0 ? onlyInr : liveOrders;
+    return filterAndSortInrOrders(source, sortDirection, sizeTier);
+  }, [liveOrders, sortDirection, sizeTier]);
+
+  const usdtLiveOrders = useMemo(() => {
+    const onlyUsdt = liveOrders.filter((o) => o.orderType === 'USDT');
+    return onlyUsdt;
+  }, [liveOrders]);
 
   const filteredPlans = useMemo(() => {
     if (selectedCategory === 'All') return plans;
     return plans.filter((p) => p.category === selectedCategory);
   }, [plans, selectedCategory]);
 
+  const isTradingRestricted = accountStatus !== 'active' || walletFrozen;
+  const [restrictionNotice, setRestrictionNotice] = useState('');
+
+  const handleCatchOrder = (order: LiveOrder) => {
+    if (isTradingRestricted) {
+      setRestrictionNotice(
+        'Order checkout is disabled while your account or wallet is restricted by Admin.'
+      );
+      return;
+    }
+    setRestrictionNotice('');
+    setCaughtOrder(order);
+  };
+
   const openOrderModal = (plan: InvestmentPlan, suggestedAmount?: number) => {
+    if (isTradingRestricted) {
+      setRestrictionNotice(
+        'Your account or wallet is currently restricted by Admin. Contact compliance to resume trading.'
+      );
+      return;
+    }
+    setRestrictionNotice('');
     setActivePlan(plan);
-    setInvestAmountStr(
-      String(Math.max(plan.minAmount, suggestedAmount ?? 5000))
-    );
+    setInvestAmountStr(String(Math.max(plan.minAmount, suggestedAmount ?? 5000)));
     setInvestError('');
     setSimulateFailure(false);
   };
@@ -173,6 +268,22 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
     setActivePlan(null);
     onClearInitialPlan?.();
   };
+
+  const inrFeeBreakdown = useMemo(
+    () => calculateOrderFeeBreakdown(Number(investAmountStr) || 0, PLATFORM_FEE_PCT),
+    [investAmountStr]
+  );
+
+  const usdtQuote = useMemo(
+    () =>
+      calculateUsdtBuyQuote({
+        usdtQty: Number(usdtQtyStr) || 0,
+        marketRateInr: USDT_MARKET_PRICE_INR,
+        discountInr: USDT_DISCOUNT_INR,
+        feePct: PLATFORM_FEE_PCT,
+      }),
+    [usdtQtyStr]
+  );
 
   const projectedPlanOutcome = useMemo(() => {
     if (!activePlan) return null;
@@ -189,280 +300,601 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
     e.preventDefault();
     if (!activePlan) return;
     const numericAmount = Number(investAmountStr);
-    const check = validateTransactionAmount({
+    const baseCheck = validateTransactionAmount({
       amount: numericAmount,
       minAmount: activePlan.minAmount,
       maxAmount: 500000,
       availableBalance: walletBalance,
-      requireBalanceCheck: true,
+      requireBalanceCheck: false,
     });
-    if (!check.valid) {
-      setInvestError(check.error ?? 'Invalid order amount.');
+    if (!baseCheck.valid) {
+      setInvestError(baseCheck.error ?? 'Invalid order amount.');
       return;
     }
+
+    const breakdown = calculateOrderFeeBreakdown(numericAmount, PLATFORM_FEE_PCT);
+    if (breakdown.totalPayableInr > walletBalance) {
+      setInvestError(
+        `Insufficient INR balance. Total payable incl. ${PLATFORM_FEE_PCT}% platform fee is ${formatCurrency(
+          breakdown.totalPayableInr
+        )}.`
+      );
+      return;
+    }
+
     setInvestError('');
     const planToInvest = activePlan;
     closePlan();
-    onConfirmInvestment(planToInvest, numericAmount, simulateFailure);
+    if (!simulateFailure) {
+      fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderType: 'INR',
+          planId: planToInvest.id,
+          amount: breakdown.baseAmountInr,
+          side: 'BUY',
+        }),
+      }).catch(() => {
+        // Non-blocking
+      });
+    }
+    onConfirmInvestment(
+      planToInvest,
+      breakdown.baseAmountInr,
+      breakdown.totalPayableInr,
+      simulateFailure
+    );
+  };
+
+  const handleUsdtUpiCheckout = () => {
+    if (isTradingRestricted) {
+      setRestrictionNotice(
+        'Order checkout is disabled while your account or wallet is restricted by Admin.'
+      );
+      return;
+    }
+    const numericQty = Number(usdtQtyStr);
+    if (!Number.isFinite(numericQty) || numericQty < 1) {
+      setUsdtError('Enter a valid quantity of at least 1 USDT.');
+      return;
+    }
+    if (numericQty > 10000) {
+      setUsdtError('Maximum single order limit is 10,000 USDT.');
+      return;
+    }
+    setUsdtError('');
+
+    const instantUsdtOrder: LiveOrder = {
+      id: `usdt-instant-${Date.now()}`,
+      orderCode: `USDT-${Math.floor(1000 + Math.random() * 9000)}`,
+      orderType: 'USDT',
+      planId: 'plan-usdt-buy',
+      planName: `${usdtQuote.usdtQty} USDT Instant Buy`,
+      shortName: `${usdtQuote.usdtQty} USDT`,
+      category: 'USDT',
+      side: 'BUY',
+      amount: usdtQuote.subtotalInr,
+      platformFeeInr: usdtQuote.platformFeeInr,
+      totalPayableInr: usdtQuote.totalPayableInr,
+      usdtQty: usdtQuote.usdtQty,
+      usdtMarketRateInr: usdtQuote.marketRateInr,
+      usdtBuyRateInr: usdtQuote.discountedBuyRateInr,
+      roiPct: 3.57,
+      traderHandle: '@bropay.otc',
+      ageSeconds: 0,
+    };
+
+    handleCatchOrder(instantUsdtOrder);
+  };
+
+  const handleUsdtWalletSubmit = () => {
+    const numericQty = Number(usdtQtyStr);
+    if (!Number.isFinite(numericQty) || numericQty < 1) {
+      setUsdtError('Enter a valid quantity of at least 1 USDT.');
+      return;
+    }
+    if (numericQty > 10000) {
+      setUsdtError('Maximum single order limit is 10,000 USDT.');
+      return;
+    }
+
+    const quote = calculateUsdtBuyQuote({
+      usdtQty: numericQty,
+      marketRateInr: USDT_MARKET_PRICE_INR,
+      discountInr: USDT_DISCOUNT_INR,
+      feePct: PLATFORM_FEE_PCT,
+    });
+
+    if (quote.totalPayableInr > walletBalance) {
+      setUsdtError(
+        `Insufficient INR balance. Total payable incl. ${PLATFORM_FEE_PCT}% platform fee is ${formatCurrency(
+          quote.totalPayableInr
+        )}.`
+      );
+      return;
+    }
+
+    setUsdtError('');
+    if (!usdtSimulateFailure) {
+      fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderType: 'USDT',
+          usdtQty: quote.usdtQty,
+          side: 'BUY',
+        }),
+      }).catch(() => {
+        // Non-blocking
+      });
+    }
+
+    onConfirmUsdtBuy({
+      usdtQty: quote.usdtQty,
+      marketRateInr: quote.marketRateInr,
+      buyRateInr: quote.discountedBuyRateInr,
+      subtotalInr: quote.subtotalInr,
+      platformFeeInr: quote.platformFeeInr,
+      totalPayableInr: quote.totalPayableInr,
+      simulateFailure: usdtSimulateFailure,
+    });
   };
 
   return (
-    <div className="space-y-6 max-w-full overflow-x-hidden">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">
-            Orders
-          </h1>
-          <p className="text-xs text-neutral-400 mt-0.5">
-            Live 1-second order stream with instant slide transitions &amp; execution
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsStreaming((s) => !s)}
-            aria-pressed={isStreaming}
-            data-testid="toggle-order-stream"
-            className="min-h-[40px] px-3.5 rounded-xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/40 text-xs font-semibold text-neutral-200 inline-flex items-center gap-1.5 transition-colors"
-          >
-            {isStreaming ? (
-              <>
-                <Pause className="w-3.5 h-3.5 text-[#FFD600]" />
-                <span>Pause Feed</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5 text-[#FFD600]" />
-                <span>Resume Feed</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openOrderModal(plans[0])}
-            className="min-h-[40px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-xs inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Place Order</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Sub-navigation Tabs inside Order Section */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 pb-3"
-        role="tablist"
-        aria-label="Order workspace views"
+    <div className="space-y-5 max-w-full overflow-x-hidden">
+      {/* BroPay Gold Top Tab Header matching Screenshots 3 & 8 */}
+      <section
+        aria-label="Order Mode Header"
+        className="rounded-2xl overflow-hidden border border-[#FFD600]/30 bg-[#141414]"
       >
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: 'live' as const, label: 'Live Order Feed' },
-            { id: 'plans' as const, label: 'Plans & Calculator' },
-            { id: 'alerts' as const, label: `Price Alerts (${priceAlerts.length})` },
-          ].map((tab) => (
+        <div className="bg-[#FFD600] px-4 sm:px-6 pt-3 flex items-end justify-between gap-4">
+          <div className="flex items-center gap-6" role="tablist" aria-label="Buy currency tabs">
             <button
-              key={tab.id}
               type="button"
               role="tab"
-              aria-selected={subView === tab.id}
-              onClick={() => setSubView(tab.id)}
-              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
-                subView === tab.id
-                  ? 'bg-[#FFD600] text-[#0A0A0A]'
-                  : 'bg-[#141414] text-neutral-400 border border-neutral-800 hover:text-white'
+              aria-selected={workspaceTab === 'inr'}
+              onClick={() => setWorkspaceTab('inr')}
+              data-testid="order-tab-inr"
+              className={`pb-3 text-base font-extrabold tracking-tight border-b-[3px] transition-colors ${
+                workspaceTab === 'inr'
+                  ? 'border-[#0A0A0A] text-[#0A0A0A]'
+                  : 'border-transparent text-[#0A0A0A]/55 hover:text-[#0A0A0A]'
               }`}
             >
-              {tab.label}
+              INR
             </button>
-          ))}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === 'usdt'}
+              onClick={() => setWorkspaceTab('usdt')}
+              data-testid="order-tab-usdt"
+              className={`pb-3 text-base font-extrabold tracking-tight border-b-[3px] transition-colors ${
+                workspaceTab === 'usdt'
+                  ? 'border-[#0A0A0A] text-[#0A0A0A]'
+                  : 'border-transparent text-[#0A0A0A]/55 hover:text-[#0A0A0A]'
+              }`}
+            >
+              USDT
+            </button>
+          </div>
+
+          <div className="pb-2.5 text-right text-xs text-[#0A0A0A]">
+            <span className="font-semibold opacity-75">USDT Balance: </span>
+            <span className="font-mono font-extrabold tabular-nums" data-testid="usdt-balance-text">
+              {usdtBalance.toFixed(2)} USDT
+            </span>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onNavigatePortfolio}
-          className="text-xs font-semibold text-[#FFD600] hover:underline inline-flex items-center gap-1 min-h-[36px]"
-        >
-          <span>My Portfolio ({activeInvestments.length})</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* VIEW 1: LIVE 1-SECOND ORDER STREAM */}
-      {subView === 'live' && (
-        <div className="space-y-4">
-          {/* Live Order Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="p-4 rounded-2xl bg-[#141414] border border-[#FFD600]/30">
-              <p className="text-xs text-neutral-400">Active Orders On Screen</p>
-              <p
-                data-testid="live-order-count"
-                className="text-2xl font-extrabold font-mono text-white tabular-nums mt-1"
-              >
-                {liveStats.visibleCount}
-              </p>
-              <p className="text-[11px] text-[#FFD600] mt-1 font-mono tabular-nums">
-                {lastTurnover.tickCount > 0
-                  ? `-${lastTurnover.vanished} vanished · +${lastTurnover.added} new / 1s`
-                  : '1.0s auto-rotation active'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-[#141414] border border-neutral-800">
-              <p className="text-xs text-neutral-400">Visible Order Volume</p>
-              <p className="text-2xl font-extrabold font-mono text-[#FFD600] tabular-nums mt-1">
-                {formatCurrency(liveStats.totalVolume)}
-              </p>
-              <p className="text-[11px] text-neutral-400 mt-1">
-                BUY {liveStats.buyCount} · SELL {liveStats.sellCount} · SIP {liveStats.sipCount}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-[#141414] border border-neutral-800 flex flex-col justify-between">
-              <p className="text-xs text-neutral-400">Stream Status</p>
-              <p
-                data-testid="stream-status-text"
-                className="text-lg font-bold text-white mt-1"
-              >
-                {isStreaming ? 'Live · Refreshing every 1s' : 'Paused'}
-              </p>
-              <p className="text-[11px] text-neutral-400 mt-1">
-                Tap any order below to match &amp; execute
-              </p>
-            </div>
+        {/* Sub-workspace navigation & controls */}
+        <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-800/80">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setWorkspaceTab('plans')}
+              className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                workspaceTab === 'plans'
+                  ? 'bg-[#FFD600] text-[#0A0A0A]'
+                  : 'bg-[#0A0A0A] text-neutral-300 border border-neutral-800 hover:text-white'
+              }`}
+            >
+              Plans &amp; Calculator
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkspaceTab('alerts')}
+              className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                workspaceTab === 'alerts'
+                  ? 'bg-[#FFD600] text-[#0A0A0A]'
+                  : 'bg-[#0A0A0A] text-neutral-300 border border-neutral-800 hover:text-white'
+              }`}
+            >
+              Price Alerts ({priceAlerts.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => openOrderModal(plans[0])}
+              className="min-h-[34px] px-3 rounded-lg bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/45 text-xs font-semibold text-white inline-flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#FFD600]" />
+              <span>Place INR Order</span>
+            </button>
           </div>
 
-          {/* Side Filters */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-            {SIDE_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setSideFilter(f.id)}
-                className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  sideFilter === f.id
-                    ? 'bg-[#FFD600] text-[#0A0A0A]'
-                    : 'bg-[#141414] text-neutral-400 border border-neutral-800 hover:text-white'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Animated 10-Order Feed */}
-          <section
-            aria-label="Live 1-Second Order Book"
-            data-testid="live-order-feed"
-            className="rounded-2xl bg-[#141414] border border-neutral-800 p-3 sm:p-4 overflow-hidden"
+          <button
+            type="button"
+            onClick={onNavigatePortfolio}
+            className="text-xs font-semibold text-[#FFD600] hover:underline inline-flex items-center gap-1 min-h-[32px]"
           >
-            {filteredLiveOrders.length === 0 ? (
-              <div className="p-8 text-center">
-                <p className="text-sm font-semibold text-white">No orders match filter</p>
-                <p className="text-xs text-neutral-400 mt-1">
-                  Switch back to All Orders to see the 1-second live stream.
-                </p>
-              </div>
-            ) : (
-              <div>
-                <AnimatePresence initial={false}>
-                  {filteredLiveOrders.map((order) => {
-                    const matchedPlan =
-                      plans.find((p) => p.id === order.planId) ?? plans[0];
-                    const sideColor =
-                      order.side === 'BUY'
-                        ? 'text-[#FFD600]'
-                        : order.side === 'SELL'
-                        ? 'text-red-400'
-                        : 'text-emerald-400';
+            <span>Portfolio ({activeInvestments.length})</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </section>
 
-                    return (
-                      <motion.div
-                        key={order.id}
-                        initial={{ opacity: 0, height: 0, marginBottom: 0 }}
-                        animate={{ opacity: 1, height: 'auto', marginBottom: 8 }}
-                        exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-                        transition={{
-                          duration: 0.34,
-                          ease: [0.22, 1, 0.36, 1],
-                        }}
-                        className="overflow-hidden last:mb-0"
-                      >
-                        <motion.article
-                          initial={{ x: -36 }}
-                          animate={{ x: 0 }}
-                          exit={{ x: 48 }}
-                          transition={{
-                            duration: 0.34,
-                            ease: [0.22, 1, 0.36, 1],
-                          }}
-                          data-testid="live-order-row"
-                          data-order-id={order.id}
-                          className="p-3 sm:px-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/45 transition-colors flex flex-wrap sm:flex-nowrap items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-xl bg-[#141414] border border-neutral-800 flex items-center justify-center shrink-0">
-                              <ArrowLeftRight className="w-4 h-4 text-[#FFD600]" />
-                            </div>
-
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 text-xs">
-                                <span className={`font-extrabold tracking-wide ${sideColor}`}>
-                                  {order.side}
-                                </span>
-                                <span className="text-neutral-600">·</span>
-                                <span className="font-mono text-neutral-400">
-                                  {order.orderCode}
-                                </span>
-                                <span className="text-neutral-600">·</span>
-                                <span className="text-neutral-400 truncate">
-                                  {order.traderHandle}
-                                </span>
-                              </div>
-
-                              <p className="text-sm font-bold text-white truncate mt-0.5">
-                                {order.planName}
-                              </p>
-                              <p className="text-[11px] text-neutral-400 mt-0.5">
-                                {order.category} · {order.roiPct.toFixed(1)}% ROI ·{' '}
-                                {order.ageSeconds === 0 ? 'Just now' : `${order.ageSeconds}s ago`}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-neutral-800">
-                            <div className="text-left sm:text-right">
-                              <p className="text-base font-extrabold font-mono text-white tabular-nums">
-                                {formatCurrency(order.amount)}
-                              </p>
-                              <p className="text-[11px] text-neutral-400">
-                                Instant Wallet Order
-                              </p>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => openOrderModal(matchedPlan, order.amount)}
-                              className="min-h-[38px] px-3.5 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold whitespace-nowrap transition-colors"
-                            >
-                              Match Order
-                            </button>
-                          </div>
-                        </motion.article>
-                      </motion.div>
-                    );
-                  })}
-                </AnimatePresence>
-              </div>
-            )}
-          </section>
+      {(isTradingRestricted || restrictionNotice) && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-red-950/30 border border-red-500/40 text-xs text-red-300"
+        >
+          {restrictionNotice ||
+            'Trading and UPI order checkouts are paused because your wallet or account is restricted by Admin.'}
         </div>
       )}
 
-      {/* VIEW 2: INVESTMENT PLANS & CALCULATOR */}
-      {subView === 'plans' && (
+      {/* VIEW 1: INR ORDER BOOK (Screenshot 3 + Live 1-Second Book + Buy Now Fix) */}
+      {workspaceTab === 'inr' && (
+        <div className="space-y-4">
+          {/* Controls bar matching Screenshot 3: From Low To High + All | Small | Medium | Large + Pause/Live */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setSortDirection((prev) =>
+                    prev === 'low-to-high' ? 'high-to-low' : 'low-to-high'
+                  )
+                }
+                data-testid="inr-sort-toggle"
+                className="min-h-[36px] px-3 rounded-xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/50 text-xs font-semibold text-white inline-flex items-center gap-1.5"
+              >
+                <ArrowDownUp className="w-3.5 h-3.5 text-[#FFD600]" />
+                <span>
+                  {sortDirection === 'low-to-high' ? 'From Low To High' : 'From High To Low'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStreamPaused((p) => !p)}
+                data-testid="order-stream-pause-toggle"
+                className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${
+                  streamPaused
+                    ? 'bg-[#FFD600]/15 border-[#FFD600]/45 text-[#FFD600]'
+                    : 'bg-[#141414] border-neutral-800 text-neutral-300 hover:text-white'
+                }`}
+              >
+                {streamPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                <span>{streamPaused ? 'Resume Feed' : 'Live Feed'}</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5" role="group" aria-label="Order size tiers">
+              {SIZE_TIERS.map((tier) => (
+                <button
+                  key={tier.id}
+                  type="button"
+                  onClick={() => setSizeTier(tier.id)}
+                  data-testid={`tier-btn-${tier.id}`}
+                  className={`min-h-[34px] px-3 rounded-lg text-xs font-bold transition-colors ${
+                    sizeTier === tier.id
+                      ? 'bg-[#FFD600] text-[#0A0A0A]'
+                      : 'bg-[#141414] text-neutral-400 border border-neutral-800 hover:text-white'
+                  }`}
+                >
+                  {tier.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Stable Interactive Order Cards (auto-pauses SSE shifts while pointer is inside so Buy Now never detaches!) */}
+          <section
+            aria-label="Live INR Order Book"
+            data-testid="live-order-feed"
+            onMouseEnter={() => setIsPointerInsideFeed(true)}
+            onMouseLeave={() => setIsPointerInsideFeed(false)}
+            onTouchStart={() => setIsPointerInsideFeed(true)}
+            className="space-y-2.5"
+          >
+            {inrOrders.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-[#141414] border border-neutral-800 text-center space-y-3">
+                <p className="text-sm font-semibold text-white">No orders in this tier right now</p>
+                <button
+                  type="button"
+                  onClick={() => setSizeTier('all')}
+                  className="min-h-[38px] px-4 rounded-xl bg-[#FFD600] text-[#0A0A0A] text-xs font-bold"
+                >
+                  Show All Orders
+                </button>
+              </div>
+            ) : (
+              inrOrders.map((order) => {
+                const rewardCalc = computeOrderRewardAndQuota(
+                  order.amount,
+                  !firstBuyClaimed
+                );
+
+                return (
+                  <article
+                    key={order.id}
+                    data-testid="live-order-row"
+                    data-order-id={order.id}
+                    data-order-type={order.orderType}
+                    className="p-4 rounded-2xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/45 transition-colors space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-[#FFD600] text-[#0A0A0A] font-extrabold text-sm flex items-center justify-center shrink-0">
+                          ₹
+                        </div>
+                        <p className="text-lg font-extrabold font-mono text-white tabular-nums">
+                          {order.amount.toLocaleString('en-IN', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          <span className="text-xs font-bold text-neutral-400">INR</span>
+                        </p>
+                        <span className="text-[11px] font-semibold text-emerald-400">
+                          • Bank / UPI
+                        </span>
+                      </div>
+
+                      <span className="text-[11px] font-mono text-neutral-400 shrink-0">
+                        {order.orderCode} · {order.ageSeconds === 0 ? 'Live' : `${order.ageSeconds}s`}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                      <div className="grid grid-cols-2 gap-6 min-w-0">
+                        <div>
+                          <p className="text-[11px] text-neutral-400">Reward</p>
+                          <p className="text-sm font-extrabold font-mono text-white tabular-nums mt-0.5">
+                            ₹{rewardCalc.rewardInr.toFixed(2)}{' '}
+                            <span className="text-xs font-normal text-neutral-400">
+                              ({PLATFORM_FEE_PCT}%{!firstBuyClaimed ? '+₹50' : ''})
+                            </span>
+                          </p>
+                          {!firstBuyClaimed && (
+                            <p className="text-[11px] font-semibold text-orange-400 mt-0.5">
+                              First buy reward ₹50
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <p className="text-[11px] text-neutral-400">Quota</p>
+                          <p className="text-sm font-extrabold font-mono text-[#FFD600] tabular-nums mt-0.5">
+                            +₹{rewardCalc.quotaTotalInr.toFixed(2)}
+                          </p>
+                          <p className="text-[11px] text-neutral-500 mt-0.5 truncate">
+                            {order.planName}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        data-testid="buy-now-btn"
+                        onPointerDown={() => setIsPointerInsideFeed(true)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCatchOrder(order);
+                        }}
+                        aria-label={`Buy Now ${order.orderCode}`}
+                        className="relative z-10 min-h-[42px] min-w-[104px] px-5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] active:scale-[0.98] text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap transition-transform cursor-pointer"
+                      >
+                        Buy Now
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </section>
+
+          <PromoShowcaseBanner
+            testId="order-screen-banner"
+            eyebrow={`INR & USDT Order Desk · ${PLATFORM_FEE_PCT}% Platform Fee`}
+            highlightBadge="Exact Pre-Filled QR"
+            title={`Earn ${PLATFORM_FEE_PCT}% on every buy order + ₹50 first buy bonus`}
+            subtitle="Tap Buy Now on any INR or USDT order to pick your UPI app, pay via pool QR, and submit your 12-digit UTR & receipt."
+            ctaLabel="Switch to USDT (₹3 Off)"
+            onAction={() => setWorkspaceTab('usdt')}
+            secondaryLabel="Place INR Order"
+            onSecondaryAction={() => openOrderModal(plans[0])}
+            imageSrc="/src/assets/images/banner_order_velocity_1795453638167.jpg"
+            imageAlt="Ascending obsidian and gold institutional trading bars"
+          />
+        </div>
+      )}
+
+      {/* VIEW 2: USDT ORDER WORKSPACE (Screenshot 8 + Instant UPI QR + Live USDT Feed) */}
+      {workspaceTab === 'usdt' && (
+        <div className="space-y-5">
+          <section
+            aria-label="BroPay USDT Buy Desk"
+            data-testid="usdt-workspace-card"
+            className="p-5 sm:p-6 rounded-2xl bg-[#141414] border border-[#FFD600]/30 space-y-5"
+          >
+            {/* 2-Column Price Comparison matching Screenshot 8 */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-center">
+                <p className="text-xs text-neutral-400">Binance / Market Price</p>
+                <p className="text-xl font-extrabold font-mono text-white tabular-nums mt-1">
+                  {usdtQuote.marketRateInr.toFixed(2)}{' '}
+                  <span className="text-xs font-bold text-neutral-400">INR</span>
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-[#0A0A0A] border border-[#FFD600]/45 text-center">
+                <p className="text-xs text-[#FFD600]">Platform Price (₹{USDT_DISCOUNT_INR} Off)</p>
+                <p className="text-xl font-extrabold font-mono text-[#FFD600] tabular-nums mt-1">
+                  {usdtQuote.discountedBuyRateInr.toFixed(2)}{' '}
+                  <span className="text-xs font-bold text-neutral-400">INR</span>
+                </p>
+              </div>
+            </div>
+
+            {/* Ratio Row matching Screenshot 8 */}
+            <div className="flex items-center gap-2.5 text-sm">
+              <span className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 font-extrabold text-xs flex items-center justify-center">
+                ₮
+              </span>
+              <span className="text-neutral-300 font-semibold">Ratio:</span>
+              <span className="font-mono font-extrabold text-white">
+                1 USDT = {usdtQuote.discountedBuyRateInr.toFixed(1)} INR
+              </span>
+              <span className="font-mono text-xs text-red-400 line-through">
+                {usdtQuote.marketRateInr.toFixed(2)} INR
+              </span>
+            </div>
+
+            {/* Transfer (USDT) Input */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="usdt-qty-input" className="font-semibold text-white">
+                  Transfer (USDT)
+                </label>
+                <span className="text-neutral-400">
+                  Save ₹{USDT_DISCOUNT_INR}/USDT · Pay in INR
+                </span>
+              </div>
+              <div className="relative">
+                <input
+                  id="usdt-qty-input"
+                  type="number"
+                  min={1}
+                  step="any"
+                  value={usdtQtyStr}
+                  onChange={(e) => setUsdtQtyStr(e.target.value)}
+                  placeholder="Enter USDT amount"
+                  className="w-full min-h-[48px] pl-4 pr-16 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-base font-bold font-mono text-white tabular-nums outline-none"
+                />
+                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#FFD600]">
+                  USDT
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2 pt-1">
+                {[10, 25, 50, 100].map((qty) => (
+                  <button
+                    key={qty}
+                    type="button"
+                    onClick={() => setUsdtQtyStr(String(qty))}
+                    className="min-h-[36px] rounded-lg bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600] text-xs font-mono text-neutral-200 tabular-nums"
+                  >
+                    {qty} USDT
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Reward / Fee & Pay in INR Readouts */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800">
+                <p className="text-xs text-neutral-400">
+                  Platform Fee ({PLATFORM_FEE_PCT}%) · Discount Saved
+                </p>
+                <p className="text-sm font-bold font-mono text-white tabular-nums mt-1">
+                  {formatCurrency(usdtQuote.platformFeeInr)}{' '}
+                  <span className="text-emerald-400">
+                    (Save {formatCurrency(usdtQuote.savingsInr)})
+                  </span>
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800">
+                <p className="text-xs text-neutral-400">Amount to Pay (INR)</p>
+                <p
+                  className="text-base font-extrabold font-mono text-[#FFD600] tabular-nums mt-0.5"
+                  data-testid="usdt-total-payable-inr"
+                >
+                  {formatCurrency(usdtQuote.totalPayableInr)}
+                </p>
+              </div>
+            </div>
+
+            {usdtError && (
+              <p className="text-xs text-red-400" role="alert">
+                {usdtError}
+              </p>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={handleUsdtUpiCheckout}
+                data-testid="usdt-confirm-upi-btn"
+                className="w-full min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-extrabold text-sm transition-colors"
+              >
+                Confirm &amp; Pay via UPI QR
+              </button>
+              <button
+                type="button"
+                onClick={handleUsdtWalletSubmit}
+                data-testid="usdt-confirm-wallet-btn"
+                className="w-full min-h-[48px] rounded-xl bg-[#0A0A0A] hover:bg-[#1A1A1A] border border-neutral-800 hover:border-[#FFD600]/50 text-white font-bold text-xs transition-colors"
+              >
+                Pay from INR Wallet ({formatCurrency(walletBalance)})
+              </button>
+            </div>
+          </section>
+
+          {/* Live USDT Orders from Stream */}
+          {usdtLiveOrders.length > 0 && (
+            <section aria-label="Live USDT OTC Orders" className="space-y-2.5">
+              <h2 className="text-sm font-bold text-white">Live USDT Market Orders</h2>
+              {usdtLiveOrders.map((order) => (
+                <article
+                  key={order.id}
+                  data-testid="live-order-row"
+                  data-order-id={order.id}
+                  data-order-type={order.orderType}
+                  className="p-4 rounded-2xl bg-[#141414] border border-neutral-800 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-center shrink-0">
+                      <Coins className="w-4 h-4 text-[#FFD600]" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white truncate">
+                        {order.usdtQty ?? 0} USDT Instant Buy · {order.orderCode}
+                      </p>
+                      <p className="text-[11px] text-neutral-400">
+                        ₹{(order.usdtBuyRateInr ?? 84).toFixed(2)}/USDT (₹{USDT_DISCOUNT_INR} below
+                        market) · Total {formatCurrency(order.totalPayableInr)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="buy-now-btn"
+                    onClick={() => handleCatchOrder(order)}
+                    className="min-h-[40px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap"
+                  >
+                    Buy Now
+                  </button>
+                </article>
+              ))}
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* VIEW 3: INVESTMENT PLANS & CALCULATOR */}
+      {workspaceTab === 'plans' && (
         <div className="space-y-6">
           <div
             className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
@@ -506,9 +938,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                       </span>
                     </div>
 
-                    <h2 className="text-lg font-bold text-white leading-snug">
-                      {plan.name}
-                    </h2>
+                    <h2 className="text-lg font-bold text-white leading-snug">{plan.name}</h2>
                     <p className="text-xs text-neutral-400 mt-1.5 line-clamp-2">
                       {plan.description}
                     </p>
@@ -528,16 +958,14 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                       </div>
                       <div>
                         <p className="text-[11px] text-neutral-400">Duration</p>
-                        <p className="text-sm font-bold text-white mt-0.5">
-                          {plan.durationLabel}
-                        </p>
+                        <p className="text-sm font-bold text-white mt-0.5">{plan.durationLabel}</p>
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs text-neutral-400">
-                      Min {formatCompactCurrency(plan.minAmount)} · {plan.investorsCount}
+                      Min {formatCompactCurrency(plan.minAmount)} · {PLATFORM_FEE_PCT}% fee
                     </span>
                     <div className="flex items-center gap-2 shrink-0">
                       <button
@@ -577,8 +1005,8 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
         </div>
       )}
 
-      {/* VIEW 3: PRICE & ROI ALERTS */}
-      {subView === 'alerts' && (
+      {/* VIEW 4: PRICE & ROI ALERTS */}
+      {workspaceTab === 'alerts' && (
         <section
           aria-label="Price and ROI Alerts"
           className="p-5 sm:p-6 rounded-2xl bg-[#141414] border border-neutral-800 space-y-4"
@@ -670,9 +1098,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                         <span className="text-neutral-600">·</span>
                         <span className="text-neutral-400">
                           Live:{' '}
-                          <span className="font-mono text-white tabular-nums">
-                            {liveValue}
-                          </span>
+                          <span className="font-mono text-white tabular-nums">{liveValue}</span>
                         </span>
                       </div>
                       <p className="text-sm font-bold text-white mt-0.5 truncate">
@@ -723,13 +1149,14 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
         </section>
       )}
 
-      {/* Order Execution Modal */}
+      {/* INR Order Execution Modal (Place Custom Plan Order from Wallet Balance) */}
       {activePlan && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="order-detail-title"
+          data-testid="inr-order-modal"
         >
           <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#141414] border border-[#FFD600]/30 p-6 max-h-[90vh] overflow-y-auto">
             <div className="w-10 h-1 bg-neutral-700 rounded-full mx-auto mb-4 sm:hidden" />
@@ -737,7 +1164,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>
                 <p className="text-xs font-semibold text-[#FFD600]">
-                  {activePlan.category} · {activePlan.risk} Risk
+                  INR Order · {activePlan.category} · {activePlan.risk} Risk
                 </p>
                 <h2 id="order-detail-title" className="text-xl font-bold text-white mt-0.5">
                   {activePlan.name}
@@ -783,24 +1210,19 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
               </div>
               <div>
                 <p className="text-[11px] text-neutral-400">Duration</p>
-                <p className="text-sm font-bold text-white">
-                  {activePlan.durationLabel}
-                </p>
+                <p className="text-sm font-bold text-white">{activePlan.durationLabel}</p>
               </div>
               <div>
-                <p className="text-[11px] text-neutral-400">Payout</p>
-                <p className="text-xs font-semibold text-neutral-200 mt-0.5">
-                  {activePlan.payoutFrequency}
+                <p className="text-[11px] text-neutral-400">Platform Fee</p>
+                <p className="text-sm font-bold font-mono text-white tabular-nums">
+                  {PLATFORM_FEE_PCT}%
                 </p>
               </div>
             </div>
 
             <ul className="space-y-2 mb-5">
               {activePlan.highlights.slice(0, 2).map((item) => (
-                <li
-                  key={item}
-                  className="flex items-start gap-2 text-xs text-neutral-300"
-                >
+                <li key={item} className="flex items-start gap-2 text-xs text-neutral-300">
                   <CheckCircle2 className="w-4 h-4 text-[#FFD600] shrink-0 mt-0.5" />
                   <span>{item}</span>
                 </li>
@@ -810,7 +1232,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             <form onSubmit={handleOrderSubmit} className="space-y-4 pt-4 border-t border-neutral-800">
               <div className="flex items-center justify-between text-xs">
                 <label htmlFor="order-amount-input" className="font-semibold text-white">
-                  Order Amount (from Wallet)
+                  INR Order Amount
                 </label>
                 <span className="text-neutral-400 tabular-nums">
                   Available: {formatCurrency(walletBalance)}
@@ -845,6 +1267,30 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 ))}
               </div>
 
+              <div
+                className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 space-y-2 text-xs"
+                data-testid="inr-fee-breakdown"
+              >
+                <div className="flex items-center justify-between text-neutral-300">
+                  <span>Base Order Amount</span>
+                  <span className="font-mono tabular-nums text-white">
+                    {formatCurrency(inrFeeBreakdown.baseAmountInr)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-neutral-300">
+                  <span>Platform Fee ({PLATFORM_FEE_PCT}%)</span>
+                  <span className="font-mono tabular-nums text-[#FFD600]">
+                    {formatCurrency(inrFeeBreakdown.platformFeeInr)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-neutral-800 font-bold text-white">
+                  <span>Total Payable (INR)</span>
+                  <span className="font-mono tabular-nums text-sm text-[#FFD600]">
+                    {formatCurrency(inrFeeBreakdown.totalPayableInr)}
+                  </span>
+                </div>
+              </div>
+
               {projectedPlanOutcome && projectedPlanOutcome.totalValue > 0 && (
                 <div className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -858,16 +1304,6 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   </span>
                 </div>
               )}
-
-              <label className="flex items-center gap-2.5 text-xs text-neutral-400 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={simulateFailure}
-                  onChange={(e) => setSimulateFailure(e.target.checked)}
-                  className="accent-[#FFD600] w-4 h-4 rounded"
-                />
-                <span>Test order execution failure screen</span>
-              </label>
 
               {investError && (
                 <p className="text-xs text-red-400" role="alert">
@@ -884,11 +1320,40 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 type="submit"
                 className="w-full min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-sm transition-colors"
               >
-                Confirm &amp; Execute Order
+                Confirm &amp; Pay {formatCurrency(inrFeeBreakdown.totalPayableInr)}
               </button>
             </form>
           </div>
         </div>
+      )}
+
+      {/* Caught Order UPI App Selection -> Instrument Details -> Pool QR -> 12-Digit UTR Checkout */}
+      {caughtOrder && (
+        <OrderBuyCheckoutModal
+          order={caughtOrder}
+          upiPool={upiPool}
+          onClose={() => setCaughtOrder(null)}
+          onCompleteOrder={(payload) => {
+            setCaughtOrder(null);
+            fetch('/api/orders', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                orderType: payload.order.orderType,
+                planId: payload.order.planId,
+                amount: payload.order.amount,
+                usdtQty: payload.order.usdtQty,
+                side: payload.order.side,
+                utr: payload.utr,
+                upiApp: payload.upiAppName,
+                poolUpiId: payload.poolUpiVpa,
+              }),
+            }).catch(() => {
+              // Non-blocking order broadcast
+            });
+            onCompleteCaughtOrder(payload);
+          }}
+        />
       )}
 
       {alertModalOpen && (

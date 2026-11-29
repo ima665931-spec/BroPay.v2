@@ -14,7 +14,7 @@ const EXPO_TREE = `expo-app/
 └── src/
     ├── constants/
     │   ├── theme.ts              # #FFD600 Primary, #0A0A0A Background, #141414 Cards
-    │   └── mockData.ts           # Plans, Transactions, Banners, Notifications
+    │   └── catalog.ts            # Plans, Onboarding slides & FAQ catalog
     ├── services/
     │   ├── biometricAuth.ts      # Expo LocalAuthentication (Face ID / Fingerprint)
     │   ├── firebaseAuth.ts       # Expo AuthSession + Firebase Google Credential setup

@@ -56,6 +56,7 @@ export interface PromoBanner {
   ctaLabel: string;
   variant: 'yellow' | 'dark';
   planId?: string;
+  targetScreen?: 'Profile' | 'Wallet' | 'Order';
 }
 
 export interface NotificationItem {
@@ -65,6 +66,19 @@ export interface NotificationItem {
   timeAgo: string;
   read: boolean;
 }
+
+export interface ReferralInvite {
+  id: string;
+  friendName: string;
+  friendEmail: string;
+  status: 'joined' | 'invited';
+  pointsAwarded: number;
+  createdAt: string;
+}
+
+export const PLATFORM_FEE_PCT = 3.7;
+export const USDT_MARKET_PRICE_INR = 87;
+export const USDT_DISCOUNT_INR = 3;
 
 export const ONBOARDING_SLIDES = [
   {
@@ -149,9 +163,9 @@ export const INVESTMENT_PLANS: InvestmentPlan[] = [
     risk: 'High',
     minAmount: 1500,
     description:
-      'Direct growth equity basket tracking top high-momentum large-cap leaders with 0% commission.',
+      'Direct growth equity basket tracking top high-momentum large-cap leaders with a transparent 3.7% platform fee.',
     highlights: [
-      'Zero distributor commission',
+      '3.7% flat platform fee · Direct Plan',
       'Quarterly momentum rebalancing',
       'Ideal for 3Y+ compounding',
     ],
@@ -236,12 +250,21 @@ export const INITIAL_TRANSACTIONS: TransactionItem[] = [
 
 export const PROMO_BANNERS: PromoBanner[] = [
   {
+    id: 'b-referral',
+    eyebrow: 'REFER & EARN PROGRAM',
+    title: 'Earn +250 pts per Friend',
+    subtitle: 'Invite friends & convert 100 pts = ₹50 wallet cash.',
+    ctaLabel: 'Invite Now',
+    variant: 'yellow',
+    targetScreen: 'Profile',
+  },
+  {
     id: 'b-1',
     eyebrow: 'FEATURED PLAN',
     title: 'Earn 11.4% p.a. with Prime Yield',
-    subtitle: 'Zero brokerage. Flexible exit after 90 days.',
+    subtitle: '3.7% platform fee · Flexible exit after 90 days.',
     ctaLabel: 'Explore Plan',
-    variant: 'yellow',
+    variant: 'dark',
     planId: 'plan-prime-yield',
   },
   {
@@ -269,5 +292,32 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     message: 'Your holdings gained ₹357.40 in today’s session.',
     timeAgo: '5h ago',
     read: false,
+  },
+];
+
+export const INITIAL_REFERRALS: ReferralInvite[] = [
+  {
+    id: 'ref-1',
+    friendName: 'Rohan Kapoor',
+    friendEmail: 'rohan.kapoor@gmail.com',
+    status: 'joined',
+    pointsAwarded: 250,
+    createdAt: '5 days ago',
+  },
+  {
+    id: 'ref-2',
+    friendName: 'Ananya Verma',
+    friendEmail: 'ananya.verma@gmail.com',
+    status: 'joined',
+    pointsAwarded: 250,
+    createdAt: '2 days ago',
+  },
+  {
+    id: 'ref-3',
+    friendName: 'Vikram Nair',
+    friendEmail: 'vikram.nair@gmail.com',
+    status: 'invited',
+    pointsAwarded: 50,
+    createdAt: 'Yesterday',
   },
 ];

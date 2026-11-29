@@ -1,45 +1,119 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   ChevronDown,
   ChevronRight,
+  ClipboardCheck,
   Fingerprint,
+  Headphones,
   HelpCircle,
+  IndianRupee,
   Lock,
   LogOut,
   ScanFace,
   ShieldCheck,
   Smartphone,
+  Wallet,
+  X,
 } from 'lucide-react';
-import { HELP_FAQS } from '../data/mockData';
-import type { AppSettings, UserProfile } from '../types/bropay';
+import { PromoShowcaseBanner } from '../components/PromoShowcaseBanner';
+import { ReferAndEarnSection } from '../components/ReferAndEarnSection';
+import { HELP_FAQS } from '../data/catalog';
+import type {
+  AppSettings,
+  ReferralInvite,
+  Transaction,
+  UserProfile,
+} from '../types/bropay';
 import type { BiometricMethod } from '../utils/biometric';
+import type { RewardHistoryEntry } from '../utils/bropaySections';
+import { formatCurrency } from '../utils/finance';
+
+type MyOrdersSheetKind = 'balance' | 'earn' | 'buy' | 'sell' | null;
 
 interface ProfileScreenProps {
   user: UserProfile;
+  isAdmin: boolean;
+  walletBalance: number;
   settings: AppSettings;
   biometricMethod: BiometricMethod;
+  referralCode: string;
+  referrals: ReferralInvite[];
+  redeemedPoints: number;
+  rewardHistory: RewardHistoryEntry[];
+  transactions: Transaction[];
+  onInviteFriend: (friendName: string, friendEmail: string) => void;
+  onCompleteReferralJoin: (referralId: string) => void;
+  onRedeemPoints: () => void;
   onChangeBiometricMethod: (method: BiometricMethod) => void;
   onLockVaultNow: () => void;
   onUpdateSetting: (key: keyof AppSettings) => void;
-  onCompleteKyc: () => void;
+  onOpenServiceModal: () => void;
+  onOpenOrderCheck: () => void;
+  onOpenAdminPanel: () => void;
   onOpenExpoGuide: () => void;
   onLogout: () => void;
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   user,
+  isAdmin,
+  walletBalance,
   settings,
   biometricMethod,
+  referralCode,
+  referrals,
+  redeemedPoints,
+  rewardHistory,
+  transactions,
+  onInviteFriend,
+  onCompleteReferralJoin,
+  onRedeemPoints,
   onChangeBiometricMethod,
   onLockVaultNow,
   onUpdateSetting,
-  onCompleteKyc,
+  onOpenServiceModal,
+  onOpenOrderCheck,
+  onOpenAdminPanel,
   onOpenExpoGuide,
   onLogout,
 }) => {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
-  const [kycModalOpen, setKycModalOpen] = useState(false);
-  const [panInput, setPanInput] = useState('ABCDE1234F');
+  const [recordsSheet, setRecordsSheet] = useState<MyOrdersSheetKind>(null);
+
+  const memberUid = useMemo(() => {
+    const clean = user.id.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    return clean.slice(0, 8) || 'USER';
+  }, [user.id]);
+
+  const { todayEarnInr, totalEarnInr } = useMemo(() => {
+    let today = 0;
+    let total = 0;
+    for (const r of rewardHistory) {
+      total += r.amountInr;
+      if (
+        r.timestamp.toLowerCase().includes('just now') ||
+        r.timestamp.toLowerCase().includes('today')
+      ) {
+        today += r.amountInr;
+      }
+    }
+    return {
+      todayEarnInr: Math.round(today * 100) / 100,
+      totalEarnInr: Math.round(total * 100) / 100,
+    };
+  }, [rewardHistory]);
+
+  const buyOrders = useMemo(
+    () => transactions.filter((t) => t.type === 'invest'),
+    [transactions]
+  );
+
+  const sellOrders = useMemo(
+    () => transactions.filter((t) => t.type === 'withdraw' || t.type === 'transfer'),
+    [transactions]
+  );
 
   const settingRows: {
     key: keyof AppSettings;
@@ -68,97 +142,234 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     },
   ];
 
-  const handleKycSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onCompleteKyc();
-    setKycModalOpen(false);
-  };
-
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-white tracking-tight">Profile</h1>
-        <p className="text-xs text-neutral-400 mt-0.5">
-          Google account details, KYC status, app preferences &amp; support
-        </p>
-      </div>
+      {/* My BroPay Member Header + Gold Earnings Card matching Screenshot 5 */}
+      <section
+        aria-label="Member Earnings Overview"
+        data-testid="my-profile-header"
+        className="space-y-4"
+      >
+        <div className="flex items-center gap-4">
+          {user.photoURL ? (
+            <img
+              src={user.photoURL}
+              alt={user.name}
+              referrerPolicy="no-referrer"
+              className="w-14 h-14 rounded-full object-cover border border-[#FFD600]/60 shrink-0"
+            />
+          ) : (
+            <div className="w-14 h-14 rounded-full bg-[#FFD600] text-[#0A0A0A] font-extrabold text-xl flex items-center justify-center shrink-0">
+              {user.initials}
+            </div>
+          )}
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-white truncate">{user.email}</h1>
+            <p className="text-xs font-mono text-neutral-400 mt-0.5">
+              UID: {memberUid} · {user.name}
+            </p>
+          </div>
+        </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Google User Info Card */}
-        <section
-          aria-label="User Information"
-          className="lg:col-span-6 p-6 rounded-2xl bg-[#141414] border border-[#FFD600]/30"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#FFD600] text-[#0A0A0A] font-extrabold text-xl flex items-center justify-center shrink-0">
+        {/* Yellow Earnings Summary Card (Today's Earn | Total's Earn) */}
+        <div className="p-5 rounded-2xl bg-[#FFD600] text-[#0A0A0A] grid grid-cols-2 divide-x divide-[#0A0A0A]/20">
+          <div className="text-center pr-3">
+            <p className="text-xs font-semibold text-[#0A0A0A]/80">Today&apos;s Earn</p>
+            <p
+              className="text-2xl font-extrabold font-mono tabular-nums mt-1"
+              data-testid="profile-today-earn"
+            >
+              ₹{todayEarnInr.toLocaleString('en-IN')}
+            </p>
+          </div>
+          <div className="text-center pl-3">
+            <p className="text-xs font-semibold text-[#0A0A0A]/80">Total&apos;s Earn</p>
+            <p
+              className="text-2xl font-extrabold font-mono tabular-nums mt-1"
+              data-testid="profile-total-earn"
+            >
+              ₹{totalEarnInr.toLocaleString('en-IN')}
+            </p>
+          </div>
+        </div>
+
+        {/* My Orders 4-Icon Quick Grid matching Screenshot 5 */}
+        <div className="p-5 rounded-2xl bg-[#141414] border border-neutral-800 space-y-4">
+          <h2 className="text-base font-bold text-white">My Orders</h2>
+          <div className="grid grid-cols-4 gap-2 sm:gap-4">
+            <button
+              type="button"
+              onClick={() => setRecordsSheet('balance')}
+              data-testid="my-orders-balance-btn"
+              className="flex flex-col items-center gap-2 p-2.5 rounded-xl hover:bg-[#0A0A0A] transition-colors"
+            >
+              <div className="w-11 h-11 rounded-2xl bg-amber-500/20 text-[#FFD600] flex items-center justify-center">
+                <Wallet className="w-5 h-5" />
+              </div>
+              <span className="text-xs font-semibold text-neutral-200">Balance</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRecordsSheet('earn')}
+              data-testid="my-orders-earn-btn"
+              className="flex flex-col items-center gap-2 p-2.5 rounded-xl hover:bg-[#0A0A0A] transition-colors"
+            >
+              <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                <IndianRupee className="w-5 h-5" />
+              </div>
+              <span className="text-xs font-semibold text-neutral-200">Earn Record</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRecordsSheet('buy')}
+              data-testid="my-orders-buy-btn"
+              className="flex flex-col items-center gap-2 p-2.5 rounded-xl hover:bg-[#0A0A0A] transition-colors"
+            >
+              <div className="w-11 h-11 rounded-2xl bg-sky-500/20 text-sky-400 flex items-center justify-center">
+                <ArrowDownLeft className="w-5 h-5" />
+              </div>
+              <span className="text-xs font-semibold text-neutral-200">Buy Order</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRecordsSheet('sell')}
+              data-testid="my-orders-sell-btn"
+              className="flex flex-col items-center gap-2 p-2.5 rounded-xl hover:bg-[#0A0A0A] transition-colors"
+            >
+              <div className="w-11 h-11 rounded-2xl bg-orange-500/20 text-orange-400 flex items-center justify-center">
+                <ArrowUpRight className="w-5 h-5" />
+              </div>
+              <span className="text-xs font-semibold text-neutral-200">Sell Order</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Service, Order Check, Admin Panel Rows matching Screenshot 5 */}
+        <div className="rounded-2xl bg-[#141414] border border-neutral-800 divide-y divide-neutral-800 overflow-hidden">
+          <button
+            type="button"
+            onClick={onOpenServiceModal}
+            data-testid="profile-service-row"
+            className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#191919] transition-colors text-left"
+          >
+            <div className="flex items-center gap-3">
+              <Headphones className="w-5 h-5 text-[#FFD600]" />
+              <span className="text-sm font-semibold text-white">Service</span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-neutral-500" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenOrderCheck}
+            data-testid="profile-order-check-row"
+            className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#191919] transition-colors text-left"
+          >
+            <div className="flex items-center gap-3">
+              <ClipboardCheck className="w-5 h-5 text-[#FFD600]" />
+              <span className="text-sm font-semibold text-white">Order Check</span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-neutral-500" />
+          </button>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdminPanel}
+              data-testid="profile-admin-panel-row"
+              className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#191919] transition-colors text-left"
+            >
+              <div className="flex items-center gap-3">
+                <ShieldCheck className="w-5 h-5 text-[#FFD600]" />
+                <span className="text-sm font-semibold text-white">Admin Panel</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-neutral-500" />
+            </button>
+          )}
+        </div>
+      </section>
+
+      <PromoShowcaseBanner
+        testId="profile-referral-banner"
+        eyebrow="BroPay Referral Program"
+        highlightBadge={`Code: ${referralCode}`}
+        title="Invite friends & unlock +250 bonus points each"
+        subtitle="Earn +50 points as soon as you invite a friend and +200 more when they join. Redeem 100 pts = ₹50 cash."
+        ctaLabel="Invite a Friend"
+        onAction={() => {
+          document
+            .getElementById('ref-friend-name')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          document.getElementById('ref-friend-name')?.focus();
+        }}
+        imageSrc="/src/assets/images/banner_referral_gold_1795453637773.jpg"
+        imageAlt="BroPay Referral Program gold coin banner"
+      />
+
+      {/* Account Details Card */}
+      <section
+        aria-label="User Information"
+        className="p-6 rounded-2xl bg-[#141414] border border-[#FFD600]/30"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-12 h-12 rounded-2xl bg-[#FFD600] text-[#0A0A0A] font-extrabold text-lg flex items-center justify-center shrink-0">
               {user.initials}
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg font-bold text-white truncate">{user.name}</h2>
-              <p className="text-xs text-neutral-400 truncate">{user.email}</p>
-              <p className="text-xs text-[#FFD600] mt-1">
+              <h2 className="text-base font-bold text-white truncate">{user.name}</h2>
+              <p className="text-xs text-[#FFD600] mt-0.5">
                 Signed in via {user.authProvider} · Member since {user.memberSince}
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-4 mt-5 border-t border-neutral-800 text-xs">
-            <div>
-              <p className="text-neutral-400">BroPay UPI Handle</p>
-              <p className="font-mono font-semibold text-white mt-0.5 truncate">
-                {user.upiId}
-              </p>
-            </div>
-            <div>
-              <p className="text-neutral-400">Registered Phone</p>
-              <p className="font-mono font-semibold text-white mt-0.5">
-                {user.phone}
-              </p>
-            </div>
-          </div>
-        </section>
+          <button
+            type="button"
+            onClick={onOpenExpoGuide}
+            className="min-h-[40px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/50 text-xs font-semibold text-white inline-flex items-center gap-1.5"
+          >
+            <Smartphone className="w-4 h-4 text-[#FFD600]" />
+            <span>Expo APK &amp; Logo Guide</span>
+          </button>
+        </div>
 
-        {/* KYC Status Card */}
-        <section
-          aria-label="KYC Status"
-          className="lg:col-span-6 p-6 rounded-2xl bg-[#141414] border border-neutral-800 flex flex-col justify-between"
-        >
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 mt-4 border-t border-neutral-800 text-xs">
           <div>
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <ShieldCheck className="w-5 h-5 text-[#FFD600]" />
-                <h2 className="text-base font-bold text-white">KYC Verification</h2>
-              </div>
-              <span className="text-xs font-bold text-[#FFD600]">
-                {user.kycStatus}
-              </span>
-            </div>
-
-            <p className="text-xs text-neutral-400 mt-2 leading-relaxed">
-              PAN {user.panMasked} · Aadhaar e-Sign verified. Full ₹2,00,000 daily
-              wallet limit and instant mutual fund investing enabled.
+            <p className="text-neutral-400">BroPay UPI Handle</p>
+            <p className="font-mono font-semibold text-white mt-0.5 truncate">
+              {user.upiId}
             </p>
           </div>
-
-          <div className="flex items-center justify-between gap-3 pt-4 mt-5 border-t border-neutral-800">
-            <button
-              type="button"
-              onClick={() => setKycModalOpen(true)}
-              className="text-xs font-semibold text-[#FFD600] hover:underline min-h-[36px]"
-            >
-              Update KYC Details
-            </button>
-            <button
-              type="button"
-              onClick={onOpenExpoGuide}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/50 text-xs font-semibold text-white inline-flex items-center gap-1.5"
-            >
-              <Smartphone className="w-4 h-4 text-[#FFD600]" />
-              <span>Expo APK &amp; Logo Guide</span>
-            </button>
+          <div>
+            <p className="text-neutral-400">Registered Phone</p>
+            <p className="font-mono font-semibold text-white mt-0.5">
+              {user.phone || 'Not linked'}
+            </p>
           </div>
-        </section>
-      </div>
+          <div>
+            <p className="text-neutral-400">Daily Wallet Limit</p>
+            <p className="font-mono font-semibold text-[#FFD600] mt-0.5">
+              ₹2,00,000
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Refer & Earn */}
+      <ReferAndEarnSection
+        userName={user.name}
+        isAdmin={isAdmin}
+        referralCode={referralCode}
+        referrals={referrals}
+        redeemedPoints={redeemedPoints}
+        onInviteFriend={onInviteFriend}
+        onCompleteReferralJoin={onCompleteReferralJoin}
+        onRedeemPoints={onRedeemPoints}
+      />
 
       {/* Settings + Help & Support */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -171,16 +382,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             {settingRows.map((row) => {
               const enabled = settings[row.key];
               return (
-                <div
-                  key={row.key}
-                  className="py-3.5 first:pt-0 last:pb-0 space-y-3"
-                >
+                <div key={row.key} className="py-3.5 first:pt-0 last:pb-0 space-y-3">
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="text-sm font-semibold text-white">{row.label}</p>
-                      <p className="text-xs text-neutral-400 mt-0.5">
-                        {row.description}
-                      </p>
+                      <p className="text-xs text-neutral-400 mt-0.5">{row.description}</p>
                     </div>
                     <button
                       type="button"
@@ -279,9 +485,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     )}
                   </button>
                   {isOpen && (
-                    <p className="text-xs text-neutral-400 mt-2 leading-relaxed">
-                      {faq.a}
-                    </p>
+                    <p className="text-xs text-neutral-400 mt-2 leading-relaxed">{faq.a}</p>
                   )}
                 </div>
               );
@@ -290,64 +494,114 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </section>
       </div>
 
-      {/* Logout Button */}
+      {/* LogOut Button matching Screenshot 5 */}
       <div className="pt-2">
         <button
           type="button"
           onClick={onLogout}
-          className="w-full sm:w-auto min-h-[48px] px-6 rounded-xl bg-[#141414] hover:bg-red-950/40 border border-neutral-800 hover:border-red-500/40 text-red-400 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+          className="w-full min-h-[48px] px-6 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors"
         >
           <LogOut className="w-4 h-4" />
-          <span>Sign Out of BroPay</span>
+          <span>LogOut</span>
         </button>
       </div>
 
-      {kycModalOpen && (
+      {/* My Orders Interactive Records Sheet (Balance / Earn Record / Buy Order / Sell Order) */}
+      {recordsSheet && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="kyc-modal-title"
+          data-testid="my-orders-sheet"
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#141414] border border-[#FFD600]/30 p-6">
-            <h2 id="kyc-modal-title" className="text-lg font-bold text-white mb-2">
-              KYC Verification Record
-            </h2>
-            <p className="text-xs text-neutral-400 mb-4">
-              Re-verify PAN card details for instant SEBI &amp; RBI investment compliance.
-            </p>
-            <form onSubmit={handleKycSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="pan-input" className="block text-xs text-neutral-300 mb-1.5">
-                  PAN Number
-                </label>
-                <input
-                  id="pan-input"
-                  type="text"
-                  value={panInput}
-                  onChange={(e) => setPanInput(e.target.value.toUpperCase())}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-sm font-mono text-white outline-none"
-                />
+          <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#141414] border border-[#FFD600]/35 p-6 max-h-[85vh] overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-white">
+                {recordsSheet === 'balance'
+                  ? 'BroPay Balance Summary'
+                  : recordsSheet === 'earn'
+                  ? 'Earn Record'
+                  : recordsSheet === 'buy'
+                  ? 'Buy Order History'
+                  : 'Sell Order History'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setRecordsSheet(null)}
+                aria-label="Close records sheet"
+                className="min-h-[38px] min-w-[38px] rounded-xl text-neutral-400 hover:text-white flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {recordsSheet === 'balance' && (
+              <div className="p-5 rounded-2xl bg-[#0A0A0A] border border-neutral-800 space-y-2">
+                <p className="text-xs text-neutral-400">Available INR Balance</p>
+                <p className="text-3xl font-extrabold font-mono text-[#FFD600] tabular-nums">
+                  {formatCurrency(walletBalance)}
+                </p>
+                <p className="text-xs text-neutral-400">
+                  Total Rewards Earned: ₹{totalEarnInr.toLocaleString('en-IN')}
+                </p>
               </div>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setKycModalOpen(false)}
-                  className="flex-1 min-h-[44px] rounded-xl bg-[#0A0A0A] border border-neutral-800 text-xs font-semibold text-neutral-300"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 min-h-[44px] rounded-xl bg-[#FFD600] text-[#0A0A0A] text-xs font-bold"
-                >
-                  Verify PAN
-                </button>
+            )}
+
+            {recordsSheet === 'earn' && (
+              <div className="space-y-2.5">
+                {rewardHistory.length === 0 ? (
+                  <p className="text-xs text-neutral-400 text-center py-8">No earnings yet.</p>
+                ) : (
+                  rewardHistory.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-white">{item.title}</p>
+                        <p className="text-neutral-400">
+                          {item.category} · {item.timestamp}
+                        </p>
+                      </div>
+                      <span className="font-mono font-extrabold text-[#FFD600]">
+                        +₹{item.amountInr.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  ))
+                )}
               </div>
-            </form>
+            )}
+
+            {(recordsSheet === 'buy' || recordsSheet === 'sell') && (
+              <div className="space-y-2.5">
+                {(recordsSheet === 'buy' ? buyOrders : sellOrders).length === 0 ? (
+                  <p className="text-xs text-neutral-400 text-center py-8">
+                    No {recordsSheet} orders recorded yet.
+                  </p>
+                ) : (
+                  (recordsSheet === 'buy' ? buyOrders : sellOrders).map((txn) => (
+                    <div
+                      key={txn.id}
+                      className="p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-white truncate">{txn.title}</p>
+                        <p className="text-neutral-400 truncate">
+                          {txn.subtitle} · {txn.status.toUpperCase()}
+                        </p>
+                      </div>
+                      <span className="font-mono font-bold text-[#FFD600] shrink-0">
+                        {formatCurrency(Math.abs(txn.amount))}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
+
     </div>
   );
 };

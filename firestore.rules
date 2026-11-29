@@ -1,0 +1,709 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'ima665931@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isActiveUserAccount(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.accountStatus == 'active';
+    }
+
+    function isUnfrozenActiveUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.accountStatus == 'active' &&
+        get(/databases/$(database)/documents/users/$(userId)).data.walletFrozen == false;
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll([
+        'id', 'name', 'email', 'initials', 'phone', 'upiId', 'memberSince',
+        'authProvider', 'accountStatus', 'walletFrozen', 'walletBalanceInr',
+        'usdtBalance', 'ipAddress', 'locationLabel', 'ispName', 'deviceInfo',
+        'lastActive', 'joinedDate', 'riskTier', 'firstBuyClaimed', 'botBound',
+        'channelJoined', 'redeemedPoints', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'name', 'email', 'initials', 'phone', 'upiId', 'photoURL',
+        'memberSince', 'authProvider', 'accountStatus', 'statusReason',
+        'walletFrozen', 'walletBalanceInr', 'usdtBalance', 'ipAddress',
+        'locationLabel', 'ispName', 'deviceInfo', 'lastActive', 'joinedDate',
+        'riskTier', 'firstBuyClaimed', 'botBound', 'channelJoined',
+        'redeemedPoints', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == userId &&
+      isNonEmptyStr(data.name, 120) &&
+      isNonEmptyStr(data.email, 160) &&
+      isNonEmptyStr(data.initials, 4) &&
+      isBoundedStr(data.phone, 32) &&
+      isNonEmptyStr(data.upiId, 120) &&
+      (!('photoURL' in data) || isBoundedStr(data.photoURL, 512)) &&
+      isBoundedStr(data.memberSince, 40) &&
+      data.authProvider == 'Google' &&
+      data.accountStatus in ['active', 'blocked', 'banned'] &&
+      (!('statusReason' in data) || isBoundedStr(data.statusReason, 300)) &&
+      data.walletFrozen is bool &&
+      data.walletBalanceInr is number && data.walletBalanceInr >= 0 && data.walletBalanceInr <= 100000000 &&
+      data.usdtBalance is number && data.usdtBalance >= 0 && data.usdtBalance <= 10000000 &&
+      isBoundedStr(data.ipAddress, 64) &&
+      isBoundedStr(data.locationLabel, 160) &&
+      isBoundedStr(data.ispName, 120) &&
+      isBoundedStr(data.deviceInfo, 160) &&
+      isBoundedStr(data.lastActive, 64) &&
+      isBoundedStr(data.joinedDate, 40) &&
+      data.riskTier in ['Standard', 'VIP', 'Watchlist'] &&
+      data.firstBuyClaimed is bool &&
+      data.botBound is bool &&
+      data.channelJoined is bool &&
+      data.redeemedPoints is number && data.redeemedPoints >= 0 && data.redeemedPoints <= 10000000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId, txnId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'referenceId', 'title', 'subtitle', 'type',
+        'amount', 'status', 'timestamp', 'dateLabel', 'paymentMethod',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'referenceId', 'title', 'subtitle', 'type',
+        'amount', 'status', 'timestamp', 'dateLabel', 'paymentMethod',
+        'counterparty', 'note', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == txnId &&
+      isValidId(data.userId) && data.userId == userId &&
+      isNonEmptyStr(data.referenceId, 64) &&
+      isNonEmptyStr(data.title, 160) &&
+      isBoundedStr(data.subtitle, 200) &&
+      data.type in ['deposit', 'withdraw', 'invest', 'transfer', 'returns'] &&
+      data.amount is number && data.amount >= -100000000 && data.amount <= 100000000 &&
+      data.status in ['completed', 'pending', 'failed'] &&
+      isBoundedStr(data.timestamp, 64) &&
+      isBoundedStr(data.dateLabel, 40) &&
+      isBoundedStr(data.paymentMethod, 120) &&
+      (!('counterparty' in data) || isBoundedStr(data.counterparty, 160)) &&
+      (!('note' in data) || isBoundedStr(data.note, 300)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidHolding(data, userId, holdingId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'planId', 'planName', 'category', 'investedAmount',
+        'currentValue', 'roiPct', 'startDate', 'maturityDate',
+        'dayChangeAmount', 'risk', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'planId', 'planName', 'category', 'investedAmount',
+        'currentValue', 'roiPct', 'startDate', 'maturityDate',
+        'dayChangeAmount', 'risk', 'units', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == holdingId &&
+      isValidId(data.userId) && data.userId == userId &&
+      isNonEmptyStr(data.planId, 128) &&
+      isNonEmptyStr(data.planName, 160) &&
+      data.category in ['Fixed Yield', 'Digital Gold', 'Mutual Funds', 'Equity', 'USDT'] &&
+      data.investedAmount is number && data.investedAmount >= 0 && data.investedAmount <= 100000000 &&
+      data.currentValue is number && data.currentValue >= 0 && data.currentValue <= 100000000 &&
+      data.roiPct is number && data.roiPct >= -100 && data.roiPct <= 1000 &&
+      isBoundedStr(data.startDate, 40) &&
+      isBoundedStr(data.maturityDate, 64) &&
+      data.dayChangeAmount is number && data.dayChangeAmount >= -10000000 && data.dayChangeAmount <= 10000000 &&
+      data.risk in ['Low', 'Moderate', 'High'] &&
+      (!('units' in data) || (data.units is number && data.units >= 0 && data.units <= 10000000)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentMethod(data, userId, pmId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'kind', 'label', 'identifier', 'isPrimary',
+        'provider', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'kind', 'label', 'identifier', 'isPrimary',
+        'provider', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == pmId &&
+      isValidId(data.userId) && data.userId == userId &&
+      data.kind in ['upi', 'bank', 'card'] &&
+      isNonEmptyStr(data.label, 80) &&
+      isNonEmptyStr(data.identifier, 120) &&
+      data.isPrimary is bool &&
+      isNonEmptyStr(data.provider, 80) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLinkedUpiAccount(data, userId, upiDocId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'upiId', 'holderName', 'provider',
+        'isDefault', 'addedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'upiId', 'holderName', 'provider',
+        'isDefault', 'addedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == upiDocId &&
+      isValidId(data.userId) && data.userId == userId &&
+      isNonEmptyStr(data.upiId, 120) &&
+      isNonEmptyStr(data.holderName, 120) &&
+      data.provider in ['GPay Business', 'Paytm Business', 'PhonePe', 'BHIM UPI'] &&
+      data.isDefault is bool &&
+      isBoundedStr(data.addedAt, 40) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPriceAlert(data, userId, alertId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'planId', 'planName', 'metric', 'direction',
+        'threshold', 'status', 'createdAtLabel', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'planId', 'planName', 'metric', 'direction',
+        'threshold', 'status', 'createdAtLabel', 'triggeredAt', 'triggeredValue',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == alertId &&
+      isValidId(data.userId) && data.userId == userId &&
+      isNonEmptyStr(data.planId, 128) &&
+      isNonEmptyStr(data.planName, 160) &&
+      data.metric in ['roi', 'price'] &&
+      data.direction in ['above', 'below'] &&
+      data.threshold is number && data.threshold >= 0 && data.threshold <= 10000000 &&
+      data.status in ['active', 'triggered', 'paused'] &&
+      isBoundedStr(data.createdAtLabel, 64) &&
+      (!('triggeredAt' in data) || isBoundedStr(data.triggeredAt, 64)) &&
+      (!('triggeredValue' in data) || (data.triggeredValue is number && data.triggeredValue >= 0 && data.triggeredValue <= 10000000)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, userId, notifId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'title', 'message', 'timeAgo', 'category', 'read', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'title', 'message', 'timeAgo', 'category', 'read', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == notifId &&
+      isValidId(data.userId) && data.userId == userId &&
+      isNonEmptyStr(data.title, 160) &&
+      isNonEmptyStr(data.message, 500) &&
+      isBoundedStr(data.timeAgo, 64) &&
+      data.category in ['wallet', 'investment', 'security', 'promo'] &&
+      data.read is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidReferral(data, userId, refId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'friendName', 'friendEmail', 'status',
+        'pointsAwarded', 'createdAtLabel', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'friendName', 'friendEmail', 'status',
+        'pointsAwarded', 'createdAtLabel', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == refId &&
+      isValidId(data.userId) && data.userId == userId &&
+      isNonEmptyStr(data.friendName, 120) &&
+      isNonEmptyStr(data.friendEmail, 160) &&
+      data.status in ['joined', 'invited'] &&
+      data.pointsAwarded is number && data.pointsAwarded >= 0 && data.pointsAwarded <= 10000 &&
+      isBoundedStr(data.createdAtLabel, 64) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidReward(data, userId, rewardId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'title', 'category', 'amountInr', 'timestamp', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'title', 'category', 'amountInr', 'timestamp', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == rewardId &&
+      isValidId(data.userId) && data.userId == userId &&
+      isNonEmptyStr(data.title, 160) &&
+      data.category in ['First Buy', 'Bind Bot', 'Trading Reward', 'Sell Reward', 'Team Reward'] &&
+      data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 1000000 &&
+      isBoundedStr(data.timestamp, 64) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidOrderPayload(orderMap) {
+      return orderMap is map &&
+        orderMap.keys().hasAll([
+          'id', 'orderCode', 'orderType', 'planId', 'planName', 'shortName',
+          'category', 'side', 'amount', 'platformFeeInr', 'totalPayableInr',
+          'roiPct', 'traderHandle', 'ageSeconds'
+        ]) &&
+        orderMap.keys().hasOnly([
+          'id', 'orderCode', 'orderType', 'planId', 'planName', 'shortName',
+          'category', 'side', 'amount', 'platformFeeInr', 'totalPayableInr',
+          'usdtQty', 'usdtMarketRateInr', 'usdtBuyRateInr', 'roiPct',
+          'traderHandle', 'ageSeconds'
+        ]) &&
+        isNonEmptyStr(orderMap.id, 128) &&
+        isNonEmptyStr(orderMap.orderCode, 40) &&
+        orderMap.orderType in ['INR', 'USDT'] &&
+        isNonEmptyStr(orderMap.planId, 128) &&
+        isNonEmptyStr(orderMap.planName, 160) &&
+        isNonEmptyStr(orderMap.shortName, 80) &&
+        isNonEmptyStr(orderMap.category, 60) &&
+        orderMap.side in ['BUY', 'SELL', 'SIP'] &&
+        orderMap.amount is number && orderMap.amount > 0 && orderMap.amount <= 10000000 &&
+        orderMap.platformFeeInr is number && orderMap.platformFeeInr >= 0 && orderMap.platformFeeInr <= 1000000 &&
+        orderMap.totalPayableInr is number && orderMap.totalPayableInr > 0 && orderMap.totalPayableInr <= 11000000 &&
+        orderMap.roiPct is number && orderMap.roiPct >= 0 && orderMap.roiPct <= 1000 &&
+        isNonEmptyStr(orderMap.traderHandle, 80) &&
+        orderMap.ageSeconds is number && orderMap.ageSeconds >= 0 &&
+        (!('usdtQty' in orderMap) || (orderMap.usdtQty is number && orderMap.usdtQty >= 0 && orderMap.usdtQty <= 1000000)) &&
+        (!('usdtMarketRateInr' in orderMap) || (orderMap.usdtMarketRateInr is number && orderMap.usdtMarketRateInr >= 0 && orderMap.usdtMarketRateInr <= 10000)) &&
+        (!('usdtBuyRateInr' in orderMap) || (orderMap.usdtBuyRateInr is number && orderMap.usdtBuyRateInr >= 0 && orderMap.usdtBuyRateInr <= 10000));
+    }
+
+    function isValidOrderRequest(data, requestId) {
+      return data.keys().hasAll([
+        'id', 'referenceId', 'transactionId', 'userId', 'userName', 'userEmail',
+        'userPhone', 'userIp', 'userLocation', 'order', 'upiAppName',
+        'poolUpiVpa', 'poolBankName', 'utr', 'receiptFileName', 'status',
+        'submittedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'referenceId', 'transactionId', 'userId', 'userName', 'userEmail',
+        'userPhone', 'userIp', 'userLocation', 'order', 'upiAppName',
+        'poolUpiVpa', 'poolBankName', 'utr', 'receiptFileName', 'receiptDataUrl',
+        'status', 'submittedAt', 'reviewedAt', 'rejectionReason',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == requestId &&
+      isNonEmptyStr(data.referenceId, 64) &&
+      isValidId(data.transactionId) &&
+      isValidId(data.userId) &&
+      isNonEmptyStr(data.userName, 120) &&
+      isNonEmptyStr(data.userEmail, 160) &&
+      isBoundedStr(data.userPhone, 32) &&
+      isBoundedStr(data.userIp, 64) &&
+      isBoundedStr(data.userLocation, 160) &&
+      isValidOrderPayload(data.order) &&
+      isNonEmptyStr(data.upiAppName, 60) &&
+      isNonEmptyStr(data.poolUpiVpa, 120) &&
+      isNonEmptyStr(data.poolBankName, 120) &&
+      data.utr is string && data.utr.size() == 12 && data.utr.matches('^[0-9]{12}$') &&
+      isNonEmptyStr(data.receiptFileName, 200) &&
+      (!('receiptDataUrl' in data) || isBoundedStr(data.receiptDataUrl, 450000)) &&
+      data.status in ['pending', 'accepted', 'rejected'] &&
+      isBoundedStr(data.submittedAt, 64) &&
+      (!('reviewedAt' in data) || isBoundedStr(data.reviewedAt, 64)) &&
+      (!('rejectionReason' in data) || isBoundedStr(data.rejectionReason, 300)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPoolUpi(data, poolId) {
+      return data.keys().hasAll([
+        'id', 'vpa', 'payeeName', 'bankName', 'poolCode', 'active',
+        'dailyLimitInr', 'collectedInr', 'txnCount', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'vpa', 'payeeName', 'bankName', 'poolCode', 'active',
+        'dailyLimitInr', 'collectedInr', 'txnCount', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == poolId &&
+      isNonEmptyStr(data.vpa, 120) &&
+      isNonEmptyStr(data.payeeName, 120) &&
+      isNonEmptyStr(data.bankName, 120) &&
+      isNonEmptyStr(data.poolCode, 40) &&
+      data.active is bool &&
+      data.dailyLimitInr is number && data.dailyLimitInr >= 1000 && data.dailyLimitInr <= 100000000 &&
+      data.collectedInr is number && data.collectedInr >= 0 && data.collectedInr <= 1000000000 &&
+      data.txnCount is number && data.txnCount >= 0 && data.txnCount <= 10000000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['id', 'actor', 'action', 'target', 'timestamp', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'actor', 'action', 'target', 'timestamp', 'createdAt']) &&
+        isValidId(data.id) && data.id == logId &&
+        isNonEmptyStr(data.actor, 120) &&
+        isNonEmptyStr(data.action, 300) &&
+        isNonEmptyStr(data.target, 160) &&
+        isBoundedStr(data.timestamp, 64) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminMember(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) && data.uid == userId &&
+        isNonEmptyStr(data.email, 160) &&
+        data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().accountStatus == 'active' &&
+        incoming().walletFrozen == false &&
+        incoming().walletBalanceInr == 0 &&
+        incoming().usdtBalance == 0 &&
+        incoming().riskTier == 'Standard' &&
+        incoming().firstBuyClaimed == false &&
+        incoming().botBound == false &&
+        incoming().channelJoined == false &&
+        incoming().redeemedPoints == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            existing().accountStatus == 'active' &&
+            incoming().email == existing().email &&
+            incoming().accountStatus == existing().accountStatus &&
+            incoming().walletFrozen == existing().walletFrozen &&
+            incoming().riskTier == existing().riskTier &&
+            (
+              // Action: Update own profile & session network metadata
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'initials', 'phone', 'upiId', 'photoURL',
+                'ipAddress', 'locationLabel', 'ispName', 'deviceInfo',
+                'lastActive', 'updatedAt'
+              ]) ||
+              // Action: Self-service wallet/trade execution when wallet is not frozen
+              (
+                existing().walletFrozen == false &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'walletBalanceInr', 'usdtBalance', 'firstBuyClaimed',
+                  'botBound', 'channelJoined', 'redeemedPoints', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      match /transactions/{txnId} {
+        allow get: if isValidId(userId) && isValidId(txnId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(txnId) &&
+          isValidTransaction(incoming(), userId, txnId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (isOwner(userId) && isUnfrozenActiveUser(userId))
+          );
+        allow update: if isValidId(userId) && isValidId(txnId) &&
+          isValidTransaction(incoming(), userId, txnId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isAdmin() &&
+          existing().status == 'pending' &&
+          incoming().status in ['completed', 'failed'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'subtitle', 'note', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /holdings/{holdingId} {
+        allow get: if isValidId(userId) && isValidId(holdingId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(holdingId) &&
+          isValidHolding(incoming(), userId, holdingId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (isOwner(userId) && isUnfrozenActiveUser(userId))
+          );
+        allow update: if isValidId(userId) && isValidId(holdingId) &&
+          isValidHolding(incoming(), userId, holdingId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isUnfrozenActiveUser(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'investedAmount', 'currentValue', 'units', 'dayChangeAmount', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(holdingId) && (
+          isAdmin() || (isOwner(userId) && isUnfrozenActiveUser(userId))
+        );
+      }
+
+      match /paymentMethods/{pmId} {
+        allow get: if isValidId(userId) && isValidId(pmId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(pmId) &&
+          isValidPaymentMethod(incoming(), userId, pmId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isOwner(userId) && isActiveUserAccount(userId)));
+        allow update: if isValidId(userId) && isValidId(pmId) &&
+          isValidPaymentMethod(incoming(), userId, pmId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isActiveUserAccount(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['isPrimary', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(pmId) && (isAdmin() || (isOwner(userId) && isActiveUserAccount(userId)));
+      }
+
+      match /linkedUpiAccounts/{upiDocId} {
+        allow get: if isValidId(userId) && isValidId(upiDocId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(upiDocId) &&
+          isValidLinkedUpiAccount(incoming(), userId, upiDocId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isOwner(userId) && isActiveUserAccount(userId)));
+        allow update: if isValidId(userId) && isValidId(upiDocId) &&
+          isValidLinkedUpiAccount(incoming(), userId, upiDocId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isActiveUserAccount(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['isDefault', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(upiDocId) && (isAdmin() || (isOwner(userId) && isActiveUserAccount(userId)));
+      }
+
+      match /priceAlerts/{alertId} {
+        allow get: if isValidId(userId) && isValidId(alertId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(alertId) &&
+          isValidPriceAlert(incoming(), userId, alertId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isOwner(userId) && isActiveUserAccount(userId)));
+        allow update: if isValidId(userId) && isValidId(alertId) &&
+          isValidPriceAlert(incoming(), userId, alertId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isActiveUserAccount(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'triggeredAt', 'triggeredValue', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(alertId) && (isAdmin() || (isOwner(userId) && isActiveUserAccount(userId)));
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(userId) && isValidId(notifId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(notifId) &&
+          isValidNotification(incoming(), userId, notifId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isOwner(userId) && isActiveUserAccount(userId)));
+        allow update: if isValidId(userId) && isValidId(notifId) &&
+          isValidNotification(incoming(), userId, notifId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isActiveUserAccount(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(notifId) && (isAdmin() || isOwner(userId));
+      }
+
+      match /referrals/{refId} {
+        allow get: if isValidId(userId) && isValidId(refId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(refId) &&
+          isValidReferral(incoming(), userId, refId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isActiveUserAccount(userId) &&
+              incoming().status == 'invited' &&
+              incoming().pointsAwarded == 50
+            )
+          );
+        allow update: if isValidId(userId) && isValidId(refId) &&
+          isValidReferral(incoming(), userId, refId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'pointsAwarded', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /rewards/{rewardId} {
+        allow get: if isValidId(userId) && isValidId(rewardId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(rewardId) &&
+          isValidReward(incoming(), userId, rewardId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isUnfrozenActiveUser(userId) &&
+              (!(incoming().category in ['First Buy', 'Bind Bot']) || incoming().amountInr == 50)
+            )
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    match /orderRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(requestId) &&
+        isVerifiedUser() &&
+        isValidOrderRequest(incoming(), requestId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isUnfrozenActiveUser(request.auth.uid) &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/transactions/$(incoming().transactionId));
+      allow update: if isValidId(requestId) &&
+        isAdmin() &&
+        isValidOrderRequest(incoming(), requestId) &&
+        existing().status == 'pending' &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().transactionId == existing().transactionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'reviewedAt', 'rejectionReason', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /upiPool/{poolId} {
+      allow get: if isValidId(poolId) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(poolId) &&
+        isAdmin() &&
+        isValidPoolUpi(incoming(), poolId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(poolId) &&
+        isAdmin() &&
+        isValidPoolUpi(incoming(), poolId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'active', 'dailyLimitInr', 'collectedInr', 'txnCount', 'payeeName', 'bankName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(poolId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isAdmin() &&
+        isValidAuditLog(incoming(), logId) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isAdmin() &&
+        isValidAdminMember(incoming(), userId) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,16 +1,21 @@
 import React from 'react';
 import { ArrowDownLeft, ArrowUpRight, TrendingUp } from 'lucide-react';
 import { PortfolioChart } from '../components/PortfolioChart';
-import { PORTFOLIO_SERIES } from '../data/mockData';
+import { PromoShowcaseBanner } from '../components/PromoShowcaseBanner';
 import type { ActiveInvestment } from '../types/bropay';
 import type { PortfolioSummary } from '../utils/finance';
-import { formatCompactCurrency, formatCurrency } from '../utils/finance';
+import {
+  buildPortfolioChartSeries,
+  formatCompactCurrency,
+  formatCurrency,
+} from '../utils/finance';
 
 interface PortfolioScreenProps {
   holdings: ActiveInvestment[];
   summary: PortfolioSummary;
   maskBalances: boolean;
   onExplorePlans: () => void;
+  onOpenReferrals: () => void;
   onRedeemHolding: (holding: ActiveInvestment) => void;
 }
 
@@ -19,9 +24,11 @@ export const PortfolioScreen: React.FC<PortfolioScreenProps> = ({
   summary,
   maskBalances,
   onExplorePlans,
+  onOpenReferrals,
   onRedeemHolding,
 }) => {
   const isPositive = summary.totalPnL >= 0;
+  const chartSeries = buildPortfolioChartSeries(holdings);
 
   return (
     <div className="space-y-6">
@@ -86,12 +93,27 @@ export const PortfolioScreen: React.FC<PortfolioScreenProps> = ({
 
         <div className="lg:col-span-7">
           <PortfolioChart
-            data={PORTFOLIO_SERIES}
+            data={chartSeries}
             liveInvested={summary.totalInvested}
             liveValue={summary.currentValue}
           />
         </div>
       </div>
+
+      {/* Portfolio Wealth & Referral Booster Banner */}
+      <PromoShowcaseBanner
+        testId="portfolio-screen-banner"
+        eyebrow="Wealth & Rewards Booster"
+        highlightBadge="24K Gold + Referrals"
+        title="Grow holdings & redeem referral bonus points"
+        subtitle="Compound across insured 24K digital gold and direct equity baskets, or invite friends to unlock ₹125+ per sign-up."
+        ctaLabel="Claim Referral Bonus"
+        onAction={onOpenReferrals}
+        secondaryLabel="Explore Plans"
+        onSecondaryAction={onExplorePlans}
+        imageSrc="/src/assets/images/banner_gold_bullion_1795453637958.jpg"
+        imageAlt="Stacked 24K gold bullion bars"
+      />
 
       {/* Active Investments List */}
       <section aria-label="Active Investments" className="space-y-3">

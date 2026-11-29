@@ -1,0 +1,1340 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Ban,
+  CheckCircle2,
+  Coins,
+  Eye,
+  Globe,
+  History,
+  Lock,
+  MapPin,
+  Plus,
+  Search,
+  Server,
+  ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
+  Unlock,
+  UserCheck,
+  Users,
+  Wallet,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  applyWalletAdjustment,
+  buildBlockToggleUpdate,
+  computeAdminStats,
+  filterAdminUsers,
+  validateNewPoolUpi,
+  type AdminAuditEntry,
+  type AdminOrderDecisionStatus,
+  type AdminOrderRequest,
+  type AdminUserRecord,
+  type UserAccountStatus,
+} from '../utils/admin';
+import { formatCurrency } from '../utils/finance';
+import { PLATFORM_FEE_PCT } from '../utils/orders';
+import type { PoolUpiAccount } from '../utils/upiCheckout';
+
+type AdminTab = 'orders' | 'users' | 'pool' | 'audit';
+
+interface AdminPanelScreenProps {
+  users: AdminUserRecord[];
+  orders: AdminOrderRequest[];
+  pool: PoolUpiAccount[];
+  auditLog: AdminAuditEntry[];
+  onOrderDecision: (
+    requestId: string,
+    decision: 'accepted' | 'rejected',
+    rejectionReason?: string
+  ) => void;
+  onUpdateUser: (
+    userId: string,
+    updates: Partial<AdminUserRecord>,
+    auditAction: string
+  ) => void;
+  onAdjustUserWallet: (
+    userId: string,
+    mode: 'credit' | 'debit' | 'set',
+    amountInr: number,
+    note: string
+  ) => void;
+  onAdjustUserUsdt: (userId: string, deltaUsdt: number) => void;
+  onAddPoolUpi: (input: {
+    vpa: string;
+    payeeName: string;
+    bankName: string;
+    dailyLimitInr: number;
+  }) => void;
+  onTogglePoolUpi: (poolId: string) => void;
+  onDeletePoolUpi: (poolId: string) => void;
+  onExitAdmin: () => void;
+}
+
+export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
+  users,
+  orders,
+  pool,
+  auditLog,
+  onOrderDecision,
+  onUpdateUser,
+  onAdjustUserWallet,
+  onAdjustUserUsdt,
+  onAddPoolUpi,
+  onTogglePoolUpi,
+  onDeletePoolUpi,
+  onExitAdmin,
+}) => {
+  const [activeTab, setActiveTab] = useState<AdminTab>('orders');
+  const [orderFilter, setOrderFilter] = useState<'all' | AdminOrderDecisionStatus>('all');
+  const [userSearch, setUserSearch] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState<'all' | UserAccountStatus>('all');
+
+  // Modals
+  const [rejectTarget, setRejectTarget] = useState<AdminOrderRequest | null>(null);
+  const [rejectReason, setRejectReason] = useState('UTR not matched in bank statement');
+  const [receiptModalOrder, setReceiptModalOrder] = useState<AdminOrderRequest | null>(null);
+
+  const [managedUserId, setManagedUserId] = useState<string | null>(null);
+  const managedUser = useMemo(
+    () => users.find((u) => u.id === managedUserId) ?? null,
+    [users, managedUserId]
+  );
+
+  // User edit drawer local fields
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editUpiId, setEditUpiId] = useState('');
+  const [editRisk, setEditRisk] = useState<AdminUserRecord['riskTier']>('Standard');
+  const [moderationReason, setModerationReason] = useState('');
+
+  // Wallet adjustment form state
+  const [walletMode, setWalletMode] = useState<'credit' | 'debit' | 'set'>('credit');
+  const [walletAmountStr, setWalletAmountStr] = useState('5000');
+  const [walletNote, setWalletNote] = useState('Admin treasury adjustment');
+  const [walletAdjustError, setWalletAdjustError] = useState('');
+  const [usdtDeltaStr, setUsdtDeltaStr] = useState('50');
+
+  // Pool UPI form state
+  const [newVpa, setNewVpa] = useState('');
+  const [newPayeeName, setNewPayeeName] = useState('');
+  const [newBankName, setNewBankName] = useState('');
+  const [newDailyLimit, setNewDailyLimit] = useState('500000');
+  const [poolFormError, setPoolFormError] = useState('');
+
+  const stats = useMemo(
+    () => computeAdminStats({ users, orders, pool }),
+    [users, orders, pool]
+  );
+
+  const filteredOrders = useMemo(() => {
+    if (orderFilter === 'all') return orders;
+    return orders.filter((o) => o.status === orderFilter);
+  }, [orders, orderFilter]);
+
+  const filteredUsers = useMemo(
+    () => filterAdminUsers(users, userSearch, userStatusFilter),
+    [users, userSearch, userStatusFilter]
+  );
+
+  const handleToggleBlockUser = (u: AdminUserRecord) => {
+    const { updates, auditAction } = buildBlockToggleUpdate(u);
+    onUpdateUser(u.id, updates, auditAction);
+  };
+
+  const openManageUser = (u: AdminUserRecord) => {
+    setManagedUserId(u.id);
+    setEditName(u.name);
+    setEditEmail(u.email);
+    setEditPhone(u.phone);
+    setEditUpiId(u.upiId);
+    setEditRisk(u.riskTier);
+    setModerationReason(u.statusReason ?? '');
+    setWalletAmountStr('5000');
+    setWalletAdjustError('');
+  };
+
+  const handleSaveUserProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!managedUser) return;
+    const initials = editName
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('');
+    onUpdateUser(
+      managedUser.id,
+      {
+        name: editName.trim() || managedUser.name,
+        email: editEmail.trim() || managedUser.email,
+        initials: initials || managedUser.initials,
+        phone: editPhone.trim() || managedUser.phone,
+        upiId: editUpiId.trim() || managedUser.upiId,
+        riskTier: editRisk,
+      },
+      `Updated profile details (${editRisk})`
+    );
+  };
+
+  const handleWalletSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!managedUser) return;
+    const amountNum = Number(walletAmountStr);
+    const check = applyWalletAdjustment({
+      currentBalance: managedUser.walletBalanceInr,
+      mode: walletMode,
+      amount: amountNum,
+    });
+    if (!check.ok) {
+      setWalletAdjustError(check.error ?? 'Invalid amount');
+      return;
+    }
+    setWalletAdjustError('');
+    onAdjustUserWallet(managedUser.id, walletMode, amountNum, walletNote.trim());
+  };
+
+  const handleAddPoolSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const validation = validateNewPoolUpi({
+      vpa: newVpa,
+      payeeName: newPayeeName,
+      bankName: newBankName,
+      existingPool: pool,
+    });
+    if (!validation.valid) {
+      setPoolFormError(validation.error ?? 'Invalid UPI details.');
+      return;
+    }
+    const limitNum = Math.max(50000, Number(newDailyLimit) || 500000);
+    setPoolFormError('');
+    onAddPoolUpi({
+      vpa: newVpa.trim().toLowerCase(),
+      payeeName: newPayeeName.trim(),
+      bankName: newBankName.trim(),
+      dailyLimitInr: limitNum,
+    });
+    setNewVpa('');
+    setNewPayeeName('');
+    setNewBankName('');
+    setNewDailyLimit('500000');
+  };
+
+  const statusColorClass = (status: UserAccountStatus) => {
+    if (status === 'active') return 'text-emerald-400';
+    if (status === 'blocked') return 'text-amber-400';
+    return 'text-red-400';
+  };
+
+  return (
+    <div className="space-y-6 max-w-full overflow-x-hidden" data-testid="admin-panel-screen">
+      {/* Admin Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-neutral-800">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#FFD600]">
+            <ShieldCheck className="w-4 h-4" />
+            <span>BroPay Super Admin Command Center</span>
+          </div>
+          <h1 className="text-2xl font-bold text-white tracking-tight mt-0.5">
+            Admin Control Panel
+          </h1>
+          <p className="text-xs text-neutral-400 mt-0.5">
+            Approve UTR orders, manage user wallets &amp; profiles, inspect IPs/locations, and control UPI pool VPAs
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onExitAdmin}
+          className="min-h-[42px] px-4 rounded-xl bg-[#141414] border border-neutral-800 hover:border-[#FFD600]/45 text-xs font-semibold text-white whitespace-nowrap"
+        >
+          Back to User App
+        </button>
+      </div>
+
+      {/* KPI Metrics Row */}
+      <section aria-label="Admin platform metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-4 rounded-2xl bg-[#141414] border border-[#FFD600]/30">
+          <p className="text-[11px] text-neutral-400">Pending Order Approvals</p>
+          <p
+            className="text-xl sm:text-2xl font-extrabold font-mono text-[#FFD600] tabular-nums mt-1"
+            data-testid="admin-pending-count"
+          >
+            {stats.pendingOrders}
+          </p>
+          <p className="text-[11px] text-neutral-400 mt-0.5">
+            {stats.acceptedOrders} accepted orders
+          </p>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[#141414] border border-neutral-800">
+          <p className="text-[11px] text-neutral-400">Settled Volume &amp; {PLATFORM_FEE_PCT}% Fees</p>
+          <p className="text-xl sm:text-2xl font-extrabold font-mono text-white tabular-nums mt-1">
+            {formatCurrency(stats.acceptedVolumeInr)}
+          </p>
+          <p className="text-[11px] text-emerald-400 font-mono tabular-nums mt-0.5">
+            +{formatCurrency(stats.feeRevenueInr)} fee revenue
+          </p>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[#141414] border border-neutral-800">
+          <p className="text-[11px] text-neutral-400">Registered Users</p>
+          <p className="text-xl sm:text-2xl font-extrabold font-mono text-white tabular-nums mt-1">
+            {users.length}
+          </p>
+          <p className="text-[11px] text-neutral-400 mt-0.5">
+            {stats.activeUsers} active · {stats.restrictedUsers} blocked/banned
+          </p>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[#141414] border border-neutral-800">
+          <p className="text-[11px] text-neutral-400">UPI Treasury Pool</p>
+          <p className="text-xl sm:text-2xl font-extrabold font-mono text-[#FFD600] tabular-nums mt-1">
+            {stats.activePoolUpis}/{stats.totalPoolUpis}
+          </p>
+          <p className="text-[11px] text-neutral-400 mt-0.5">
+            Active clearing UPI nodes
+          </p>
+        </div>
+      </section>
+
+      {/* Admin Workspace Sub-Tabs */}
+      <div
+        role="tablist"
+        aria-label="Admin sections"
+        className="flex flex-wrap items-center gap-2 border-b border-neutral-800 pb-3"
+      >
+        {[
+          { id: 'orders' as const, label: `Order Requests (${stats.pendingOrders} Pending)`, icon: CheckCircle2 },
+          { id: 'users' as const, label: `Users & Wallets (${users.length})`, icon: Users },
+          { id: 'pool' as const, label: `UPI Pool (${pool.length})`, icon: Server },
+          { id: 'audit' as const, label: `Audit Log (${auditLog.length})`, icon: History },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[42px] px-4 rounded-xl text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap ${
+                active
+                  ? 'bg-[#FFD600] text-[#0A0A0A]'
+                  : 'bg-[#141414] border border-neutral-800 text-neutral-300 hover:text-white'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: ORDER APPROVAL QUEUE */}
+      {activeTab === 'orders' && (
+        <section aria-label="Order approval requests" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['all', 'pending', 'accepted', 'rejected'] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setOrderFilter(status)}
+                  className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold capitalize ${
+                    orderFilter === status
+                      ? 'bg-[#FFD600] text-[#0A0A0A]'
+                      : 'bg-[#141414] border border-neutral-800 text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-neutral-400">
+              Review UTR, receipt, user IP/location &amp; pool UPI before settling
+            </p>
+          </div>
+
+          {filteredOrders.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-[#141414] border border-neutral-800 text-center">
+              <p className="text-sm font-bold text-white">No order requests in this queue</p>
+              <p className="text-xs text-neutral-400 mt-1">
+                New 12-digit UTR submissions from the Order desk will appear here automatically.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredOrders.map((req) => {
+                const isPending = req.status === 'pending';
+                const statusColor =
+                  req.status === 'pending'
+                    ? 'text-[#FFD600]'
+                    : req.status === 'accepted'
+                    ? 'text-emerald-400'
+                    : 'text-red-400';
+
+                return (
+                  <article
+                    key={req.id}
+                    data-testid={`admin-order-card-${req.utr}`}
+                    className="p-4 sm:p-5 rounded-2xl bg-[#141414] border border-neutral-800 space-y-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className={`font-extrabold uppercase ${statusColor}`}>
+                            {req.status}
+                          </span>
+                          <span className="text-neutral-600">·</span>
+                          <span className="font-mono font-bold text-white">
+                            {req.order.orderCode}
+                          </span>
+                          <span className="text-neutral-600">·</span>
+                          <span className="font-mono text-neutral-400">
+                            Ref {req.referenceId}
+                          </span>
+                          <span className="text-neutral-600">·</span>
+                          <span className="text-neutral-400">{req.submittedAt}</span>
+                        </div>
+                        <h2 className="text-base font-bold text-white">
+                          {req.order.orderType === 'USDT'
+                            ? `USDT Buy · ${req.order.usdtQty ?? 0} USDT (Paid in INR)`
+                            : `INR Order · ${req.order.planName}`}
+                        </h2>
+                      </div>
+
+                      <div className="text-left sm:text-right">
+                        <p className="text-xl font-extrabold font-mono text-[#FFD600] tabular-nums">
+                          {formatCurrency(req.order.totalPayableInr)}
+                        </p>
+                        <p className="text-[11px] text-neutral-400 font-mono tabular-nums">
+                          Base {formatCurrency(req.order.amount)} + {PLATFORM_FEE_PCT}% fee (
+                          {formatCurrency(req.order.platformFeeInr)})
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Comprehensive User + Payment + IP Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-xs">
+                      <div className="space-y-1 min-w-0">
+                        <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
+                          Buyer &amp; Network Info
+                        </p>
+                        <p className="font-bold text-white truncate">
+                          {req.userName} ({req.userPhone})
+                        </p>
+                        <p className="text-neutral-400 truncate">{req.userEmail}</p>
+                        <p className="font-mono text-neutral-300 flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 text-[#FFD600] shrink-0" />
+                          <span>{req.userIp}</span>
+                        </p>
+                        <p className="text-emerald-400 flex items-center gap-1.5 truncate">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          <span>{req.userLocation}</span>
+                        </p>
+                      </div>
+
+                      <div className="space-y-1 min-w-0">
+                        <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
+                          UPI &amp; Pool Routing
+                        </p>
+                        <p className="font-semibold text-white">
+                          Paid via: <span className="text-[#FFD600]">{req.upiAppName}</span>
+                        </p>
+                        <p className="font-mono font-bold text-white truncate">
+                          Pool UPI: {req.poolUpiVpa}
+                        </p>
+                        <p className="text-neutral-400 truncate">{req.poolBankName}</p>
+                      </div>
+
+                      <div className="space-y-1.5 min-w-0">
+                        <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
+                          12-Digit UTR &amp; Receipt
+                        </p>
+                        <p className="font-mono text-sm font-extrabold text-[#FFD600] tracking-wider">
+                          UTR: {req.utr}
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <span className="text-neutral-300 truncate">{req.receiptFileName}</span>
+                          <button
+                            type="button"
+                            onClick={() => setReceiptModalOrder(req)}
+                            className="min-h-[30px] px-2.5 rounded-lg bg-[#141414] border border-neutral-700 hover:border-[#FFD600] text-[#FFD600] font-semibold inline-flex items-center gap-1 shrink-0"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Receipt</span>
+                          </button>
+                        </div>
+                        {req.rejectionReason && (
+                          <p className="text-red-400">Reason: {req.rejectionReason}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Admin Decision Buttons */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const found = users.find((u) => u.id === req.userId);
+                          if (found) openManageUser(found);
+                        }}
+                        className="min-h-[38px] px-3 rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-[#FFD600]/45 text-xs font-semibold text-neutral-200 inline-flex items-center gap-1.5"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#FFD600]" />
+                        <span>Manage Buyer Profile</span>
+                      </button>
+
+                      {isPending ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRejectTarget(req);
+                              setRejectReason('UTR mismatch or funds not reflected in pool');
+                            }}
+                            aria-label={`Reject order ${req.order.orderCode}`}
+                            className="min-h-[40px] px-4 rounded-xl bg-[#0A0A0A] border border-red-500/40 hover:bg-red-500/15 text-red-400 text-xs font-bold inline-flex items-center gap-1.5"
+                          >
+                            <XCircle className="w-4 h-4" />
+                            <span>Reject Order</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOrderDecision(req.id, 'accepted')}
+                            aria-label={`Accept order ${req.order.orderCode}`}
+                            className="min-h-[40px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1.5"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>Accept Order</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-neutral-400">
+                          Reviewed {req.reviewedAt ?? 'Just now'}
+                        </p>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 2: USERS, WALLETS, IP & LOCATION, BLOCK/UNBLOCK & BAN */}
+      {activeTab === 'users' && (
+        <section aria-label="Users and wallets directory" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[240px] max-w-md">
+              <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Search by email or phone number (or name, IP)..."
+                aria-label="Search users by email or phone number"
+                data-testid="admin-user-search-input"
+                className="w-full min-h-[42px] pl-10 pr-9 rounded-xl bg-[#141414] border border-neutral-800 focus:border-[#FFD600] text-xs text-white outline-none"
+              />
+              {userSearch.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setUserSearch('')}
+                  aria-label="Clear user search"
+                  data-testid="admin-user-search-clear"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 flex items-center justify-center"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['all', 'active', 'blocked', 'banned'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setUserStatusFilter(st)}
+                  data-testid={`admin-user-filter-${st}`}
+                  className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold capitalize whitespace-nowrap ${
+                    userStatusFilter === st
+                      ? 'bg-[#FFD600] text-[#0A0A0A]'
+                      : 'bg-[#141414] border border-neutral-800 text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-xs text-neutral-400">
+            <span data-testid="admin-user-count-summary">
+              Showing {filteredUsers.length} of {users.length} users
+            </span>
+            <span>Individual Block/Unblock freezes or restores account &amp; wallet access</span>
+          </div>
+
+          <div
+            className="rounded-2xl bg-[#141414] border border-neutral-800 overflow-hidden"
+            data-testid="admin-users-table"
+          >
+            {/* Desktop Table Column Header */}
+            <div className="hidden lg:grid lg:grid-cols-12 gap-3 px-4 py-3 bg-[#0E0E10] border-b border-neutral-800 text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
+              <div className="lg:col-span-3">User · Email · Phone</div>
+              <div className="lg:col-span-3">IP &amp; Location</div>
+              <div className="lg:col-span-2">Wallet Balance</div>
+              <div className="lg:col-span-1">Status</div>
+              <div className="lg:col-span-3 text-right">Actions</div>
+            </div>
+
+            {filteredUsers.length === 0 ? (
+              <div className="p-10 text-center space-y-2.5" data-testid="admin-users-empty">
+                <p className="text-sm font-bold text-white">
+                  No users found for &ldquo;{userSearch || userStatusFilter}&rdquo;
+                </p>
+                <p className="text-xs text-neutral-400">
+                  Try another email address, phone number, or clear active status filters.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserSearch('');
+                    setUserStatusFilter('all');
+                  }}
+                  className="min-h-[38px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
+                >
+                  Reset Search &amp; Filters
+                </button>
+              </div>
+            ) : (
+              <div className="divide-y divide-neutral-800">
+                {filteredUsers.map((u) => {
+                  const isBlocked = u.accountStatus === 'blocked';
+                  return (
+                    <article
+                      key={u.id}
+                      data-testid={`admin-user-row-${u.id}`}
+                      className="p-4 grid grid-cols-1 lg:grid-cols-12 lg:items-center gap-3.5 hover:bg-[#19191B] transition-colors"
+                    >
+                      {/* Col 1: User, Email, Phone */}
+                      <div className="lg:col-span-3 flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-[#FFD600] text-[#0A0A0A] font-extrabold text-xs flex items-center justify-center shrink-0">
+                          {u.initials}
+                        </div>
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-bold text-white truncate">
+                              {u.name}
+                            </span>
+                            {u.isPrimarySessionUser && (
+                              <span className="text-[11px] font-bold text-[#FFD600]">
+                                · Live
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-neutral-300 truncate">{u.email}</p>
+                          <p className="text-xs font-mono text-neutral-400 truncate">{u.phone}</p>
+                        </div>
+                      </div>
+
+                      {/* Col 2: IP, Location, UPI */}
+                      <div className="lg:col-span-3 min-w-0 space-y-0.5 text-xs">
+                        <p className="font-mono text-neutral-200 inline-flex items-center gap-1">
+                          <Globe className="w-3.5 h-3.5 text-[#FFD600] shrink-0" />
+                          <span>{u.ipAddress}</span>
+                        </p>
+                        <p className="text-emerald-400 flex items-center gap-1 truncate">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{u.locationLabel}</span>
+                        </p>
+                        <p className="text-[11px] font-mono text-neutral-400 truncate">
+                          UPI: {u.upiId}
+                        </p>
+                        {u.statusReason && (
+                          <p className="text-[11px] text-amber-300 truncate">
+                            Note: {u.statusReason}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Col 3: Wallet Balances */}
+                      <div className="lg:col-span-2">
+                        <p className="text-sm font-extrabold font-mono text-white tabular-nums">
+                          {formatCurrency(u.walletBalanceInr)}
+                        </p>
+                        <p className="text-[11px] font-mono text-[#FFD600] tabular-nums">
+                          {u.usdtBalance.toFixed(2)} USDT · {u.riskTier}
+                        </p>
+                      </div>
+
+                      {/* Col 4: Status */}
+                      <div className="lg:col-span-1 space-y-0.5">
+                        <p
+                          data-testid={`admin-user-status-${u.id}`}
+                          className={`text-xs font-extrabold uppercase ${statusColorClass(u.accountStatus)}`}
+                        >
+                          {u.accountStatus}
+                        </p>
+                        {u.walletFrozen && (
+                          <p className="text-[11px] font-semibold text-amber-400">
+                            Frozen
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Col 5: Actions (Individual Block/Unblock toggle + Manage + Ban/Activate) */}
+                      <div className="lg:col-span-3 flex flex-wrap lg:flex-nowrap items-center lg:justify-end gap-1.5 pt-2 lg:pt-0 border-t lg:border-t-0 border-neutral-800">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBlockUser(u)}
+                          aria-pressed={isBlocked}
+                          aria-label={isBlocked ? `Unblock ${u.name}` : `Block ${u.name}`}
+                          data-testid={`admin-block-toggle-${u.id}`}
+                          className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                            isBlocked
+                              ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-400 hover:bg-emerald-500/25'
+                              : 'bg-amber-500/15 border-amber-500/45 text-amber-300 hover:bg-amber-500/25'
+                          }`}
+                        >
+                          {isBlocked ? (
+                            <>
+                              <Unlock className="w-3.5 h-3.5" />
+                              <span>Unblock</span>
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="w-3.5 h-3.5" />
+                              <span>Block</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openManageUser(u)}
+                          aria-label={`Manage ${u.name}`}
+                          className="min-h-[38px] px-2.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5" />
+                          <span>Manage</span>
+                        </button>
+
+                        {u.accountStatus !== 'banned' ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateUser(
+                                u.id,
+                                {
+                                  accountStatus: 'banned',
+                                  walletFrozen: true,
+                                  statusReason: 'Banned by Super Admin',
+                                },
+                                'Banned account & froze wallet'
+                              )
+                            }
+                            aria-label={`Ban ${u.name}`}
+                            className="min-h-[38px] px-2.5 rounded-xl bg-[#0A0A0A] border border-red-500/40 text-red-400 hover:bg-red-500/15 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>Ban</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateUser(
+                                u.id,
+                                {
+                                  accountStatus: 'active',
+                                  walletFrozen: false,
+                                  statusReason: undefined,
+                                },
+                                'Restored banned account to Active'
+                              )
+                            }
+                            aria-label={`Activate ${u.name}`}
+                            className="min-h-[38px] px-2.5 rounded-xl bg-[#0A0A0A] border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/15 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <UserCheck className="w-3.5 h-3.5" />
+                            <span>Activate</span>
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* TAB 3: UPI POOL MANAGER (ALL 7 USER-ADDED VPAs + CRUD) */}
+      {activeTab === 'pool' && (
+        <section aria-label="UPI pool management" className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-white">
+                Active Clearing Pool ({pool.length} VPAs)
+              </h2>
+              <p className="text-xs text-neutral-400">
+                User QR codes rotate strictly from Active pool VPAs
+              </p>
+            </div>
+
+            {pool.map((p) => (
+              <div
+                key={p.id}
+                data-testid={`pool-upi-row-${p.vpa}`}
+                className="p-4 rounded-2xl bg-[#141414] border border-neutral-800 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className={`font-bold ${p.active ? 'text-emerald-400' : 'text-neutral-500'}`}>
+                      {p.active ? 'ACTIVE' : 'PAUSED'}
+                    </span>
+                    <span className="text-neutral-600">·</span>
+                    <span className="font-mono text-[#FFD600]">{p.poolCode}</span>
+                    <span className="text-neutral-600">·</span>
+                    <span className="text-neutral-400">{p.bankName}</span>
+                  </div>
+                  <p className="text-sm font-mono font-extrabold text-white truncate">
+                    {p.vpa}
+                  </p>
+                  <p className="text-xs text-neutral-400">
+                    {p.payeeName} · Collected {formatCurrency(p.collectedInr)} ({p.txnCount} txns) · Limit {formatCurrency(p.dailyLimitInr)}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onTogglePoolUpi(p.id)}
+                    className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold ${
+                      p.active
+                        ? 'bg-[#0A0A0A] border-neutral-700 text-neutral-200 hover:border-amber-400'
+                        : 'bg-[#FFD600] border-[#FFD600] text-[#0A0A0A]'
+                    }`}
+                  >
+                    {p.active ? 'Pause' : 'Enable'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeletePoolUpi(p.id)}
+                    aria-label={`Delete pool UPI ${p.vpa}`}
+                    disabled={pool.length <= 1}
+                    className="min-h-[38px] min-w-[38px] rounded-xl bg-[#0A0A0A] border border-neutral-800 hover:border-red-500/45 text-neutral-400 hover:text-red-400 disabled:opacity-40 flex items-center justify-center"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <form
+            onSubmit={handleAddPoolSubmit}
+            className="lg:col-span-5 p-5 rounded-2xl bg-[#141414] border border-[#FFD600]/30 space-y-4 h-fit"
+          >
+            <div className="flex items-center gap-2">
+              <Plus className="w-4 h-4 text-[#FFD600]" />
+              <h2 className="text-base font-bold text-white">Add Pool UPI ID</h2>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="pool-vpa-input" className="block text-xs font-semibold text-neutral-300">
+                UPI VPA Address
+              </label>
+              <input
+                id="pool-vpa-input"
+                type="text"
+                value={newVpa}
+                onChange={(e) => setNewVpa(e.target.value)}
+                placeholder="e.g. desk08@okicici"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-xs font-mono text-white outline-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="pool-payee-input" className="block text-xs font-semibold text-neutral-300">
+                Treasury Node / Payee Label
+              </label>
+              <input
+                id="pool-payee-input"
+                type="text"
+                value={newPayeeName}
+                onChange={(e) => setNewPayeeName(e.target.value)}
+                placeholder="e.g. BroPay Treasury Node 08"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-xs text-white outline-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="pool-bank-input" className="block text-xs font-semibold text-neutral-300">
+                Bank / Pool Name
+              </label>
+              <input
+                id="pool-bank-input"
+                type="text"
+                value={newBankName}
+                onChange={(e) => setNewBankName(e.target.value)}
+                placeholder="e.g. ICICI Clearing Pool"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-xs text-white outline-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="pool-limit-input" className="block text-xs font-semibold text-neutral-300">
+                Daily Collection Limit (INR)
+              </label>
+              <input
+                id="pool-limit-input"
+                type="number"
+                min={50000}
+                step={50000}
+                value={newDailyLimit}
+                onChange={(e) => setNewDailyLimit(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 focus:border-[#FFD600] text-xs font-mono text-white outline-none"
+              />
+            </div>
+
+            {poolFormError && (
+              <p className="text-xs text-red-400" role="alert">
+                {poolFormError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="w-full min-h-[46px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add UPI ID to Pool</span>
+            </button>
+          </form>
+        </section>
+      )}
+
+      {/* TAB 4: AUDIT LOG */}
+      {activeTab === 'audit' && (
+        <section aria-label="Admin audit log" className="rounded-2xl bg-[#141414] border border-neutral-800 divide-y divide-neutral-800">
+          {auditLog.length === 0 ? (
+            <div className="p-10 text-center">
+              <p className="text-sm font-bold text-white">No admin audit entries yet</p>
+              <p className="text-xs text-neutral-400 mt-1">
+                Order approvals, wallet updates, and UPI pool actions will be logged here.
+              </p>
+            </div>
+          ) : (
+            auditLog.map((entry) => (
+              <div key={entry.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <p className="font-bold text-white">{entry.action}</p>
+                  <p className="text-neutral-400 mt-0.5">
+                    Target: <span className="text-[#FFD600]">{entry.target}</span> · By {entry.actor}
+                  </p>
+                </div>
+                <span className="font-mono text-neutral-500">{entry.timestamp}</span>
+              </div>
+            ))
+          )}
+        </section>
+      )}
+
+      {/* MODAL: MANAGE USER PROFILE, WALLET & MODERATION */}
+      {managedUser && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="manage-user-title"
+          data-testid="admin-manage-user-modal"
+        >
+          <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-[#141414] border border-[#FFD600]/35 p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-[#FFD600]">
+                  User Control Console · {managedUser.id}
+                </p>
+                <h2 id="manage-user-title" className="text-xl font-bold text-white mt-0.5">
+                  {managedUser.name}
+                </h2>
+                <p className="text-xs text-neutral-400 font-mono mt-0.5">
+                  IP {managedUser.ipAddress} · {managedUser.locationLabel} ({managedUser.ispName})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManagedUserId(null)}
+                aria-label="Close manage user modal"
+                className="min-h-[40px] min-w-[40px] rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800 flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Section A: Account Status & Wallet Freeze */}
+            <div className="p-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white inline-flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-[#FFD600]" />
+                  Account Moderation &amp; Wallet Lock
+                </span>
+                <span className={`text-xs font-bold uppercase ${statusColorClass(managedUser.accountStatus)}`}>
+                  Current: {managedUser.accountStatus} {managedUser.walletFrozen ? '· Frozen' : ''}
+                </span>
+              </div>
+
+              <input
+                type="text"
+                value={moderationReason}
+                onChange={(e) => setModerationReason(e.target.value)}
+                placeholder="Reason / admin remark (optional)"
+                aria-label="Moderation reason"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-xs text-white outline-none"
+              />
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateUser(
+                      managedUser.id,
+                      { accountStatus: 'active', walletFrozen: false, statusReason: undefined },
+                      'Activated user & unfroze wallet'
+                    )
+                  }
+                  className="min-h-[40px] rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-xs font-bold"
+                >
+                  Activate
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateUser(
+                      managedUser.id,
+                      {
+                        accountStatus: 'blocked',
+                        statusReason: moderationReason.trim() || 'Temporarily blocked by Admin',
+                      },
+                      'Blocked user account'
+                    )
+                  }
+                  className="min-h-[40px] rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-400 text-xs font-bold"
+                >
+                  Block User
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateUser(
+                      managedUser.id,
+                      {
+                        accountStatus: 'banned',
+                        walletFrozen: true,
+                        statusReason: moderationReason.trim() || 'Permanently banned by Admin',
+                      },
+                      'Banned user account & froze wallet'
+                    )
+                  }
+                  className="min-h-[40px] rounded-xl bg-red-500/15 border border-red-500/40 text-red-400 text-xs font-bold"
+                >
+                  Ban User
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateUser(
+                      managedUser.id,
+                      { walletFrozen: !managedUser.walletFrozen },
+                      managedUser.walletFrozen ? 'Unfroze user wallet' : 'Froze user wallet'
+                    )
+                  }
+                  className="min-h-[40px] rounded-xl bg-[#141414] border border-neutral-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1"
+                >
+                  {managedUser.walletFrozen ? (
+                    <>
+                      <Unlock className="w-3.5 h-3.5 text-[#FFD600]" />
+                      <span>Unfreeze</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5 text-[#FFD600]" />
+                      <span>Freeze Wallet</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Section B: Wallet INR & USDT Adjustment */}
+            <form
+              onSubmit={handleWalletSubmit}
+              className="p-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white inline-flex items-center gap-1.5">
+                  <Wallet className="w-4 h-4 text-[#FFD600]" />
+                  Manage Wallet Balance
+                </span>
+                <span className="text-xs font-mono text-[#FFD600] font-bold">
+                  INR: {formatCurrency(managedUser.walletBalanceInr)} · USDT: {managedUser.usdtBalance.toFixed(2)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {(['credit', 'debit', 'set'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setWalletMode(m)}
+                    className={`min-h-[38px] rounded-xl text-xs font-bold capitalize ${
+                      walletMode === m
+                        ? 'bg-[#FFD600] text-[#0A0A0A]'
+                        : 'bg-[#141414] border border-neutral-800 text-neutral-300'
+                    }`}
+                  >
+                    {m === 'set' ? 'Set Exact' : `${m} INR`}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={walletAmountStr}
+                  onChange={(e) => setWalletAmountStr(e.target.value)}
+                  aria-label="Wallet INR adjustment amount"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-[#141414] border border-neutral-800 text-xs font-mono font-bold text-white outline-none"
+                />
+                <input
+                  type="text"
+                  value={walletNote}
+                  onChange={(e) => setWalletNote(e.target.value)}
+                  aria-label="Wallet adjustment note"
+                  placeholder="Ledger note"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-[#141414] border border-neutral-800 text-xs text-white outline-none"
+                />
+              </div>
+
+              {walletAdjustError && (
+                <p className="text-xs text-red-400" role="alert">
+                  {walletAdjustError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
+                >
+                  Apply INR Balance Change
+                </button>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    step="any"
+                    value={usdtDeltaStr}
+                    onChange={(e) => setUsdtDeltaStr(e.target.value)}
+                    aria-label="USDT delta"
+                    className="w-20 min-h-[40px] px-2.5 rounded-xl bg-[#141414] border border-neutral-800 text-xs font-mono text-white outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const d = Number(usdtDeltaStr);
+                      if (Number.isFinite(d) && d !== 0) {
+                        onAdjustUserUsdt(managedUser.id, d);
+                      }
+                    }}
+                    className="min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-700 hover:border-[#FFD600] text-xs font-bold text-[#FFD600] inline-flex items-center gap-1"
+                  >
+                    <Coins className="w-3.5 h-3.5" />
+                    <span>+USDT</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            {/* Section C: Edit Full Profile Details */}
+            <form
+              onSubmit={handleSaveUserProfile}
+              className="p-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 space-y-3"
+            >
+              <p className="text-xs font-bold text-white">Edit User Profile</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label htmlFor="admin-edit-name" className="block text-neutral-400 mb-1">Full Name</label>
+                  <input
+                    id="admin-edit-name"
+                    type="text"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="admin-edit-email" className="block text-neutral-400 mb-1">Email</label>
+                  <input
+                    id="admin-edit-email"
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="admin-edit-phone" className="block text-neutral-400 mb-1">Phone</label>
+                  <input
+                    id="admin-edit-phone"
+                    type="text"
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="admin-edit-upi" className="block text-neutral-400 mb-1">Linked UPI ID</label>
+                  <input
+                    id="admin-edit-upi"
+                    type="text"
+                    value={editUpiId}
+                    onChange={(e) => setEditUpiId(e.target.value)}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 font-mono text-white outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="admin-edit-risk" className="block text-neutral-400 mb-1">Risk Tier</label>
+                  <select
+                    id="admin-edit-risk"
+                    value={editRisk}
+                    onChange={(e) => setEditRisk(e.target.value as AdminUserRecord['riskTier'])}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#141414] border border-neutral-800 text-white outline-none"
+                  >
+                    <option value="VIP">VIP</option>
+                    <option value="Standard">Standard</option>
+                    <option value="Watchlist">Watchlist</option>
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="min-h-[42px] px-5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
+              >
+                Save Profile Updates
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: REJECT ORDER REASON */}
+      {rejectTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reject-order-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-[#141414] border border-red-500/40 p-5 space-y-4">
+            <h2 id="reject-order-title" className="text-lg font-bold text-white">
+              Reject Order {rejectTarget.order.orderCode}
+            </h2>
+            <p className="text-xs text-neutral-400">
+              UTR: <span className="font-mono text-white">{rejectTarget.utr}</span> · Amount:{' '}
+              {formatCurrency(rejectTarget.order.totalPayableInr)}
+            </p>
+            <div>
+              <label htmlFor="reject-reason-input" className="block text-xs font-semibold text-neutral-300 mb-1">
+                Rejection Reason
+              </label>
+              <input
+                id="reject-reason-input"
+                type="text"
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-xs text-white outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectTarget(null)}
+                className="min-h-[42px] px-4 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-xs font-semibold text-neutral-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = rejectTarget;
+                  setRejectTarget(null);
+                  onOrderDecision(target.id, 'rejected', rejectReason.trim() || 'Rejected by Admin');
+                }}
+                className="min-h-[42px] px-4 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-bold"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: RECEIPT PREVIEW */}
+      {receiptModalOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="receipt-preview-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-[#141414] border border-[#FFD600]/35 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 id="receipt-preview-title" className="text-base font-bold text-white">
+                Payment Receipt · {receiptModalOrder.order.orderCode}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setReceiptModalOrder(null)}
+                aria-label="Close receipt preview"
+                className="min-h-[36px] min-w-[36px] rounded-xl text-neutral-400 hover:text-white flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {receiptModalOrder.receiptDataUrl ? (
+              <img
+                src={receiptModalOrder.receiptDataUrl}
+                alt={`Uploaded receipt for UTR ${receiptModalOrder.utr}`}
+                className="w-full max-h-72 object-contain rounded-xl bg-[#0A0A0A] border border-neutral-800"
+              />
+            ) : (
+              <div className="p-6 rounded-xl bg-[#0A0A0A] border border-neutral-800 text-center space-y-2">
+                <p className="text-xs font-mono text-[#FFD600]">
+                  {receiptModalOrder.receiptFileName}
+                </p>
+                <p className="text-xs text-neutral-400">
+                  UTR {receiptModalOrder.utr} · {receiptModalOrder.upiAppName} → {receiptModalOrder.poolUpiVpa}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

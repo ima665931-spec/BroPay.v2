@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildPortfolioChartSeries,
   calculateReturns,
   computePortfolioSummary,
   filterTransactions,
@@ -160,4 +161,28 @@ test('filterTransactions filters by category and search text', () => {
 test('formatCurrency masks sensitive numbers when masked is true', () => {
   assert.equal(formatCurrency(24850, true), '₹ ••••••');
   assert.match(formatCurrency(24850, false), /24,850\.00/);
+});
+
+test('buildPortfolioChartSeries builds chart points dynamically from active holdings', () => {
+  assert.deepEqual(buildPortfolioChartSeries([]), []);
+
+  const single = buildPortfolioChartSeries([
+    {
+      id: 'h1',
+      planId: 'p1',
+      planName: 'Gold Vault',
+      category: 'Digital Gold',
+      investedAmount: 5000,
+      currentValue: 5400,
+      roiPct: 12,
+      startDate: '23 Nov 2026',
+      maturityDate: '24M Term',
+      dayChangeAmount: 400,
+      risk: 'Low',
+    },
+  ]);
+  assert.equal(single.length, 2);
+  assert.equal(single[0].label, 'Start');
+  assert.equal(single[1].invested, 5000);
+  assert.equal(single[1].value, 5400);
 });

@@ -206,3 +206,43 @@ export function generateTxnRef(): string {
   const randomDigits = Math.floor(10000000 + Math.random() * 90000000);
   return `BP${randomDigits}`;
 }
+
+export interface PortfolioChartPoint {
+  label: string;
+  invested: number;
+  value: number;
+}
+
+export function buildPortfolioChartSeries(
+  holdings: ActiveInvestment[]
+): PortfolioChartPoint[] {
+  if (holdings.length === 0) {
+    return [];
+  }
+
+  let runningInvested = 0;
+  let runningValue = 0;
+  const points: PortfolioChartPoint[] = [];
+
+  holdings.forEach((h, idx) => {
+    runningInvested = Math.round((runningInvested + h.investedAmount) * 100) / 100;
+    runningValue = Math.round((runningValue + h.currentValue) * 100) / 100;
+    const shortLabel =
+      h.startDate.split(' ').slice(0, 2).join(' ') || `Order ${idx + 1}`;
+    points.push({
+      label: shortLabel,
+      invested: runningInvested,
+      value: runningValue,
+    });
+  });
+
+  if (points.length === 1) {
+    return [
+      { label: 'Start', invested: 0, value: 0 },
+      points[0],
+    ];
+  }
+
+  return points;
+}
+
