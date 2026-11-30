@@ -228,7 +228,8 @@ export function generateLiveOrder(
   seq: number,
   plans: InvestmentPlan[],
   seedFloat: number = Math.random(),
-  config?: Partial<OrderFeedConfig>
+  config?: Partial<OrderFeedConfig>,
+  forceOrderType?: OrderCurrencyType
 ): LiveOrder {
   const cfg = sanitizeOrderFeedConfig(config);
   const safePlans = plans.length > 0 ? plans : [];
@@ -237,7 +238,12 @@ export function generateLiveOrder(
   const codeNum = 1000 + ((seq * 137 + Math.floor(seedFloat * 8999)) % 9000);
   const orderCode = `ORD-${codeNum}`;
 
-  const isUsdtOrder = (seq * 5 + Math.floor(seedFloat * 13)) % 5 < 2;
+  const isUsdtOrder =
+    forceOrderType === 'USDT'
+      ? true
+      : forceOrderType === 'INR'
+      ? false
+      : (seq * 5 + Math.floor(seedFloat * 13)) % 5 < 2;
 
   if (isUsdtOrder) {
     const buyRate = Math.max(1, USDT_MARKET_PRICE_INR - USDT_DISCOUNT_INR);
@@ -363,13 +369,14 @@ export function generateLiveOrder(
 export function createInitialLiveOrders(
   plans: InvestmentPlan[],
   count: number = ORDER_WINDOW_SIZE,
-  config?: Partial<OrderFeedConfig>
+  config?: Partial<OrderFeedConfig>,
+  forceOrderType?: OrderCurrencyType
 ): LiveOrder[] {
   const cfg = sanitizeOrderFeedConfig({ ...config, visibleOrderCount: count });
   const list: LiveOrder[] = [];
   for (let i = 0; i < cfg.visibleOrderCount; i++) {
     const seed = ((i * 37 + 13) % 97) / 97;
-    const order = generateLiveOrder(i + 1, plans, seed, cfg);
+    const order = generateLiveOrder(i + 1, plans, seed, cfg, forceOrderType);
     list.push({ ...order, ageSeconds: i });
   }
   return list;
@@ -382,6 +389,7 @@ export function tickLiveOrderFeed(params: {
   targetCount?: number;
   seedFloat?: number;
   config?: Partial<OrderFeedConfig>;
+  forceOrderType?: OrderCurrencyType;
 }): {
   orders: LiveOrder[];
   vanishedIds: string[];
@@ -451,7 +459,9 @@ export function tickLiveOrderFeed(params: {
 
   for (let i = 0; i < needed; i++) {
     const itemSeed = ((seed * 1000 + i * 29 + seqCursor * 13) % 991) / 991;
-    addedOrders.push(generateLiveOrder(seqCursor, params.plans, itemSeed, cfg));
+    addedOrders.push(
+      generateLiveOrder(seqCursor, params.plans, itemSeed, cfg, params.forceOrderType)
+    );
     seqCursor++;
   }
 

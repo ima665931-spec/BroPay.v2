@@ -1,54 +1,35 @@
 import React, { useState } from 'react';
-import { Check, Copy, FolderTree, Smartphone, Terminal, X } from 'lucide-react';
-import { BroPayLogo } from './BroPayLogo';
+import {
+  Check,
+  Copy,
+  Download,
+  FolderTree,
+  Smartphone,
+  Terminal,
+  X,
+} from 'lucide-react';
 
 interface ExpoBlueprintModalProps {
   onClose: () => void;
 }
 
-const EXPO_TREE = `expo-app/
-├── App.tsx                       # SafeAreaProvider, Auth + Wallet context & RootNavigator
-├── app.json                      # Android package com.bropay.wallet, splash & adaptive icon
-├── eas.json                      # EAS Build profile ("buildType": "apk")
-├── package.json                  # Expo SDK 52, LocalAuthentication, Navigation, AuthSession
-└── src/
-    ├── constants/
-    │   ├── theme.ts              # #FFD600 Primary, #0A0A0A Background, #141414 Cards
-    │   └── catalog.ts            # Plans, Onboarding slides & FAQ catalog
-    ├── services/
-    │   ├── biometricAuth.ts      # Expo LocalAuthentication (Face ID / Fingerprint)
-    │   ├── firebaseAuth.ts       # Expo AuthSession + Firebase Google Credential setup
-    │   └── walletStore.tsx       # Stateful Wallet, Portfolio, Alerts & Biometric Lock
-    ├── navigation/
-    │   ├── RootNavigator.tsx     # Splash -> Onboarding -> Auth -> MainTabs + Stack screens
-    │   └── MainTabs.tsx          # Bottom Tabs: Home, Order, Portfolio, Wallet, Profile (gated)
-    ├── components/
-    │   ├── BiometricLockGate.tsx # Face ID / Fingerprint gate & AppState auto-relock
-    │   ├── BroPayLogo.tsx        # Yellow + Black Vector SVG Logo
-    │   ├── PlanCard.tsx          # Investment Plan card with ROI, duration, risk
-    │   ├── ReturnsCalculator.tsx # Interactive Lumpsum & SIP returns engine
-    │   └── TransactionRow.tsx    # Reusable ledger item
-    └── screens/
-        ├── SplashScreen.tsx
-        ├── OnboardingScreen.tsx
-        ├── AuthScreen.tsx
-        ├── HomeScreen.tsx
-        ├── WalletScreen.tsx
-        ├── OrderScreen.tsx       # 1-second live sliding order feed + plans & alerts
-        ├── PlanDetailScreen.tsx
-        ├── PortfolioScreen.tsx
-        ├── ProfileScreen.tsx
-        ├── NotificationsScreen.tsx
-        ├── TransactionDetailScreen.tsx
-        └── StatusResultScreen.tsx`;
+const CAPACITOR_STRUCTURE = `BroPay Android APK (Capacitor + Full Web Features)
+├── capacitor.config.ts                     # com.bropay.wallet · HTTPS WebView + Google Auth
+├── android/
+│   ├── app/src/main/AndroidManifest.xml    # UPI app intents (GPay, PhonePe, Paytm, BHIM)
+│   └── app/src/main/res/mipmap-*/          # Generated BroPay Gold + Obsidian APK icons
+├── assets/
+│   ├── icon-only.png (1024x1024)           # High-res launcher icon
+│   └── splash.png (2732x2732)              # #FFD600 branded splash screen
+└── .github/workflows/build-android-apk.yml # Auto-builds BroPay-Android.apk on push`;
 
-const EAS_COMMAND = `cd expo-app && npm install && npx eas-cli build -p android --profile preview`;
+const LOCAL_APK_COMMAND = `npm install && npm run build && npx cap sync android && cd android && ./gradlew assembleDebug`;
 
 export const ExpoBlueprintModal: React.FC<ExpoBlueprintModalProps> = ({ onClose }) => {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
-    navigator.clipboard?.writeText(EAS_COMMAND);
+    navigator.clipboard?.writeText(LOCAL_APK_COMMAND);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   };
@@ -60,57 +41,73 @@ export const ExpoBlueprintModal: React.FC<ExpoBlueprintModalProps> = ({ onClose 
       aria-modal="true"
       aria-labelledby="expo-blueprint-title"
     >
-      <div className="w-full max-w-2xl rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 max-h-[88vh] overflow-y-auto space-y-6">
+      <div className="w-full max-w-2xl rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 max-h-[88vh] overflow-y-auto space-y-5">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Smartphone className="w-5 h-5 text-amber-600" />
             <h2 id="expo-blueprint-title" className="text-lg font-bold text-neutral-950">
-              Expo Mobile Project &amp; APK Build Guide
+              BroPay Android APK &amp; Auto-Build Guide
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Expo guide"
+            aria-label="Close Android APK guide"
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Logo Concept */}
+        {/* Generated BroPay APK Icon Preview */}
         <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 flex flex-col sm:flex-row items-start sm:items-center gap-4">
-          <BroPayLogo size="lg" showWordmark={false} />
+          <img
+            src="/src/assets/images/bropay_apk_icon_1796054197583.jpg"
+            alt="BroPay Android APK launcher icon"
+            className="w-16 h-16 rounded-2xl border border-amber-300 shadow-xs object-cover shrink-0"
+          />
           <div>
             <h3 className="text-sm font-bold text-neutral-950">
-              BroPay Logo Concept (Yellow + Black)
+              BroPay Official Android APK Icon (Adaptive + Round)
             </h3>
             <p className="text-xs text-neutral-600 mt-1 leading-relaxed">
-              A rounded-square vault tile in #FFD600 housing a bold geometric &ldquo;B&rdquo;
-              cutout in #0A0A0A with an angled upper-right growth wedge—communicating
-              instant wallet liquidity and upward compounding returns at 24px or 512px
-              Play Store icon scale.
+              Full-bleed #FFD600 gold icon with geometric obsidian &ldquo;B&rdquo; and upward
+              growth cut, pre-rendered across all Android mipmap densities (mdpi to xxxhdpi)
+              along with branded splash screens.
             </p>
           </div>
+        </div>
+
+        {/* GitHub Actions 1-Click APK Download */}
+        <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+            <Download className="w-4 h-4 text-amber-700" />
+            <span>How to Download Your Ready-to-Install APK (100% Web Features)</span>
+          </div>
+          <ol className="list-decimal list-inside text-xs text-neutral-700 space-y-1 leading-relaxed">
+            <li>Push this project to your GitHub repository (<span className="font-mono font-semibold">main</span> branch).</li>
+            <li>Open your GitHub repo &rarr; <strong>Actions</strong> &rarr; <strong>Build BroPay Android APK</strong>.</li>
+            <li>Download the <strong>BroPay-Android-APK</strong> artifact (<span className="font-mono font-semibold">BroPay-Android.apk</span>) and install it on Android.</li>
+          </ol>
         </div>
 
         {/* Folder Structure */}
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-neutral-700 mb-2">
             <FolderTree className="w-4 h-4 text-amber-600" />
-            <span>Included Expo Managed Workflow Structure (/expo-app)</span>
+            <span>Android APK Project &amp; CI Workflow Structure</span>
           </div>
           <pre className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-mono text-neutral-800 overflow-x-auto leading-relaxed">
-            {EXPO_TREE}
+            {CAPACITOR_STRUCTURE}
           </pre>
         </div>
 
-        {/* EAS APK Build */}
+        {/* Local Gradle Build Command */}
         <div>
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-neutral-700">
               <Terminal className="w-4 h-4 text-amber-600" />
-              <span>Build Android APK via EAS</span>
+              <span>Optional: Build APK Locally (Android Studio / JDK 21)</span>
             </div>
             <button
               type="button"
@@ -122,7 +119,7 @@ export const ExpoBlueprintModal: React.FC<ExpoBlueprintModalProps> = ({ onClose 
             </button>
           </div>
           <pre className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-mono text-amber-700 overflow-x-auto">
-            {EAS_COMMAND}
+            {LOCAL_APK_COMMAND}
           </pre>
         </div>
       </div>

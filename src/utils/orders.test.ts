@@ -191,3 +191,41 @@ test('createInitialLiveOrders and tickLiveOrderFeed obey admin count and amount 
     );
   }
 });
+
+test('createInitialLiveOrders and tickLiveOrderFeed respect forceOrderType INR and USDT', () => {
+  const cfg = {
+    visibleOrderCount: 10,
+    minOrderAmountInr: 500,
+    maxOrderAmountInr: 125000,
+    pointDiscountEnabled: false,
+  };
+  const inrInitial = createInitialLiveOrders(INVESTMENT_PLANS, 10, cfg, 'INR');
+  assert.equal(inrInitial.length, 10);
+  assert.ok(inrInitial.every((o) => o.orderType === 'INR'));
+
+  const inrTicked = tickLiveOrderFeed({
+    currentOrders: inrInitial,
+    plans: INVESTMENT_PLANS,
+    nextSeq: 50,
+    targetCount: 10,
+    config: cfg,
+    forceOrderType: 'INR',
+  });
+  assert.equal(inrTicked.orders.length, 10);
+  assert.ok(inrTicked.orders.every((o) => o.orderType === 'INR'));
+
+  const usdtInitial = createInitialLiveOrders(INVESTMENT_PLANS, 6, cfg, 'USDT');
+  assert.equal(usdtInitial.length, 6);
+  assert.ok(usdtInitial.every((o) => o.orderType === 'USDT'));
+
+  const usdtTicked = tickLiveOrderFeed({
+    currentOrders: usdtInitial,
+    plans: INVESTMENT_PLANS,
+    nextSeq: 80,
+    targetCount: 6,
+    config: cfg,
+    forceOrderType: 'USDT',
+  });
+  assert.equal(usdtTicked.orders.length, 6);
+  assert.ok(usdtTicked.orders.every((o) => o.orderType === 'USDT'));
+});
