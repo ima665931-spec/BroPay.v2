@@ -114,9 +114,9 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
             <Gift className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-neutral-950">Refer &amp; Earn Bonus Points</h2>
+            <h2 className="text-lg font-bold text-neutral-950">Refer &amp; Earn Rewards</h2>
             <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
-              Earn +50 pts on every invite and +200 pts when your friend joins BroPay. Redeem 100 pts = ₹50 wallet cash.
+              Earn ₹17 + 0.7% when a referred friend completes their 1st buy order, plus 0.7% on every future buy order. Friends unlock a ₹30 Newbie Bonus on their 1st order.
             </p>
           </div>
         </div>
@@ -288,27 +288,31 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
                 <div
                   key={ref.id}
                   data-testid="referral-row"
-                  className="px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                  className="px-4 py-3 flex items-center justify-between gap-3 overflow-hidden"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-neutral-950 truncate">
                       {ref.friendName}
                     </p>
-                    <p className="text-xs text-neutral-500 truncate">
-                      {ref.friendEmail} · {ref.createdAt}
-                    </p>
+                    <div className="flex items-center gap-1.5 text-xs text-neutral-500 mt-0.5 min-w-0">
+                      <span className="truncate min-w-0">{ref.friendEmail}</span>
+                      <span className="shrink-0 text-neutral-300" aria-hidden="true">·</span>
+                      <span className="tabular-nums whitespace-nowrap shrink-0">
+                        {ref.createdAt}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-2.5 shrink-0">
                     <div className="text-right">
                       <p
-                        className={`text-xs font-bold ${
+                        className={`text-xs font-bold whitespace-nowrap ${
                           ref.status === 'joined' ? 'text-amber-700' : 'text-emerald-600'
                         }`}
                       >
                         {ref.status === 'joined' ? 'Joined' : 'Invited'}
                       </p>
-                      <p className="text-xs font-mono text-neutral-950 tabular-nums">
+                      <p className="text-xs font-mono font-semibold text-neutral-950 tabular-nums whitespace-nowrap">
                         +{ref.pointsAwarded} pts
                       </p>
                     </div>
@@ -322,7 +326,7 @@ export const ReferAndEarnSection: React.FC<ReferAndEarnSectionProps> = ({
                             `${ref.friendName} joined BroPay! +200 bonus points credited.`
                           );
                         }}
-                        className="min-h-[36px] px-3 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-amber-700"
+                        className="min-h-[36px] px-3 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-amber-700 whitespace-nowrap shrink-0"
                       >
                         Mark Joined (+200)
                       </button>

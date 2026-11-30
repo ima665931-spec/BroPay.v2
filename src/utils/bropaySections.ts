@@ -1,6 +1,7 @@
 import type { Transaction } from '../types/bropay';
 import type { LiveOrder } from './orders';
-import { PLATFORM_FEE_PCT } from './orders';
+import { ORDER_COMMISSION_PCT } from './orders';
+import { NEWBIE_FIRST_ORDER_BONUS_INR } from './referrals';
 
 export type OrderSortDirection = 'low-to-high' | 'high-to-low';
 export type OrderSizeTier = 'all' | 'small' | 'medium' | 'large';
@@ -17,7 +18,13 @@ export interface LinkedUpiAccount {
 export interface RewardHistoryEntry {
   id: string;
   title: string;
-  category: 'First Buy' | 'Bind Bot' | 'Trading Reward' | 'Sell Reward' | 'Team Reward';
+  category:
+    | 'First Buy'
+    | 'Bind Bot'
+    | 'Trading Reward'
+    | 'Sell Reward'
+    | 'Team Reward'
+    | 'Referral Bonus';
   amountInr: number;
   timestamp: string;
 }
@@ -101,8 +108,8 @@ export function computeOrderRewardAndQuota(
   firstBuyBonusInr: number;
   quotaTotalInr: number;
 } {
-  const rewardInr = Math.round(amountInr * (PLATFORM_FEE_PCT / 100) * 100) / 100;
-  const firstBuyBonusInr = firstBuyEligible ? 50 : 0;
+  const rewardInr = Math.round(amountInr * (ORDER_COMMISSION_PCT / 100) * 100) / 100;
+  const firstBuyBonusInr = firstBuyEligible ? NEWBIE_FIRST_ORDER_BONUS_INR : 0;
   const quotaTotalInr = Math.round((amountInr + rewardInr + firstBuyBonusInr) * 100) / 100;
   return { rewardInr, firstBuyBonusInr, quotaTotalInr };
 }

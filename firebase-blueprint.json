@@ -31,6 +31,12 @@
         "channelJoined": { "type": "boolean" },
         "redeemedPoints": { "type": "number" },
         "lastP2pRef": { "type": "string", "maxLength": 128 },
+        "dailyWithdrawalCountLimit": { "type": "number" },
+        "dailyWithdrawalAmountLimit": { "type": "number" },
+        "referredByUserId": { "type": "string", "maxLength": 128 },
+        "referredByCode": { "type": "string", "maxLength": 40 },
+        "referralFirstOrderRewarded": { "type": "boolean" },
+        "lastReferralRef": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -80,6 +86,10 @@
         "paymentMethod": { "type": "string", "maxLength": 120 },
         "counterparty": { "type": "string", "maxLength": 160 },
         "note": { "type": "string", "maxLength": 300 },
+        "orderCode": { "type": "string", "maxLength": 40 },
+        "utr": { "type": "string", "maxLength": 16 },
+        "feeInr": { "type": "number" },
+        "categoryTag": { "type": "string", "maxLength": 60 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -234,7 +244,7 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 1, "maxLength": 160 },
-        "category": { "type": "string", "enum": ["First Buy", "Bind Bot", "Trading Reward", "Sell Reward", "Team Reward"] },
+        "category": { "type": "string", "enum": ["First Buy", "Bind Bot", "Trading Reward", "Sell Reward", "Team Reward", "Referral Bonus"] },
         "amountInr": { "type": "number" },
         "timestamp": { "type": "string", "maxLength": 64 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -459,6 +469,59 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Platform-wide Admin settings such as live order feed count, INR amount range, and Point System toggle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visibleOrderCount": { "type": "number" },
+        "minOrderAmountInr": { "type": "number" },
+        "maxOrderAmountInr": { "type": "number" },
+        "pointDiscountEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "visibleOrderCount", "minOrderAmountInr", "maxOrderAmountInr", "updatedAt"]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Key-value referral code lookup mapping a code to its owner userId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "code", "displayName", "createdAt", "updatedAt"]
+    },
+    "ReferralPayout": {
+      "title": "ReferralPayout",
+      "description": "Atomic referral commission payout created when a referred user completes an order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "buyerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "referrerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderCode": { "type": "string", "maxLength": 40 },
+        "orderAmountInr": { "type": "number" },
+        "flatBonusInr": { "type": "number" },
+        "percentCommissionInr": { "type": "number" },
+        "totalCommissionInr": { "type": "number" },
+        "isFirstOrder": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "referenceId", "buyerId", "buyerName", "referrerId", "orderCode",
+        "orderAmountInr", "flatBonusInr", "percentCommissionInr", "totalCommissionInr",
+        "isFirstOrder", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -525,6 +588,18 @@
     "/p2pTransfers/{transferId}": {
       "schema": { "$ref": "#/entities/P2PTransfer" },
       "description": "Atomic verified P2P transfers visible to sender, recipient, and admins."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Admin-managed platform configuration documents."
+    },
+    "/referralCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "Non-listable referral code lookup index."
+    },
+    "/referralPayouts/{payoutId}": {
+      "schema": { "$ref": "#/entities/ReferralPayout" },
+      "description": "Atomic referral commission payout ledger visible to buyer, referrer, and admins."
     }
   }
 }

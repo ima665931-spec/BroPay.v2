@@ -38,42 +38,57 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
     }
   };
 
+  const statusColorClass =
+    transaction.status === 'completed'
+      ? 'text-emerald-600'
+      : transaction.status === 'pending'
+      ? 'text-amber-700'
+      : 'text-red-600';
+
   return (
     <button
       type="button"
       onClick={() => onSelect(transaction)}
       aria-label={`View transaction ${transaction.title} ${formatCurrency(transaction.amount, masked)}`}
-      className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-neutral-50 transition-colors border-b border-neutral-200 last:border-b-0"
+      className="w-full min-h-[56px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-neutral-50 transition-colors border-b border-neutral-200 last:border-b-0 overflow-hidden"
     >
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
         <div className="w-9 h-9 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-center shrink-0">
           {renderIcon()}
         </div>
-        <div className="min-w-0">
-          <p className="text-xs sm:text-sm font-semibold text-neutral-950 truncate">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs sm:text-sm font-bold text-neutral-950 truncate leading-snug">
             {transaction.title}
           </p>
-          <p className="text-[11px] text-neutral-500 truncate mt-0.5">
-            {transaction.subtitle} · {transaction.timestamp}
-          </p>
+          <div className="flex items-center gap-1.5 min-w-0 mt-0.5 text-[11px] text-neutral-500 leading-tight">
+            <span className="truncate min-w-0">{transaction.subtitle}</span>
+            <span aria-hidden="true" className="text-neutral-300 shrink-0">
+              ·
+            </span>
+            <span className="tabular-nums whitespace-nowrap shrink-0">
+              {transaction.timestamp}
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         <div className="text-right">
           <p
-            className={`text-sm font-bold font-mono tabular-nums ${
+            className={`text-xs sm:text-sm font-extrabold font-mono tabular-nums whitespace-nowrap leading-snug ${
               isPositive ? 'text-emerald-600' : 'text-neutral-950'
             }`}
           >
             {isPositive ? '+' : ''}
             {formatCurrency(transaction.amount, masked)}
           </p>
-          <p className="text-[11px] text-neutral-500 capitalize">
+          <p
+            className={`text-[10px] sm:text-[11px] font-semibold capitalize whitespace-nowrap leading-tight mt-0.5 ${statusColorClass}`}
+          >
             {transaction.status}
           </p>
         </div>
-        <ChevronRight className="w-4 h-4 text-neutral-400" />
+        <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
       </div>
     </button>
   );

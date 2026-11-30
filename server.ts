@@ -5,17 +5,20 @@ import { fileURLToPath } from 'node:url';
 import { INVESTMENT_PLANS } from './src/data/catalog.ts';
 import { resolveLocationFromIp } from './src/utils/admin.ts';
 import {
+  DEFAULT_ORDER_FEED_CONFIG,
   ORDER_WINDOW_SIZE,
   USDT_MARKET_PRICE_INR,
   calculateOrderFeeBreakdown,
   calculateUsdtBuyQuote,
   createInitialLiveOrders,
   filterLiveOrders,
+  sanitizeOrderFeedConfig,
   tickLiveOrderFeed,
   type LiveOrder,
   type LiveOrderFilter,
   type LiveOrderSide,
   type OrderCurrencyFilter,
+  type OrderFeedConfig,
 } from './src/utils/orders.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -26,10 +29,12 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '6mb' }));
 
-  // Backend-managed live 1-second order stream
+  // Backend-managed live 1-second order stream with admin-configurable bounds
+  let orderFeedConfig: OrderFeedConfig = { ...DEFAULT_ORDER_FEED_CONFIG };
   let liveOrders: LiveOrder[] = createInitialLiveOrders(
     INVESTMENT_PLANS,
-    ORDER_WINDOW_SIZE
+    orderFeedConfig.visibleOrderCount,
+    orderFeedConfig
   );
   let nextSeq = ORDER_WINDOW_SIZE + 1;
   const sseClients = new Set<express.Response>();
@@ -51,7 +56,8 @@ async function startServer() {
       currentOrders: liveOrders,
       plans: INVESTMENT_PLANS,
       nextSeq,
-      targetCount: ORDER_WINDOW_SIZE,
+      targetCount: orderFeedConfig.visibleOrderCount,
+      config: orderFeedConfig,
     });
     liveOrders = result.orders;
     nextSeq = result.nextSeq;
@@ -114,6 +120,22 @@ async function startServer() {
     });
   });
 
+  app.get('/api/orders/config', (_req, res) => {
+    res.json({ config: orderFeedConfig });
+  });
+
+  app.post('/api/orders/config', (req, res) => {
+    orderFeedConfig = sanitizeOrderFeedConfig(req.body);
+    liveOrders = createInitialLiveOrders(
+      INVESTMENT_PLANS,
+      orderFeedConfig.visibleOrderCount,
+      orderFeedConfig
+    );
+    nextSeq += orderFeedConfig.visibleOrderCount + 1;
+    broadcastOrders();
+    res.json({ config: orderFeedConfig, orders: liveOrders });
+  });
+
   app.post('/api/orders', (req, res) => {
     const { planId, amount, side, traderHandle, orderType, usdtQty, utr, upiApp, poolUpiId } =
       req.body ?? {};
@@ -137,13 +159,16 @@ async function startServer() {
         res.status(400).json({ error: 'Valid positive USDT quantity is required.' });
         return;
       }
+      const orderCode = `ORD-${codeNum}`;
       const quote = calculateUsdtBuyQuote({
         usdtQty: numericQty,
         marketRateInr: USDT_MARKET_PRICE_INR,
+        pointDiscountEnabled: orderFeedConfig.pointDiscountEnabled,
+        seedKey: orderCode,
       });
       const createdOrder: LiveOrder = {
         id: `ord-${seq}-${codeNum}`,
-        orderCode: `ORD-${codeNum}`,
+        orderCode,
         orderType: 'USDT',
         planId: 'plan-usdt-buy',
         planName: `USDT Buy (${quote.usdtQty} USDT · ₹${quote.discountInr}/USDT Off)`,
@@ -151,7 +176,9 @@ async function startServer() {
         category: 'USDT',
         side: 'BUY',
         amount: quote.subtotalInr,
-        platformFeeInr: quote.platformFeeInr,
+        platformFeeInr: 0,
+        pointDiscountInr: quote.pointDiscountInr,
+        commissionInr: quote.commissionInr,
         totalPayableInr: quote.totalPayableInr,
         usdtQty: quote.usdtQty,
         usdtMarketRateInr: quote.marketRateInr,
@@ -160,7 +187,10 @@ async function startServer() {
         traderHandle: resolvedHandle,
         ageSeconds: 0,
       };
-      liveOrders = [createdOrder, ...liveOrders].slice(0, ORDER_WINDOW_SIZE);
+      liveOrders = [createdOrder, ...liveOrders].slice(
+        0,
+        orderFeedConfig.visibleOrderCount
+      );
       broadcastOrders();
       res.status(201).json({
         order: createdOrder,
@@ -180,11 +210,15 @@ async function startServer() {
       INVESTMENT_PLANS[0];
     const validSide: LiveOrderSide =
       side === 'SELL' || side === 'SIP' ? side : 'BUY';
-    const fee = calculateOrderFeeBreakdown(numericAmount);
+    const orderCode = `ORD-${codeNum}`;
+    const fee = calculateOrderFeeBreakdown(numericAmount, {
+      pointDiscountEnabled: orderFeedConfig.pointDiscountEnabled,
+      seedKey: orderCode,
+    });
 
     const createdOrder: LiveOrder = {
       id: `ord-${seq}-${codeNum}`,
-      orderCode: `ORD-${codeNum}`,
+      orderCode,
       orderType: 'INR',
       planId: plan.id,
       planName: plan.name,
@@ -192,14 +226,19 @@ async function startServer() {
       category: plan.category,
       side: validSide,
       amount: fee.baseAmountInr,
-      platformFeeInr: fee.platformFeeInr,
+      platformFeeInr: 0,
+      pointDiscountInr: fee.pointDiscountInr,
+      commissionInr: fee.commissionInr,
       totalPayableInr: fee.totalPayableInr,
       roiPct: plan.roiPct,
       traderHandle: resolvedHandle,
       ageSeconds: 0,
     };
 
-    liveOrders = [createdOrder, ...liveOrders].slice(0, ORDER_WINDOW_SIZE);
+    liveOrders = [createdOrder, ...liveOrders].slice(
+      0,
+      orderFeedConfig.visibleOrderCount
+    );
     broadcastOrders();
     res.status(201).json({ order: createdOrder });
   });

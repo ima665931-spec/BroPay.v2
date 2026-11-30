@@ -64,7 +64,7 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-bold text-neutral-950 truncate">BroPay Robot</p>
-                <p className="text-xs text-neutral-500">
+                <p className="text-xs text-neutral-500 truncate">
                   Bot · {botBound ? '₹50 Reward Claimed' : 'Bind for +₹50 bonus'}
                 </p>
               </div>
@@ -92,7 +92,7 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-bold text-neutral-950 truncate">BroPay Official</p>
-                <p className="text-xs text-neutral-500">Channel · Live Rates &amp; Alerts</p>
+                <p className="text-xs text-neutral-500 truncate">Channel · Live Rates &amp; Alerts</p>
               </div>
             </div>
             <button
@@ -117,7 +117,7 @@ export const ServiceBotModal: React.FC<ServiceBotModalProps> = ({
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-bold text-neutral-950 truncate">Customer Service</p>
-                <p className="text-xs text-neutral-500">Service · UTR &amp; Settlement Desk</p>
+                <p className="text-xs text-neutral-500 truncate">Service · UTR &amp; Settlement Desk</p>
               </div>
             </div>
             <button
@@ -242,16 +242,16 @@ export const OrderCheckModal: React.FC<OrderCheckModalProps> = ({ orders, onClos
             matches.map((item) => (
               <div
                 key={item.id}
-                className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 text-xs"
+                className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 text-xs overflow-hidden"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-neutral-950">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-mono font-bold text-neutral-950 truncate min-w-0">
                       {item.order.orderCode}
                     </span>
-                    <span className="text-neutral-400">·</span>
+                    <span aria-hidden="true" className="text-neutral-300 shrink-0">·</span>
                     <span
-                      className={`font-bold uppercase ${
+                      className={`font-bold uppercase text-[10px] whitespace-nowrap shrink-0 ${
                         item.status === 'accepted'
                           ? 'text-emerald-600'
                           : item.status === 'rejected'
@@ -262,13 +262,18 @@ export const OrderCheckModal: React.FC<OrderCheckModalProps> = ({ orders, onClos
                       {item.status}
                     </span>
                   </div>
-                  <p className="font-mono text-neutral-500 mt-0.5 truncate">
+                  <p className="font-mono text-[11px] text-neutral-500 mt-0.5 truncate">
                     UTR: {item.utr} · {item.upiAppName}
                   </p>
                 </div>
-                <span className="font-mono font-bold text-amber-700 shrink-0">
-                  {formatCurrency(item.order.totalPayableInr)}
-                </span>
+                <div className="text-right shrink-0">
+                  <p className="font-mono font-extrabold text-amber-700 tabular-nums whitespace-nowrap">
+                    {formatCurrency(item.order.totalPayableInr)}
+                  </p>
+                  <p className="text-[10px] text-neutral-500 tabular-nums whitespace-nowrap mt-0.5">
+                    {item.submittedAt}
+                  </p>
+                </div>
               </div>
             ))
           )}

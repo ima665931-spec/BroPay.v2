@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
+  Bell,
   CheckCircle2,
   Coins,
   Eye,
@@ -10,11 +11,13 @@ import {
   MapPin,
   Plus,
   Search,
+  Send,
   Server,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
+  TrendingUp,
   Unlock,
   UserCheck,
   Users,
@@ -23,6 +26,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  BANNED_ACCOUNT_MESSAGE,
+  RESTRICTED_ACCOUNT_MESSAGE,
   applyWalletAdjustment,
   buildBlockToggleUpdate,
   computeAdminStats,
@@ -36,10 +41,26 @@ import {
   type UserAccountStatus,
 } from '../utils/admin';
 import { formatCurrency } from '../utils/finance';
-import { PLATFORM_FEE_PCT } from '../utils/orders';
+import {
+  DEFAULT_ORDER_FEED_CONFIG,
+  ORDER_COMMISSION_PCT,
+  sanitizeOrderFeedConfig,
+  type OrderFeedConfig,
+} from '../utils/orders';
+import {
+  DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
+  DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
+} from '../utils/withdrawal';
 import type { PoolUpiAccount } from '../utils/upiCheckout';
 
-type AdminTab = 'orders' | 'withdrawals' | 'users' | 'pool' | 'audit';
+type AdminTab =
+  | 'orders'
+  | 'withdrawals'
+  | 'users'
+  | 'notifications'
+  | 'orderFeed'
+  | 'pool'
+  | 'audit';
 
 interface AdminPanelScreenProps {
   users: AdminUserRecord[];
@@ -47,6 +68,7 @@ interface AdminPanelScreenProps {
   withdrawals: AdminWithdrawalRequest[];
   pool: PoolUpiAccount[];
   auditLog: AdminAuditEntry[];
+  orderFeedConfig?: OrderFeedConfig;
   onOrderDecision: (
     requestId: string,
     decision: 'accepted' | 'rejected',
@@ -77,6 +99,14 @@ interface AdminPanelScreenProps {
   }) => void;
   onTogglePoolUpi: (poolId: string) => void;
   onDeletePoolUpi: (poolId: string) => void;
+  onSendNotification?: (input: {
+    targetMode: 'all' | 'user';
+    targetUserId?: string;
+    category: 'wallet' | 'investment' | 'security' | 'promo';
+    title: string;
+    message: string;
+  }) => Promise<void> | void;
+  onSaveOrderFeedConfig?: (config: OrderFeedConfig) => Promise<void> | void;
   onExitAdmin: () => void;
 }
 
@@ -86,6 +116,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   withdrawals,
   pool,
   auditLog,
+  orderFeedConfig,
   onOrderDecision,
   onWithdrawalDecision,
   onUpdateUser,
@@ -94,6 +125,8 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   onAddPoolUpi,
   onTogglePoolUpi,
   onDeletePoolUpi,
+  onSendNotification,
+  onSaveOrderFeedConfig,
   onExitAdmin,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('orders');
@@ -124,6 +157,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   const [editPhone, setEditPhone] = useState('');
   const [editUpiId, setEditUpiId] = useState('');
   const [editRisk, setEditRisk] = useState<AdminUserRecord['riskTier']>('Standard');
+  const [editDailyCountLimit, setEditDailyCountLimit] = useState(
+    String(DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT)
+  );
+  const [editDailyAmountLimit, setEditDailyAmountLimit] = useState(
+    String(DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT)
+  );
   const [moderationReason, setModerationReason] = useState('');
 
   // Wallet adjustment form state
@@ -139,6 +178,44 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   const [newBankName, setNewBankName] = useState('');
   const [newDailyLimit, setNewDailyLimit] = useState('500000');
   const [poolFormError, setPoolFormError] = useState('');
+
+  // Notifications composer state
+  const [notifTargetMode, setNotifTargetMode] = useState<'all' | 'user'>('all');
+  const [notifTargetUserId, setNotifTargetUserId] = useState('');
+  const [notifCategory, setNotifCategory] = useState<
+    'wallet' | 'investment' | 'security' | 'promo'
+  >('promo');
+  const [notifTitle, setNotifTitle] = useState('');
+  const [notifMessage, setNotifMessage] = useState('');
+  const [notifSending, setNotifSending] = useState(false);
+  const [notifFeedback, setNotifFeedback] = useState('');
+
+  // Order Feed settings state
+  const effectiveFeedConfig = useMemo(
+    () => sanitizeOrderFeedConfig(orderFeedConfig ?? DEFAULT_ORDER_FEED_CONFIG),
+    [orderFeedConfig]
+  );
+  const [feedCountStr, setFeedCountStr] = useState(() =>
+    String(effectiveFeedConfig.visibleOrderCount)
+  );
+  const [feedMinStr, setFeedMinStr] = useState(() =>
+    String(effectiveFeedConfig.minOrderAmountInr)
+  );
+  const [feedMaxStr, setFeedMaxStr] = useState(() =>
+    String(effectiveFeedConfig.maxOrderAmountInr)
+  );
+  const [feedPointDiscountEnabled, setFeedPointDiscountEnabled] = useState<boolean>(
+    Boolean(effectiveFeedConfig.pointDiscountEnabled)
+  );
+  const [feedSaving, setFeedSaving] = useState(false);
+  const [feedFeedback, setFeedFeedback] = useState('');
+
+  useEffect(() => {
+    setFeedCountStr(String(effectiveFeedConfig.visibleOrderCount));
+    setFeedMinStr(String(effectiveFeedConfig.minOrderAmountInr));
+    setFeedMaxStr(String(effectiveFeedConfig.maxOrderAmountInr));
+    setFeedPointDiscountEnabled(Boolean(effectiveFeedConfig.pointDiscountEnabled));
+  }, [effectiveFeedConfig]);
 
   const stats = useMemo(
     () => computeAdminStats({ users, orders, withdrawals, pool }),
@@ -172,6 +249,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     setEditPhone(u.phone);
     setEditUpiId(u.upiId);
     setEditRisk(u.riskTier);
+    setEditDailyCountLimit(
+      String(u.dailyWithdrawalCountLimit ?? DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT)
+    );
+    setEditDailyAmountLimit(
+      String(u.dailyWithdrawalAmountLimit ?? DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT)
+    );
     setModerationReason(u.statusReason ?? '');
     setWalletAmountStr('5000');
     setWalletAdjustError('');
@@ -186,6 +269,20 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       .slice(0, 2)
       .map((p) => p[0]?.toUpperCase() ?? '')
       .join('');
+    const parsedCount = Math.min(
+      100,
+      Math.max(
+        1,
+        Math.round(Number(editDailyCountLimit) || DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT)
+      )
+    );
+    const parsedAmt = Math.min(
+      10000000,
+      Math.max(
+        100,
+        Math.round(Number(editDailyAmountLimit) || DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT)
+      )
+    );
     onUpdateUser(
       managedUser.id,
       {
@@ -195,8 +292,10 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
         phone: editPhone.trim() || managedUser.phone,
         upiId: editUpiId.trim() || managedUser.upiId,
         riskTier: editRisk,
+        dailyWithdrawalCountLimit: parsedCount,
+        dailyWithdrawalAmountLimit: parsedAmt,
       },
-      `Updated profile details (${editRisk})`
+      `Updated profile & daily payout limits (${parsedCount}/day, ₹${parsedAmt.toLocaleString('en-IN')})`
     );
   };
 
@@ -241,6 +340,120 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     setNewPayeeName('');
     setNewBankName('');
     setNewDailyLimit('500000');
+  };
+
+  const handleNotificationSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSendNotification) return;
+    const cleanTitle = notifTitle.trim();
+    const cleanMessage = notifMessage.trim();
+    if (!cleanTitle || !cleanMessage) {
+      setNotifFeedback('Please provide both a notification title and message.');
+      return;
+    }
+    const chosenUserId = notifTargetUserId || users[0]?.id;
+    if (notifTargetMode === 'user' && !chosenUserId) {
+      setNotifFeedback('Please select a target user.');
+      return;
+    }
+    setNotifSending(true);
+    setNotifFeedback('');
+    try {
+      await onSendNotification({
+        targetMode: notifTargetMode,
+        targetUserId: notifTargetMode === 'user' ? chosenUserId : undefined,
+        category: notifCategory,
+        title: cleanTitle,
+        message: cleanMessage,
+      });
+      setNotifTitle('');
+      setNotifMessage('');
+      setNotifFeedback(
+        notifTargetMode === 'all'
+          ? `Broadcast notification sent to ${users.length} users.`
+          : 'Targeted notification sent to user.'
+      );
+    } catch {
+      setNotifFeedback('Failed to deliver notification. Please retry.');
+    } finally {
+      setNotifSending(false);
+    }
+  };
+
+  const handleOrderFeedSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveOrderFeedConfig) return;
+    const countVal = Number(feedCountStr);
+    const minVal = Number(feedMinStr);
+    const maxVal = Number(feedMaxStr);
+    if (
+      !Number.isFinite(countVal) ||
+      !Number.isFinite(minVal) ||
+      !Number.isFinite(maxVal) ||
+      countVal < 1 ||
+      minVal < 100 ||
+      maxVal < minVal
+    ) {
+      setFeedFeedback('Check values: min order must be >= ₹100 and <= max order.');
+      return;
+    }
+    const sanitized = sanitizeOrderFeedConfig({
+      visibleOrderCount: countVal,
+      minOrderAmountInr: minVal,
+      maxOrderAmountInr: maxVal,
+      pointDiscountEnabled: feedPointDiscountEnabled,
+    });
+    setFeedSaving(true);
+    setFeedFeedback('');
+    try {
+      await onSaveOrderFeedConfig(sanitized);
+      setFeedFeedback(
+        `Saved: ${sanitized.visibleOrderCount} orders · ₹${sanitized.minOrderAmountInr.toLocaleString('en-IN')}–₹${sanitized.maxOrderAmountInr.toLocaleString('en-IN')} · Point System ${sanitized.pointDiscountEnabled ? 'ON (₹0.01–₹0.10 off)' : 'OFF'}.`
+      );
+    } catch {
+      setFeedFeedback('Could not update live order feed settings.');
+    } finally {
+      setFeedSaving(false);
+    }
+  };
+
+  const handleTogglePointSystem = async () => {
+    if (!onSaveOrderFeedConfig || feedSaving) return;
+    const nextEnabled = !feedPointDiscountEnabled;
+    setFeedPointDiscountEnabled(nextEnabled);
+    const countVal = Number(feedCountStr);
+    const minVal = Number(feedMinStr);
+    const maxVal = Number(feedMaxStr);
+    const sanitized = sanitizeOrderFeedConfig({
+      visibleOrderCount:
+        Number.isFinite(countVal) && countVal >= 1
+          ? countVal
+          : effectiveFeedConfig.visibleOrderCount,
+      minOrderAmountInr:
+        Number.isFinite(minVal) && minVal >= 100
+          ? minVal
+          : effectiveFeedConfig.minOrderAmountInr,
+      maxOrderAmountInr:
+        Number.isFinite(maxVal) && maxVal >= (Number.isFinite(minVal) ? minVal : 100)
+          ? maxVal
+          : effectiveFeedConfig.maxOrderAmountInr,
+      pointDiscountEnabled: nextEnabled,
+    });
+    setFeedSaving(true);
+    setFeedFeedback('');
+    try {
+      await onSaveOrderFeedConfig(sanitized);
+      setFeedFeedback(
+        nextEnabled
+          ? 'Point System turned ON: ₹0.01–₹0.10 reward applied on paying screens app-wide.'
+          : 'Point System turned OFF: exact order amount shown on paying screens.'
+      );
+    } catch {
+      setFeedPointDiscountEnabled(!nextEnabled);
+      setFeedFeedback('Could not update Point System toggle.');
+    } finally {
+      setFeedSaving(false);
+    }
   };
 
   const statusColorClass = (status: UserAccountStatus) => {
@@ -291,12 +504,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
         </div>
 
         <div className="p-3 rounded-xl bg-white border border-neutral-200 shadow-xs">
-          <p className="text-[11px] text-neutral-500">Settled Volume &amp; {PLATFORM_FEE_PCT}% Fees</p>
+          <p className="text-[11px] text-neutral-500">Settled Volume &amp; {ORDER_COMMISSION_PCT}% Commission</p>
           <p className="text-lg sm:text-xl font-extrabold font-mono text-neutral-950 tabular-nums mt-0.5">
             {formatCurrency(stats.acceptedVolumeInr)}
           </p>
           <p className="text-[11px] text-emerald-600 font-mono font-semibold tabular-nums mt-0.5">
-            +{formatCurrency(stats.feeRevenueInr)} fee revenue
+            +{formatCurrency(stats.commissionPaidInr)} user commission
           </p>
         </div>
 
@@ -331,6 +544,8 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
           { id: 'orders' as const, label: `Order Requests (${stats.pendingOrders} Pending)`, icon: CheckCircle2 },
           { id: 'withdrawals' as const, label: `Withdrawals (${stats.pendingWithdrawals} Pending)`, icon: Wallet },
           { id: 'users' as const, label: `Users & Wallets (${users.length})`, icon: Users },
+          { id: 'notifications' as const, label: 'Notifications', icon: Bell },
+          { id: 'orderFeed' as const, label: 'Order Feed', icon: TrendingUp },
           { id: 'pool' as const, label: `UPI Pool (${pool.length})`, icon: Server },
           { id: 'audit' as const, label: `Audit Log (${auditLog.length})`, icon: History },
         ].map((tab) => {
@@ -403,45 +618,46 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   <article
                     key={req.id}
                     data-testid={`admin-order-card-${req.utr}`}
-                    className="p-3.5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-2.5"
+                    className="p-3.5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-2.5 overflow-hidden"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-0.5 min-w-0">
+                      <div className="space-y-0.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className={`font-extrabold uppercase ${statusColor}`}>
+                          <span className={`font-extrabold uppercase whitespace-nowrap ${statusColor}`}>
                             {req.status}
                           </span>
                           <span className="text-neutral-300">·</span>
-                          <span className="font-mono font-bold text-neutral-950">
+                          <span className="font-mono font-bold text-neutral-950 whitespace-nowrap">
                             {req.order.orderCode}
                           </span>
                           <span className="text-neutral-300">·</span>
-                          <span className="font-mono text-neutral-500">
+                          <span className="font-mono text-neutral-500 whitespace-nowrap">
                             Ref {req.referenceId}
                           </span>
                           <span className="text-neutral-300">·</span>
-                          <span className="text-neutral-500">{req.submittedAt}</span>
+                          <span className="text-neutral-500 tabular-nums whitespace-nowrap">
+                            {req.submittedAt}
+                          </span>
                         </div>
-                        <h2 className="text-sm sm:text-base font-bold text-neutral-950">
+                        <h2 className="text-sm sm:text-base font-bold text-neutral-950 truncate">
                           {req.order.orderType === 'USDT'
                             ? `USDT Buy · ${req.order.usdtQty ?? 0} USDT (Paid in INR)`
                             : `INR Order · ${req.order.planName}`}
                         </h2>
                       </div>
 
-                      <div className="text-left sm:text-right">
-                        <p className="text-lg font-extrabold font-mono text-amber-700 tabular-nums">
+                      <div className="text-left sm:text-right shrink-0">
+                        <p className="text-lg font-extrabold font-mono text-amber-700 tabular-nums whitespace-nowrap">
                           {formatCurrency(req.order.totalPayableInr)}
                         </p>
-                        <p className="text-[11px] text-neutral-500 font-mono tabular-nums">
-                          Base {formatCurrency(req.order.amount)} + {PLATFORM_FEE_PCT}% fee (
-                          {formatCurrency(req.order.platformFeeInr)})
+                        <p className="text-[11px] text-neutral-500 font-mono tabular-nums whitespace-nowrap">
+                          Order {formatCurrency(req.order.amount)} · +{ORDER_COMMISSION_PCT}% commission
                         </p>
                       </div>
                     </div>
 
                     {/* Comprehensive User + Payment + IP Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs overflow-hidden">
                       <div className="space-y-1 min-w-0">
                         <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
                           Buyer &amp; Network Info
@@ -450,13 +666,13 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           {req.userName} ({req.userPhone})
                         </p>
                         <p className="text-neutral-500 truncate">{req.userEmail}</p>
-                        <p className="font-mono text-neutral-700 flex items-center gap-1.5">
+                        <p className="font-mono text-neutral-700 flex items-center gap-1.5 min-w-0">
                           <Globe className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          <span>{req.userIp}</span>
+                          <span className="truncate">{req.userIp}</span>
                         </p>
-                        <p className="text-emerald-600 flex items-center gap-1.5 truncate">
+                        <p className="text-emerald-600 flex items-center gap-1.5 min-w-0">
                           <MapPin className="w-3.5 h-3.5 shrink-0" />
-                          <span>{req.userLocation}</span>
+                          <span className="truncate">{req.userLocation}</span>
                         </p>
                       </div>
 
@@ -464,7 +680,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                         <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
                           UPI &amp; Pool Routing
                         </p>
-                        <p className="font-semibold text-neutral-950">
+                        <p className="font-semibold text-neutral-950 truncate">
                           Paid via: <span className="text-amber-700">{req.upiAppName}</span>
                         </p>
                         <p className="font-mono font-bold text-neutral-950 truncate">
@@ -477,11 +693,11 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                         <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
                           12-Digit UTR &amp; Receipt
                         </p>
-                        <p className="font-mono text-sm font-extrabold text-amber-700 tracking-wider">
+                        <p className="font-mono text-sm font-extrabold text-amber-700 tracking-wider truncate tabular-nums">
                           UTR: {req.utr}
                         </p>
-                        <div className="flex items-center gap-2">
-                          <span className="text-neutral-700 truncate">{req.receiptFileName}</span>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-neutral-700 truncate flex-1 min-w-0">{req.receiptFileName}</span>
                           <button
                             type="button"
                             onClick={() => setReceiptModalOrder(req)}
@@ -492,7 +708,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           </button>
                         </div>
                         {req.rejectionReason && (
-                          <p className="text-red-600">Reason: {req.rejectionReason}</p>
+                          <p className="text-red-600 truncate">Reason: {req.rejectionReason}</p>
                         )}
                       </div>
                     </div>
@@ -596,12 +812,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   <article
                     key={req.id}
                     data-testid={`admin-withdraw-card-${req.referenceId}`}
-                    className="p-3.5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-2.5"
+                    className="p-3.5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-2.5 overflow-hidden"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-0.5 min-w-0">
+                      <div className="space-y-0.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className={`font-extrabold uppercase ${statusColor}`}>
+                          <span className={`font-extrabold uppercase whitespace-nowrap ${statusColor}`}>
                             {req.status === 'accepted'
                               ? 'success'
                               : req.status === 'rejected'
@@ -609,28 +825,30 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                               : 'pending'}
                           </span>
                           <span className="text-neutral-300">·</span>
-                          <span className="font-mono font-bold text-neutral-950">
+                          <span className="font-mono font-bold text-neutral-950 whitespace-nowrap">
                             Ref {req.referenceId}
                           </span>
                           <span className="text-neutral-300">·</span>
-                          <span className="text-neutral-500">{req.submittedAt}</span>
+                          <span className="text-neutral-500 tabular-nums whitespace-nowrap">
+                            {req.submittedAt}
+                          </span>
                         </div>
-                        <h2 className="text-sm sm:text-base font-bold text-neutral-950">
+                        <h2 className="text-sm sm:text-base font-bold text-neutral-950 truncate">
                           Withdrawal Payout · {req.methodLabel}
                         </h2>
                       </div>
 
-                      <div className="text-left sm:text-right">
-                        <p className="text-lg font-extrabold font-mono text-amber-700 tabular-nums">
+                      <div className="text-left sm:text-right shrink-0">
+                        <p className="text-lg font-extrabold font-mono text-amber-700 tabular-nums whitespace-nowrap">
                           {formatCurrency(req.amount)}
                         </p>
-                        <p className="text-[11px] text-neutral-500 uppercase font-semibold">
+                        <p className="text-[11px] text-neutral-500 uppercase font-semibold whitespace-nowrap">
                           Primary {req.methodKind}
                         </p>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs overflow-hidden">
                       <div className="space-y-1 min-w-0">
                         <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
                           Member &amp; Network Info
@@ -639,10 +857,10 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           {req.userName} ({req.userPhone || 'No phone'})
                         </p>
                         <p className="text-neutral-500 truncate">{req.userEmail}</p>
-                        <p className="font-mono text-neutral-700 flex items-center gap-1.5">
+                        <p className="font-mono text-neutral-700 flex items-center gap-1.5 min-w-0">
                           <Globe className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          <span>{req.userIp}</span>
-                          <span className="text-neutral-400">·</span>
+                          <span className="truncate">{req.userIp}</span>
+                          <span className="text-neutral-400 shrink-0">·</span>
                           <span className="text-emerald-600 truncate">{req.userLocation}</span>
                         </p>
                       </div>
@@ -658,7 +876,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           {req.methodIdentifier}
                         </p>
                         {req.rejectionReason && (
-                          <p className="text-red-600">Reason: {req.rejectionReason}</p>
+                          <p className="text-red-600 truncate">Reason: {req.rejectionReason}</p>
                         )}
                       </div>
                     </div>
@@ -833,11 +1051,11 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
 
                       {/* Col 2: IP, Location, UPI */}
                       <div className="lg:col-span-3 min-w-0 space-y-0.5 text-xs">
-                        <p className="font-mono text-neutral-800 inline-flex items-center gap-1">
+                        <p className="font-mono text-neutral-800 flex items-center gap-1 min-w-0">
                           <Globe className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          <span>{u.ipAddress}</span>
+                          <span className="truncate">{u.ipAddress}</span>
                         </p>
-                        <p className="text-emerald-600 flex items-center gap-1 truncate">
+                        <p className="text-emerald-600 flex items-center gap-1 min-w-0">
                           <MapPin className="w-3.5 h-3.5 shrink-0" />
                           <span className="truncate">{u.locationLabel}</span>
                         </p>
@@ -851,26 +1069,29 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                         )}
                       </div>
 
-                      {/* Col 3: Wallet Balances */}
-                      <div className="lg:col-span-2">
-                        <p className="text-sm font-extrabold font-mono text-neutral-950 tabular-nums">
+                      {/* Col 3: Wallet Balances & Daily Payout Limit */}
+                      <div className="lg:col-span-2 min-w-0">
+                        <p className="text-sm font-extrabold font-mono text-neutral-950 tabular-nums truncate">
                           {formatCurrency(u.walletBalanceInr)}
                         </p>
-                        <p className="text-[11px] font-mono font-semibold text-amber-700 tabular-nums">
+                        <p className="text-[11px] font-mono font-semibold text-amber-700 tabular-nums truncate">
                           {u.usdtBalance.toFixed(2)} USDT · {u.riskTier}
+                        </p>
+                        <p className="text-[10px] font-mono text-neutral-500 tabular-nums truncate">
+                          Limit: {u.dailyWithdrawalCountLimit ?? DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT}/day · ₹{(u.dailyWithdrawalAmountLimit ?? DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT).toLocaleString('en-IN')}
                         </p>
                       </div>
 
                       {/* Col 4: Status */}
-                      <div className="lg:col-span-1 space-y-0.5">
+                      <div className="lg:col-span-1 space-y-0.5 min-w-0">
                         <p
                           data-testid={`admin-user-status-${u.id}`}
-                          className={`text-xs font-extrabold uppercase ${statusColorClass(u.accountStatus)}`}
+                          className={`text-xs font-extrabold uppercase whitespace-nowrap ${statusColorClass(u.accountStatus)}`}
                         >
                           {u.accountStatus}
                         </p>
                         {u.walletFrozen && (
-                          <p className="text-[11px] font-semibold text-amber-700">
+                          <p className="text-[11px] font-semibold text-amber-700 whitespace-nowrap">
                             Frozen
                           </p>
                         )}
@@ -922,7 +1143,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                                 {
                                   accountStatus: 'banned',
                                   walletFrozen: true,
-                                  statusReason: 'Banned by Super Admin',
+                                  statusReason: BANNED_ACCOUNT_MESSAGE,
                                 },
                                 'Banned account & froze wallet'
                               )
@@ -964,6 +1185,376 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
         </section>
       )}
 
+      {/* TAB: BROADCAST & TARGETED NOTIFICATIONS */}
+      {activeTab === 'notifications' && (
+        <section
+          aria-label="Send user notifications"
+          data-testid="admin-notifications-tab"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-5"
+        >
+          <form
+            onSubmit={handleNotificationSubmit}
+            className="lg:col-span-7 p-5 rounded-2xl bg-white border border-amber-300/80 shadow-xs space-y-4"
+          >
+            <div className="flex items-center gap-2">
+              <Bell className="w-4 h-4 text-amber-600" />
+              <h2 className="text-base font-bold text-neutral-950">
+                Push Notification Center
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setNotifTargetMode('all')}
+                data-testid="notif-target-all-btn"
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-bold border transition-colors ${
+                  notifTargetMode === 'all'
+                    ? 'bg-[#FFD600] border-[#FFD600] text-[#0A0A0A]'
+                    : 'bg-neutral-50 border-neutral-200 text-neutral-700'
+                }`}
+              >
+                All Users ({users.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifTargetMode('user');
+                  if (!notifTargetUserId && users[0]) {
+                    setNotifTargetUserId(users[0].id);
+                  }
+                }}
+                data-testid="notif-target-user-btn"
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-bold border transition-colors ${
+                  notifTargetMode === 'user'
+                    ? 'bg-[#FFD600] border-[#FFD600] text-[#0A0A0A]'
+                    : 'bg-neutral-50 border-neutral-200 text-neutral-700'
+                }`}
+              >
+                Specific User
+              </button>
+            </div>
+
+            {notifTargetMode === 'user' && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="admin-notif-user"
+                  className="block text-xs font-semibold text-neutral-700"
+                >
+                  Select Recipient
+                </label>
+                <select
+                  id="admin-notif-user"
+                  value={notifTargetUserId || users[0]?.id || ''}
+                  onChange={(e) => setNotifTargetUserId(e.target.value)}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xs text-neutral-950 outline-none"
+                >
+                  {users.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} · {u.email} ({u.phone || 'No Phone'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="admin-notif-category"
+                className="block text-xs font-semibold text-neutral-700"
+              >
+                Category
+              </label>
+              <select
+                id="admin-notif-category"
+                value={notifCategory}
+                onChange={(e) =>
+                  setNotifCategory(
+                    e.target.value as 'wallet' | 'investment' | 'security' | 'promo'
+                  )
+                }
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xs text-neutral-950 outline-none"
+              >
+                <option value="promo">Promo &amp; Platform Announcement</option>
+                <option value="wallet">Wallet &amp; Payout Update</option>
+                <option value="investment">Order &amp; Market Alert</option>
+                <option value="security">Security Notice</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="admin-notif-title"
+                className="block text-xs font-semibold text-neutral-700"
+              >
+                Notification Title
+              </label>
+              <input
+                id="admin-notif-title"
+                type="text"
+                maxLength={160}
+                value={notifTitle}
+                onChange={(e) => setNotifTitle(e.target.value)}
+                placeholder="e.g. Weekend 0% Fee Payout Window Live"
+                data-testid="admin-notif-title-input"
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xs text-neutral-950 outline-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="admin-notif-message"
+                className="block text-xs font-semibold text-neutral-700"
+              >
+                Message Body
+              </label>
+              <textarea
+                id="admin-notif-message"
+                rows={3}
+                maxLength={500}
+                value={notifMessage}
+                onChange={(e) => setNotifMessage(e.target.value)}
+                placeholder="Write a clear message that will appear in user notifications..."
+                data-testid="admin-notif-message-input"
+                className="w-full p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xs text-neutral-950 outline-none resize-none"
+              />
+            </div>
+
+            {notifFeedback && (
+              <p
+                role="status"
+                className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900"
+              >
+                {notifFeedback}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={notifSending}
+              data-testid="admin-send-notif-btn"
+              className="w-full min-h-[46px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:opacity-50 text-[#0A0A0A] text-xs font-extrabold inline-flex items-center justify-center gap-2"
+            >
+              <Send className="w-4 h-4" />
+              <span>
+                {notifSending
+                  ? 'Delivering...'
+                  : notifTargetMode === 'all'
+                  ? `Broadcast to All ${users.length} Users`
+                  : 'Send Notification to User'}
+              </span>
+            </button>
+          </form>
+
+          <div className="lg:col-span-5 p-5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-3 h-fit">
+            <h3 className="text-sm font-bold text-neutral-950">Delivery Scope</h3>
+            <p className="text-xs text-neutral-600 leading-relaxed">
+              Notifications are written immediately to each recipient&apos;s live Firestore inbox and trigger their unread bell badge in real time.
+            </p>
+            <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs space-y-1.5">
+              <p className="font-bold text-neutral-900">Quick Tips</p>
+              <p className="text-neutral-600">· Keep titles under 60 characters for mobile lock-screen readability.</p>
+              <p className="text-neutral-600">· Every broadcast and targeted alert is recorded in the Audit Log.</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB: LIVE ORDER FEED CONTROLS */}
+      {activeTab === 'orderFeed' && (
+        <section
+          aria-label="Live order feed controls"
+          data-testid="admin-order-feed-tab"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-5"
+        >
+          <form
+            onSubmit={handleOrderFeedSubmit}
+            className="lg:col-span-7 p-5 rounded-2xl bg-white border border-amber-300/80 shadow-xs space-y-4"
+          >
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-amber-600" />
+              <h2 className="text-base font-bold text-neutral-950">
+                Live Order Desk Controls
+              </h2>
+            </div>
+
+            <p className="text-xs text-neutral-600">
+              Control how many live orders appear on the user Order screen and the INR amount bounds generated by the live stream.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="admin-feed-count"
+                  className="block text-xs font-semibold text-neutral-700"
+                >
+                  Visible Orders Count (1–30)
+                </label>
+                <input
+                  id="admin-feed-count"
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={feedCountStr}
+                  onChange={(e) => setFeedCountStr(e.target.value)}
+                  data-testid="admin-feed-count-input"
+                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm font-mono font-bold text-neutral-950 outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="admin-feed-min"
+                  className="block text-xs font-semibold text-neutral-700"
+                >
+                  Min Order Amount (INR)
+                </label>
+                <input
+                  id="admin-feed-min"
+                  type="number"
+                  min={100}
+                  max={1000000}
+                  step={50}
+                  value={feedMinStr}
+                  onChange={(e) => setFeedMinStr(e.target.value)}
+                  data-testid="admin-feed-min-input"
+                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm font-mono font-bold text-neutral-950 outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="admin-feed-max"
+                  className="block text-xs font-semibold text-neutral-700"
+                >
+                  Max Order Amount (INR)
+                </label>
+                <input
+                  id="admin-feed-max"
+                  type="number"
+                  min={100}
+                  max={1000000}
+                  step={50}
+                  value={feedMaxStr}
+                  onChange={(e) => setFeedMaxStr(e.target.value)}
+                  data-testid="admin-feed-max-input"
+                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm font-mono font-bold text-neutral-950 outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Global Point System Toggle */}
+            <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-4">
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      feedPointDiscountEnabled ? 'bg-emerald-500' : 'bg-neutral-400'
+                    }`}
+                  />
+                  <p className="text-xs font-bold text-neutral-950">
+                    Point System (₹0.01–₹0.10 Off on Paying Screen)
+                  </p>
+                </div>
+                <p className="text-[11px] text-neutral-600 leading-snug">
+                  When ON, every order&apos;s paying screen reduces ₹0.01–₹0.10 app-wide (e.g. ₹795 → ₹794.90–₹794.99).
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={feedPointDiscountEnabled}
+                aria-label="Toggle global Point System ₹0.01 to ₹0.10 discount"
+                data-testid="admin-point-system-toggle"
+                disabled={feedSaving}
+                onClick={handleTogglePointSystem}
+                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                  feedPointDiscountEnabled
+                    ? 'bg-emerald-600 border-emerald-600'
+                    : 'bg-neutral-200 border-neutral-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                    feedPointDiscountEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {feedFeedback && (
+              <p
+                role="status"
+                className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900"
+              >
+                {feedFeedback}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="submit"
+                disabled={feedSaving}
+                data-testid="admin-feed-save-btn"
+                className="min-h-[44px] px-5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:opacity-50 text-[#0A0A0A] text-xs font-extrabold"
+              >
+                {feedSaving ? 'Saving...' : 'Save Live Order Settings'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFeedCountStr(String(DEFAULT_ORDER_FEED_CONFIG.visibleOrderCount));
+                  setFeedMinStr(String(DEFAULT_ORDER_FEED_CONFIG.minOrderAmountInr));
+                  setFeedMaxStr(String(DEFAULT_ORDER_FEED_CONFIG.maxOrderAmountInr));
+                  setFeedPointDiscountEnabled(
+                    Boolean(DEFAULT_ORDER_FEED_CONFIG.pointDiscountEnabled)
+                  );
+                }}
+                className="min-h-[44px] px-4 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-700"
+              >
+                Reset to Defaults
+              </button>
+            </div>
+          </form>
+
+          <div className="lg:col-span-5 p-5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-3 h-fit">
+            <h3 className="text-sm font-bold text-neutral-950">Current Active Config</h3>
+            <dl className="space-y-2 text-xs">
+              <div className="flex justify-between py-1.5 border-b border-neutral-100">
+                <dt className="text-neutral-500">Visible Order Count</dt>
+                <dd className="font-mono font-bold text-neutral-950">
+                  {effectiveFeedConfig.visibleOrderCount} orders
+                </dd>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-neutral-100">
+                <dt className="text-neutral-500">Minimum INR Amount</dt>
+                <dd className="font-mono font-bold text-neutral-950">
+                  ₹{effectiveFeedConfig.minOrderAmountInr.toLocaleString('en-IN')}
+                </dd>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-neutral-100">
+                <dt className="text-neutral-500">Maximum INR Amount</dt>
+                <dd className="font-mono font-bold text-amber-700">
+                  ₹{effectiveFeedConfig.maxOrderAmountInr.toLocaleString('en-IN')}
+                </dd>
+              </div>
+              <div className="flex justify-between py-1.5">
+                <dt className="text-neutral-500">Point System (₹0.01–₹0.10 Off)</dt>
+                <dd
+                  className={`font-mono font-bold ${
+                    effectiveFeedConfig.pointDiscountEnabled
+                      ? 'text-emerald-600'
+                      : 'text-neutral-500'
+                  }`}
+                >
+                  {effectiveFeedConfig.pointDiscountEnabled ? 'ON (Active)' : 'OFF'}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+      )}
+
       {/* TAB 3: UPI POOL MANAGER */}
       {activeTab === 'pool' && (
         <section aria-label="UPI pool management" className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -981,22 +1572,22 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
               <div
                 key={p.id}
                 data-testid={`pool-upi-row-${p.vpa}`}
-                className="p-3 rounded-xl bg-white border border-neutral-200 shadow-xs flex flex-wrap items-center justify-between gap-2.5"
+                className="p-3 rounded-xl bg-white border border-neutral-200 shadow-xs flex flex-wrap items-center justify-between gap-2.5 overflow-hidden"
               >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className={`font-bold ${p.active ? 'text-emerald-600' : 'text-neutral-500'}`}>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2 text-xs min-w-0">
+                    <span className={`font-bold shrink-0 ${p.active ? 'text-emerald-600' : 'text-neutral-500'}`}>
                       {p.active ? 'ACTIVE' : 'PAUSED'}
                     </span>
-                    <span className="text-neutral-300">·</span>
-                    <span className="font-mono font-semibold text-amber-700">{p.poolCode}</span>
-                    <span className="text-neutral-300">·</span>
-                    <span className="text-neutral-500">{p.bankName}</span>
+                    <span className="text-neutral-300 shrink-0">·</span>
+                    <span className="font-mono font-semibold text-amber-700 shrink-0">{p.poolCode}</span>
+                    <span className="text-neutral-300 shrink-0">·</span>
+                    <span className="text-neutral-500 truncate min-w-0">{p.bankName}</span>
                   </div>
                   <p className="text-sm font-mono font-extrabold text-neutral-950 truncate">
                     {p.vpa}
                   </p>
-                  <p className="text-xs text-neutral-500">
+                  <p className="text-xs text-neutral-500 truncate tabular-nums">
                     {p.payeeName} · Collected {formatCurrency(p.collectedInr)} ({p.txnCount} txns) · Limit {formatCurrency(p.dailyLimitInr)}
                   </p>
                 </div>
@@ -1122,14 +1713,16 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
             </div>
           ) : (
             auditLog.map((entry) => (
-              <div key={entry.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div>
-                  <p className="font-bold text-neutral-950">{entry.action}</p>
-                  <p className="text-neutral-500 mt-0.5">
+              <div key={entry.id} className="p-4 flex items-center justify-between gap-3 text-xs overflow-hidden">
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-neutral-950 truncate">{entry.action}</p>
+                  <p className="text-neutral-500 mt-0.5 truncate">
                     Target: <span className="font-semibold text-amber-700">{entry.target}</span> · By {entry.actor}
                   </p>
                 </div>
-                <span className="font-mono text-neutral-500">{entry.timestamp}</span>
+                <span className="font-mono text-neutral-500 tabular-nums whitespace-nowrap shrink-0">
+                  {entry.timestamp}
+                </span>
               </div>
             ))
           )}
@@ -1210,7 +1803,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                       managedUser.id,
                       {
                         accountStatus: 'blocked',
-                        statusReason: moderationReason.trim() || 'Temporarily blocked by Admin',
+                        statusReason: moderationReason.trim() || RESTRICTED_ACCOUNT_MESSAGE,
                       },
                       'Blocked user account'
                     )
@@ -1227,7 +1820,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                       {
                         accountStatus: 'banned',
                         walletFrozen: true,
-                        statusReason: moderationReason.trim() || 'Permanently banned by Admin',
+                        statusReason: moderationReason.trim() || BANNED_ACCOUNT_MESSAGE,
                       },
                       'Banned user account & froze wallet'
                     )
@@ -1401,6 +1994,37 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 font-mono text-neutral-950 outline-none"
                   />
                 </div>
+                <div>
+                  <label htmlFor="admin-edit-count-limit" className="block text-neutral-600 mb-1">
+                    Daily Withdrawal Count Limit
+                  </label>
+                  <input
+                    id="admin-edit-count-limit"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={editDailyCountLimit}
+                    onChange={(e) => setEditDailyCountLimit(e.target.value)}
+                    data-testid="admin-edit-daily-count-input"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 font-mono text-neutral-950 outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="admin-edit-amount-limit" className="block text-neutral-600 mb-1">
+                    Daily Withdrawal Limit (INR)
+                  </label>
+                  <input
+                    id="admin-edit-amount-limit"
+                    type="number"
+                    min={100}
+                    max={10000000}
+                    step={500}
+                    value={editDailyAmountLimit}
+                    onChange={(e) => setEditDailyAmountLimit(e.target.value)}
+                    data-testid="admin-edit-daily-amount-input"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 font-mono text-neutral-950 outline-none"
+                  />
+                </div>
                 <div className="sm:col-span-2">
                   <label htmlFor="admin-edit-risk" className="block text-neutral-600 mb-1">Risk Tier</label>
                   <select
@@ -1420,7 +2044,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 type="submit"
                 className="min-h-[42px] px-5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
               >
-                Save Profile Updates
+                Save Profile &amp; Limits
               </button>
             </form>
           </div>

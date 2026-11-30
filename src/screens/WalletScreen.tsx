@@ -50,14 +50,16 @@ interface WalletScreenProps {
   onOpenWalletAction: (kind: WalletActionKind) => void;
   onOpenReferrals: () => void;
   onSelectTransaction: (txn: Transaction) => void;
+  onOpenHistory?: () => void;
 }
 
 const FILTERS: { id: TransactionFilter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'deposit', label: 'Added' },
-  { id: 'invest', label: 'Invested' },
+  { id: 'invest', label: 'Buy Orders' },
   { id: 'withdraw', label: 'Withdrawn' },
   { id: 'transfer', label: 'Transfers' },
+  { id: 'returns', label: 'Rewards' },
 ];
 
 const UPI_PROVIDERS: LinkedUpiAccount['provider'][] = [
@@ -88,6 +90,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   onOpenWalletAction,
   onOpenReferrals,
   onSelectTransaction,
+  onOpenHistory,
 }) => {
   const [subTab, setSubTab] = useState<'wallet' | 'upi'>(initialSubTab);
   const [filter, setFilter] = useState<TransactionFilter>('all');
@@ -239,24 +242,32 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
                   <div
                     key={acc.id}
                     data-testid="linked-upi-card"
-                    className={`p-3 rounded-xl bg-white border shadow-xs transition-colors space-y-2 ${
+                    className={`p-3 rounded-xl bg-white border shadow-xs transition-colors space-y-2 min-w-0 overflow-hidden ${
                       acc.isDefault ? 'border-amber-400' : 'border-neutral-200'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-start justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <UpiAppIcon
                           id={providerToUpiIconId(acc.provider)}
                           className="w-8 h-8 shrink-0"
                         />
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-bold text-amber-700">{acc.provider}</p>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-bold text-amber-700 truncate">
+                            {acc.provider}
+                          </p>
                           <p className="text-xs sm:text-sm font-mono font-bold text-neutral-950 truncate">
                             {acc.upiId}
                           </p>
-                          <p className="text-[11px] text-neutral-500 truncate">
-                            {acc.holderName} · Added {acc.addedAt}
-                          </p>
+                          <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-neutral-500 mt-0.5">
+                            <span className="truncate min-w-0">{acc.holderName}</span>
+                            <span aria-hidden="true" className="text-neutral-300 shrink-0">
+                              ·
+                            </span>
+                            <span className="whitespace-nowrap shrink-0 tabular-nums">
+                              Added {acc.addedAt}
+                            </span>
+                          </div>
                         </div>
                       </div>
                       {acc.isDefault && (
@@ -312,16 +323,16 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
       {subTab === 'wallet' && (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-            <section className="lg:col-span-5 p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between">
-              <div>
+            <section className="lg:col-span-5 min-w-0 p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between overflow-hidden">
+              <div className="min-w-0">
                 <p className="text-[11px] text-neutral-500">Available Cash Balance</p>
                 <p
                   data-testid="wallet-balance-value"
-                  className="text-2xl sm:text-3xl font-extrabold font-mono text-neutral-950 tabular-nums mt-1"
+                  className="text-2xl sm:text-3xl font-extrabold font-mono text-neutral-950 tabular-nums mt-1 truncate"
                 >
                   {formatCurrency(walletBalance, maskBalances)}
                 </p>
-                <p className="text-[11px] text-neutral-500 mt-1">
+                <p className="text-[11px] text-neutral-500 mt-1 truncate">
                   Protected by UPI Auto-Reconcile · 24x7 Withdrawals
                 </p>
               </div>
@@ -357,14 +368,14 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
 
             <section
               aria-label="Withdrawal & Payout Overview"
-              className="lg:col-span-7 p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs flex flex-col justify-between space-y-3"
+              className="lg:col-span-7 min-w-0 p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs flex flex-col justify-between space-y-3 overflow-hidden"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold text-neutral-950">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-bold text-neutral-950 truncate">
                     Payout Tool &amp; Withdrawal Flow
                   </h2>
-                  <p className="text-[11px] text-neutral-500">
+                  <p className="text-[11px] text-neutral-500 truncate">
                     Manage payout methods &amp; toggle instant sell requests from Withdrawal
                   </p>
                 </div>
@@ -381,45 +392,56 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
               {activePendingWithdrawal ? (
                 <div
                   data-testid="wallet-active-payout-indicator"
-                  className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-300 flex items-center justify-between gap-3"
+                  className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-300 flex items-center justify-between gap-3 min-w-0 overflow-hidden"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <span className="relative flex h-2.5 w-2.5 shrink-0">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-80" />
                       <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
                     </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-emerald-800 truncate">
-                        Working ON · {activePendingWithdrawal.methodLabel} (
-                        {activePendingWithdrawal.methodIdentifier})
-                      </p>
-                      <p className="text-[11px] text-emerald-700 truncate">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0 text-xs font-bold text-emerald-800">
+                        <span className="shrink-0 whitespace-nowrap">Working ON</span>
+                        <span aria-hidden="true" className="text-emerald-400 shrink-0">
+                          ·
+                        </span>
+                        <span className="truncate min-w-0">
+                          {activePendingWithdrawal.methodLabel} ({activePendingWithdrawal.methodIdentifier})
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-mono tabular-nums text-emerald-700 truncate">
                         {formatCurrency(activePendingWithdrawal.amount, maskBalances)} payout auto-processing
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono font-bold text-emerald-700 shrink-0">
+                  <span className="text-[10px] font-mono font-bold text-emerald-700 shrink-0 whitespace-nowrap">
                     {activePendingWithdrawal.referenceId}
                   </span>
                 </div>
               ) : primaryMethod ? (
-                <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-300/80 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-300/80 flex items-center justify-between gap-3 min-w-0 overflow-hidden">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div className="w-8 h-8 rounded-lg bg-white border border-neutral-200 flex items-center justify-center shrink-0">
                       {renderMethodIcon(primaryMethod.kind)}
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700 truncate">
                         Active Primary Tool ({paymentMethods.length} saved)
                       </p>
-                      <p className="text-xs sm:text-sm font-bold text-neutral-950 truncate">
-                        {primaryMethod.label} · {primaryMethod.identifier}
-                      </p>
+                      <div className="flex items-center gap-1.5 min-w-0 text-xs sm:text-sm font-bold text-neutral-950">
+                        <span className="truncate min-w-0">{primaryMethod.label}</span>
+                        <span aria-hidden="true" className="text-neutral-300 shrink-0">
+                          ·
+                        </span>
+                        <span className="font-mono font-semibold text-neutral-700 truncate min-w-0">
+                          {primaryMethod.identifier}
+                        </span>
+                      </div>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-[10px] text-neutral-500">Eligible (×10)</p>
-                    <p className="text-xs font-extrabold font-mono text-amber-700 tabular-nums">
+                    <p className="text-[10px] text-neutral-500 whitespace-nowrap">Eligible (×10)</p>
+                    <p className="text-xs font-extrabold font-mono text-amber-700 tabular-nums whitespace-nowrap">
                       {formatCurrency(withdrawableMultipleTen, maskBalances)}
                     </p>
                   </div>
@@ -433,20 +455,20 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
               )}
 
               <div className="grid grid-cols-3 gap-2 text-[11px]">
-                <div className="p-2 rounded-lg bg-neutral-50 border border-neutral-200">
-                  <span className="font-bold text-amber-700">1. Primary</span>
+                <div className="p-2 rounded-lg bg-neutral-50 border border-neutral-200 min-w-0">
+                  <span className="font-bold text-amber-700 block truncate">1. Primary</span>
                   <p className="text-neutral-500 mt-0.5 leading-tight">
                     Select Bank account
                   </p>
                 </div>
-                <div className="p-2 rounded-lg bg-neutral-50 border border-neutral-200">
-                  <span className="font-bold text-amber-700">2. Toggle ON</span>
+                <div className="p-2 rounded-lg bg-neutral-50 border border-neutral-200 min-w-0">
+                  <span className="font-bold text-amber-700 block truncate">2. Toggle ON</span>
                   <p className="text-neutral-500 mt-0.5 leading-tight">
                     Auto-sends ×10 ₹ amount
                   </p>
                 </div>
-                <div className="p-2 rounded-lg bg-neutral-50 border border-neutral-200">
-                  <span className="font-bold text-amber-700">3. Settled</span>
+                <div className="p-2 rounded-lg bg-neutral-50 border border-neutral-200 min-w-0">
+                  <span className="font-bold text-amber-700 block truncate">3. Settled</span>
                   <p className="text-neutral-500 mt-0.5 leading-tight">
                     Green light until settled
                   </p>
@@ -481,7 +503,19 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
 
           <section aria-label="Full Transaction History" className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="text-base font-bold text-neutral-950">Transaction History</h2>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-base font-bold text-neutral-950">Transaction History</h2>
+                {onOpenHistory && (
+                  <button
+                    type="button"
+                    onClick={onOpenHistory}
+                    className="text-xs font-bold text-amber-700 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <span>Full History &amp; Receipts</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
               <div className="relative w-full sm:w-72">
                 <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />

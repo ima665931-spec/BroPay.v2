@@ -4,7 +4,9 @@ import {
   applyWalletAdjustment,
   buildBlockToggleUpdate,
   computeAdminStats,
+  extractIndianMobile10,
   filterAdminUsers,
+  formatIndianMobile,
   resolveLocationFromIp,
   validateNewPoolUpi,
   type AdminUserRecord,
@@ -182,4 +184,14 @@ test('buildBlockToggleUpdate toggles active/banned users to blocked and blocked 
   assert.equal(unblockAction.nextBlocked, false);
   assert.equal(unblockAction.updates.accountStatus, 'active');
   assert.equal(unblockAction.updates.walletFrozen, false);
+  assert.ok(!String(blockAction.updates.statusReason).toLowerCase().includes('super admin'));
+});
+
+test('extractIndianMobile10 and formatIndianMobile validate 10-digit Indian numbers cleanly', () => {
+  assert.equal(extractIndianMobile10('+91 98112 74209'), '9811274209');
+  assert.equal(extractIndianMobile10('09811274209'), '9811274209');
+  assert.equal(extractIndianMobile10('9811274209'), '9811274209');
+  assert.equal(extractIndianMobile10('1234567890'), null);
+  assert.equal(extractIndianMobile10('98112'), null);
+  assert.equal(formatIndianMobile('9811274209'), '+91 98112 74209');
 });

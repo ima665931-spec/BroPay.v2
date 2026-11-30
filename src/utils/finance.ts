@@ -1,4 +1,9 @@
-import type { ActiveInvestment, Transaction, TransactionFilter } from '../types/bropay';
+import type {
+  ActiveInvestment,
+  Transaction,
+  TransactionFilter,
+  TransactionStatus,
+} from '../types/bropay';
 
 export interface ReturnsCalculationInput {
   amount: number;
@@ -181,13 +186,17 @@ export function computePortfolioSummary(holdings: ActiveInvestment[]): Portfolio
 export function filterTransactions(
   transactions: Transaction[],
   filter: TransactionFilter,
-  query: string
+  query: string,
+  statusFilter: 'all' | TransactionStatus = 'all'
 ): Transaction[] {
   const normalizedQuery = query.trim().toLowerCase();
 
   return transactions.filter((txn) => {
     const matchesCategory = filter === 'all' || txn.type === filter;
     if (!matchesCategory) {
+      return false;
+    }
+    if (statusFilter !== 'all' && txn.status !== statusFilter) {
       return false;
     }
     if (!normalizedQuery) {
@@ -197,7 +206,11 @@ export function filterTransactions(
       txn.title.toLowerCase().includes(normalizedQuery) ||
       txn.subtitle.toLowerCase().includes(normalizedQuery) ||
       txn.referenceId.toLowerCase().includes(normalizedQuery) ||
-      txn.paymentMethod.toLowerCase().includes(normalizedQuery)
+      txn.paymentMethod.toLowerCase().includes(normalizedQuery) ||
+      (txn.orderCode ?? '').toLowerCase().includes(normalizedQuery) ||
+      (txn.utr ?? '').toLowerCase().includes(normalizedQuery) ||
+      (txn.counterparty ?? '').toLowerCase().includes(normalizedQuery) ||
+      (txn.note ?? '').toLowerCase().includes(normalizedQuery)
     );
   });
 }

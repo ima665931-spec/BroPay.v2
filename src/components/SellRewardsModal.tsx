@@ -97,14 +97,14 @@ export const SellRewardsModal: React.FC<SellRewardsModalProps> = ({
 
         {/* 2x2 Channel Volume Cards (Crisp Amber/White branded) */}
         <div className="grid grid-cols-2 gap-3">
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 space-y-1.5">
-            <p className="text-xs font-semibold text-neutral-700">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 space-y-1.5 min-w-0 overflow-hidden">
+            <p className="text-xs font-semibold text-neutral-700 truncate">
               GPay Business · Today
             </p>
-            <p className="text-xl font-extrabold font-mono text-amber-700 tabular-nums">
+            <p className="text-lg sm:text-xl font-extrabold font-mono text-amber-700 tabular-nums truncate">
               Est ₹{summary.gpay.estTodayReward.toFixed(0)}
             </p>
-            <p className="text-[11px] text-neutral-600 leading-snug">
+            <p className="text-[11px] text-neutral-600 leading-snug line-clamp-2">
               Sold ₹{summary.gpay.todaySold.toLocaleString('en-IN')} ·{' '}
               {summary.gpay.needToT1 > 0
                 ? `Need ₹${summary.gpay.needToT1.toLocaleString('en-IN')} more to T1`
@@ -112,26 +112,26 @@ export const SellRewardsModal: React.FC<SellRewardsModalProps> = ({
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 space-y-1.5">
-            <p className="text-xs font-semibold text-neutral-700">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 space-y-1.5 min-w-0 overflow-hidden">
+            <p className="text-xs font-semibold text-neutral-700 truncate">
               GPay Business · Total
             </p>
-            <p className="text-xl font-extrabold font-mono text-neutral-950 tabular-nums">
+            <p className="text-lg sm:text-xl font-extrabold font-mono text-neutral-950 tabular-nums truncate">
               ₹{summary.gpay.totalReward.toFixed(0)}
             </p>
-            <p className="text-[11px] text-neutral-600">
+            <p className="text-[11px] text-neutral-600 truncate tabular-nums">
               Sold ₹{summary.gpay.totalSold.toLocaleString('en-IN')}
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 space-y-1.5">
-            <p className="text-xs font-semibold text-neutral-700">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 space-y-1.5 min-w-0 overflow-hidden">
+            <p className="text-xs font-semibold text-neutral-700 truncate">
               Paytm Business · Today
             </p>
-            <p className="text-xl font-extrabold font-mono text-amber-700 tabular-nums">
+            <p className="text-lg sm:text-xl font-extrabold font-mono text-amber-700 tabular-nums truncate">
               Est ₹{summary.paytm.estTodayReward.toFixed(0)}
             </p>
-            <p className="text-[11px] text-neutral-600 leading-snug">
+            <p className="text-[11px] text-neutral-600 leading-snug line-clamp-2">
               Sold ₹{summary.paytm.todaySold.toLocaleString('en-IN')} ·{' '}
               {summary.paytm.needToT1 > 0
                 ? `Need ₹${summary.paytm.needToT1.toLocaleString('en-IN')} more to T1`
@@ -139,14 +139,14 @@ export const SellRewardsModal: React.FC<SellRewardsModalProps> = ({
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 space-y-1.5">
-            <p className="text-xs font-semibold text-neutral-700">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 space-y-1.5 min-w-0 overflow-hidden">
+            <p className="text-xs font-semibold text-neutral-700 truncate">
               Paytm Business · Total
             </p>
-            <p className="text-xl font-extrabold font-mono text-neutral-950 tabular-nums">
+            <p className="text-lg sm:text-xl font-extrabold font-mono text-neutral-950 tabular-nums truncate">
               ₹{summary.paytm.totalReward.toFixed(0)}
             </p>
-            <p className="text-[11px] text-neutral-600">
+            <p className="text-[11px] text-neutral-600 truncate tabular-nums">
               Sold ₹{summary.paytm.totalSold.toLocaleString('en-IN')}
             </p>
           </div>
@@ -182,17 +182,19 @@ export const SellRewardsModal: React.FC<SellRewardsModalProps> = ({
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-neutral-200 rounded-2xl bg-neutral-50 border border-neutral-200">
+            <div className="divide-y divide-neutral-200 rounded-2xl bg-neutral-50 border border-neutral-200 overflow-hidden">
               {sellRewards.map((item) => (
-                <div key={item.id} className="p-3.5 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2.5">
-                    <Gift className="w-4 h-4 text-amber-600" />
-                    <div>
-                      <p className="font-bold text-neutral-950">{item.title}</p>
-                      <p className="text-[11px] text-neutral-500">{item.timestamp}</p>
+                <div key={item.id} className="p-3.5 flex items-center justify-between gap-3 text-xs overflow-hidden">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <Gift className="w-4 h-4 text-amber-600 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-neutral-950 truncate">{item.title}</p>
+                      <p className="text-[11px] text-neutral-500 tabular-nums whitespace-nowrap">
+                        {item.timestamp}
+                      </p>
                     </div>
                   </div>
-                  <span className="font-mono font-bold text-emerald-600">
+                  <span className="font-mono font-extrabold text-emerald-600 tabular-nums whitespace-nowrap shrink-0">
                     +{formatCurrency(item.amountInr)}
                   </span>
                 </div>

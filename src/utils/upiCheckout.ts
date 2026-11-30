@@ -1,5 +1,9 @@
 import type { LiveOrder } from './orders';
-import { PLATFORM_FEE_PCT, USDT_DISCOUNT_INR } from './orders';
+import {
+  ORDER_COMMISSION_PCT,
+  USDT_DISCOUNT_INR,
+  calculateOrderFeeBreakdown,
+} from './orders';
 
 export type UpiAppId =
   | 'phonepe'
@@ -43,6 +47,8 @@ export interface OrderInstrumentDetails {
   orderSideLabel: string;
   baseAmountInr: number;
   platformFeeInr: number;
+  commissionInr: number;
+  pointDiscountInr: number;
   totalPayableInr: number;
 }
 
@@ -244,10 +250,27 @@ export function validateCheckoutSubmission(params: {
 
 export function buildInstrumentDetails(
   order: LiveOrder,
-  selectedUpiApp: string
+  selectedUpiApp: string,
+  pointDiscountEnabled?: boolean
 ): OrderInstrumentDetails {
   const isUsdt = order.orderType === 'USDT';
   const codeDigits = order.orderCode.replace(/\D/g, '') || '4091';
+  const usePointDiscount = pointDiscountEnabled ?? ((order.pointDiscountInr ?? 0) > 0);
+  const breakdown = calculateOrderFeeBreakdown(order.amount, {
+    pointDiscountEnabled: usePointDiscount,
+    seedKey: order.orderCode || order.id,
+  });
+  const commissionInr =
+    order.commissionInr ??
+    Math.round(order.amount * (ORDER_COMMISSION_PCT / 100) * 100) / 100;
+  const pointDiscountInr =
+    pointDiscountEnabled === undefined
+      ? order.pointDiscountInr ?? 0
+      : breakdown.pointDiscountInr;
+  const totalPayableInr =
+    pointDiscountEnabled === undefined && order.platformFeeInr === 0
+      ? order.totalPayableInr
+      : breakdown.totalPayableInr;
 
   return {
     instrumentCode: isUsdt ? `USDT-INR-P2P-${codeDigits}` : `BP-${order.planId.toUpperCase().slice(0, 10)}-${codeDigits}`,
@@ -263,7 +286,9 @@ export function buildInstrumentDetails(
       ? `USDT Instant Buy (${order.usdtQty ?? 0} USDT @ ₹${(order.usdtBuyRateInr ?? 84).toFixed(2)})`
       : `${order.side} · ${order.planName} (${order.roiPct.toFixed(1)}% ROI)`,
     baseAmountInr: order.amount,
-    platformFeeInr: order.platformFeeInr ?? Math.round(order.amount * (PLATFORM_FEE_PCT / 100) * 100) / 100,
-    totalPayableInr: order.totalPayableInr,
+    platformFeeInr: 0,
+    commissionInr,
+    pointDiscountInr,
+    totalPayableInr,
   };
 }

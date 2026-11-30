@@ -53,37 +53,37 @@ export const PortfolioScreen: React.FC<PortfolioScreenProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <section
           aria-label="Portfolio Value Summary"
-          className="lg:col-span-5 p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between"
+          className="lg:col-span-5 min-w-0 p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between overflow-hidden"
         >
-          <div>
+          <div className="min-w-0">
             <p className="text-[11px] text-neutral-500">Total Portfolio Value</p>
             <p
               data-testid="portfolio-total-value"
-              className="text-2xl sm:text-3xl font-extrabold font-mono text-neutral-950 tabular-nums mt-1"
+              className="text-2xl sm:text-3xl font-extrabold font-mono text-neutral-950 tabular-nums mt-1 truncate"
             >
               {formatCurrency(summary.currentValue, maskBalances)}
             </p>
-            <div className="flex items-center gap-1.5 mt-1 text-xs font-mono tabular-nums">
-              <span className={isPositive ? 'text-emerald-600 font-semibold' : 'text-red-600 font-semibold'}>
+            <div className="flex items-center gap-1.5 mt-1 text-xs font-mono tabular-nums min-w-0">
+              <span className={`truncate min-w-0 ${isPositive ? 'text-emerald-600 font-semibold' : 'text-red-600 font-semibold'}`}>
                 {isPositive ? '+' : ''}
                 {formatCompactCurrency(summary.totalPnL, maskBalances)} (
                 {summary.returnPct.toFixed(2)}%)
               </span>
-              <span className="text-neutral-300">·</span>
-              <span className="text-neutral-500">All-time P&amp;L</span>
+              <span className="text-neutral-300 shrink-0">·</span>
+              <span className="text-neutral-500 shrink-0 whitespace-nowrap">All-time P&amp;L</span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 pt-3 mt-3.5 border-t border-neutral-200">
-            <div>
-              <p className="text-[11px] text-neutral-500">Invested Capital</p>
-              <p className="text-xs sm:text-sm font-bold font-mono text-neutral-950 tabular-nums mt-0.5">
+            <div className="min-w-0">
+              <p className="text-[11px] text-neutral-500 truncate">Invested Capital</p>
+              <p className="text-xs sm:text-sm font-bold font-mono text-neutral-950 tabular-nums mt-0.5 truncate">
                 {formatCompactCurrency(summary.totalInvested, maskBalances)}
               </p>
             </div>
-            <div>
-              <p className="text-[11px] text-neutral-500">Today&rsquo;s P&amp;L</p>
-              <p className="text-xs sm:text-sm font-bold font-mono text-emerald-600 tabular-nums mt-0.5">
+            <div className="min-w-0">
+              <p className="text-[11px] text-neutral-500 truncate">Today&rsquo;s P&amp;L</p>
+              <p className="text-xs sm:text-sm font-bold font-mono text-emerald-600 tabular-nums mt-0.5 truncate">
                 +{formatCompactCurrency(summary.dayChange, maskBalances)} (
                 {summary.dayChangePct.toFixed(2)}%)
               </p>
@@ -152,40 +152,40 @@ export const PortfolioScreen: React.FC<PortfolioScreenProps> = ({
               return (
                 <article
                   key={holding.id}
-                  className="p-3.5 sm:p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs flex flex-col justify-between"
+                  className="p-3.5 sm:p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs flex flex-col justify-between min-w-0 overflow-hidden"
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-500 mb-1">
-                      <span className="text-amber-700 font-semibold">
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-500 mb-1 min-w-0">
+                      <span className="text-amber-700 font-semibold truncate min-w-0">
                         {holding.category}
                       </span>
-                      <span>
+                      <span className="whitespace-nowrap shrink-0 tabular-nums">
                         {holding.risk} Risk · ROI {holding.roiPct.toFixed(1)}%
                       </span>
                     </div>
 
-                    <h3 className="text-sm sm:text-base font-bold text-neutral-950">
+                    <h3 className="text-sm sm:text-base font-bold text-neutral-950 truncate">
                       {holding.planName}
                     </h3>
 
                     <div className="grid grid-cols-3 gap-2 py-2.5 my-2.5 border-y border-neutral-200">
-                      <div>
-                        <p className="text-[10px] text-neutral-500">Invested</p>
-                        <p className="text-xs sm:text-sm font-bold font-mono text-neutral-950 tabular-nums mt-0.5">
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-neutral-500 truncate">Invested</p>
+                        <p className="text-xs sm:text-sm font-bold font-mono text-neutral-950 tabular-nums mt-0.5 truncate">
                           {formatCompactCurrency(holding.investedAmount, maskBalances)}
                         </p>
                       </div>
-                      <div>
-                        <p className="text-[10px] text-neutral-500">Current</p>
-                        <p className="text-xs sm:text-sm font-bold font-mono text-neutral-950 tabular-nums mt-0.5">
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-neutral-500 truncate">Current</p>
+                        <p className="text-xs sm:text-sm font-bold font-mono text-neutral-950 tabular-nums mt-0.5 truncate">
                           {formatCompactCurrency(holding.currentValue, maskBalances)}
                         </p>
                       </div>
-                      <div>
-                        <p className="text-[10px] text-neutral-500">Total P&amp;L</p>
-                        <p className="text-xs sm:text-sm font-bold font-mono text-emerald-600 tabular-nums mt-0.5 flex items-center gap-0.5">
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-neutral-500 truncate">Total P&amp;L</p>
+                        <p className="text-xs sm:text-sm font-bold font-mono text-emerald-600 tabular-nums mt-0.5 flex items-center gap-0.5 truncate">
                           <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                          <span>
+                          <span className="truncate">
                             {maskBalances ? '••••' : `+${pnlPct.toFixed(1)}%`}
                           </span>
                         </p>
@@ -193,8 +193,8 @@ export const PortfolioScreen: React.FC<PortfolioScreenProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-neutral-500 truncate">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-[11px] text-neutral-500 truncate min-w-0 tabular-nums">
                       {holding.startDate} · {holding.maturityDate}
                     </span>
                     <button

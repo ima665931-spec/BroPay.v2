@@ -19,6 +19,9 @@ import type { ReferralInvite, UserProfile } from '../types/bropay';
 import {
   INR_PER_BONUS_POINT,
   MIN_REDEEM_POINTS,
+  NEWBIE_FIRST_ORDER_BONUS_INR,
+  REFERRAL_BUY_COMMISSION_RATE,
+  REFERRAL_FIRST_ORDER_FLAT_INR,
   buildReferralShareText,
   computeReferralSummary,
   validateFriendInviteInput,
@@ -334,57 +337,57 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
         {/* Card 2: 3-Column Metrics Strip */}
         <section
           aria-label="Referral Summary Metrics"
-          className="mx-4 sm:mx-6 mt-2.5 py-3 px-2 sm:px-4 rounded-2xl bg-neutral-50/80 border border-neutral-200 grid grid-cols-3 divide-x divide-neutral-200"
+          className="mx-4 sm:mx-6 mt-2.5 py-3 px-2 sm:px-4 rounded-2xl bg-neutral-50/80 border border-neutral-200 grid grid-cols-3 divide-x divide-neutral-200 overflow-hidden"
         >
-          <div className="px-2 text-center">
-            <div className="flex items-center justify-center gap-1.5">
+          <div className="px-2 text-center min-w-0">
+            <div className="flex items-center justify-center gap-1.5 min-w-0">
               <Users className="w-4 h-4 text-orange-500 shrink-0" />
               <span
                 data-testid="friends-referred-count"
-                className="text-base sm:text-lg font-extrabold font-mono text-neutral-950 tabular-nums"
+                className="text-base sm:text-lg font-extrabold font-mono text-neutral-950 tabular-nums truncate"
               >
                 {referredCount}
               </span>
             </div>
-            <p className="text-[11px] text-neutral-500 mt-0.5">
+            <p className="text-[11px] text-neutral-500 mt-0.5 truncate">
               Friends Referred
             </p>
           </div>
 
-          <div className="px-2 text-center">
-            <div className="flex items-center justify-center gap-1.5">
+          <div className="px-2 text-center min-w-0">
+            <div className="flex items-center justify-center gap-1.5 min-w-0">
               <span className="w-5 h-5 rounded-full bg-gradient-to-br from-[#FFD600] to-orange-500 border border-amber-400 text-[#0A0A0A] font-extrabold text-[10px] flex items-center justify-center shrink-0">
                 ★
               </span>
               <span
                 data-testid="total-rewards-inr"
-                className="text-base sm:text-lg font-extrabold font-mono text-neutral-950 tabular-nums"
+                className="text-base sm:text-lg font-extrabold font-mono text-neutral-950 tabular-nums truncate"
               >
                 ₹{totalRewardsInr.toLocaleString('en-IN')}
               </span>
             </div>
-            <p className="text-[11px] text-neutral-500 mt-0.5">
+            <p className="text-[11px] text-neutral-500 mt-0.5 truncate">
               Total Rewards
             </p>
           </div>
 
-          <div className="px-2 text-center">
-            <div className="flex items-center justify-center gap-1.5">
+          <div className="px-2 text-center min-w-0">
+            <div className="flex items-center justify-center gap-1.5 min-w-0">
               <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
               <span
                 data-testid="top-referrer-rank"
-                className="text-base sm:text-lg font-extrabold font-mono text-neutral-950 tabular-nums"
+                className="text-base sm:text-lg font-extrabold font-mono text-neutral-950 tabular-nums truncate"
               >
                 #{userRank}
               </span>
             </div>
-            <p className="text-[11px] text-neutral-500 mt-0.5">
+            <p className="text-[11px] text-neutral-500 mt-0.5 truncate">
               Top Referrer
             </p>
           </div>
         </section>
 
-        {/* Card 3: ₹50 First Transaction Bonus Banner */}
+        {/* Card 3: ₹17 + 0.7% Commission & ₹30 Newbie Bonus Banner */}
         <div className="mx-4 sm:mx-6 mt-2.5">
           <button
             type="button"
@@ -396,7 +399,7 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
                 <Gift className="w-4 h-4" />
               </div>
               <p className="text-xs font-medium text-neutral-800 leading-snug">
-                Get <span className="font-extrabold text-orange-700">₹50</span> for every friend who completes their first transaction!
+                Earn <span className="font-extrabold text-orange-700">₹{REFERRAL_FIRST_ORDER_FLAT_INR} + {(REFERRAL_BUY_COMMISSION_RATE * 100).toFixed(1)}%</span> on your friend&apos;s 1st order + <span className="font-extrabold text-orange-700">{(REFERRAL_BUY_COMMISSION_RATE * 100).toFixed(1)}%</span> on all future buy orders! Friends also get a <span className="font-bold text-emerald-700">₹{NEWBIE_FIRST_ORDER_BONUS_INR} Newbie Bonus</span>.
               </p>
             </div>
             <ChevronRight className="w-4 h-4 text-amber-700 shrink-0" />
@@ -493,7 +496,7 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-3 divide-x divide-neutral-200 mt-4">
+          <div className="grid grid-cols-3 divide-x divide-neutral-200 mt-4 overflow-hidden">
             {topThreeLeaderboard.map((entry, idx) => {
               const rankNum = idx + 1;
               const badgeColor =
@@ -504,8 +507,8 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
                   : 'bg-orange-500 text-white';
 
               return (
-                <div key={entry.id} className="px-2 sm:px-3 flex flex-col items-center text-center">
-                  <div className="flex items-center gap-2">
+                <div key={entry.id} className="px-2 sm:px-3 flex flex-col items-center text-center min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 max-w-full">
                     <div className="relative shrink-0">
                       {entry.photoURL ? (
                         <img
@@ -532,22 +535,22 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
                       <p className="text-xs font-bold text-neutral-950 truncate">
                         {entry.name}
                       </p>
-                      <p className="text-[11px] text-neutral-500 whitespace-nowrap">
+                      <p className="text-[11px] text-neutral-500 whitespace-nowrap tabular-nums">
                         {entry.referralsCount} Referrals
                       </p>
                     </div>
                   </div>
 
-                  <div className="sm:hidden mt-1.5">
+                  <div className="sm:hidden mt-1.5 w-full min-w-0">
                     <p className="text-xs font-bold text-neutral-950 truncate">
                       {entry.name}
                     </p>
-                    <p className="text-[10px] text-neutral-500 whitespace-nowrap">
+                    <p className="text-[10px] text-neutral-500 whitespace-nowrap tabular-nums">
                       {entry.referralsCount} Referrals
                     </p>
                   </div>
 
-                  <div className="mt-2.5 px-3 sm:px-4 py-1 rounded-full bg-amber-100/80 border border-amber-200 text-amber-900 font-mono font-bold text-xs tabular-nums">
+                  <div className="mt-2.5 px-2.5 sm:px-4 py-1 rounded-full bg-amber-100/80 border border-amber-200 text-amber-900 font-mono font-bold text-xs tabular-nums truncate max-w-full">
                     ₹{entry.rewardsInr.toLocaleString('en-IN')}
                   </div>
                 </div>
@@ -680,27 +683,31 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
                   <div
                     key={ref.id}
                     data-testid="referral-row"
-                    className="px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                    className="px-4 py-3 flex items-center justify-between gap-3 overflow-hidden"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-neutral-950 truncate">
                         {ref.friendName}
                       </p>
-                      <p className="text-xs text-neutral-500 truncate">
-                        {ref.friendEmail} · {ref.createdAt}
-                      </p>
+                      <div className="flex items-center gap-1.5 text-xs text-neutral-500 mt-0.5 min-w-0">
+                        <span className="truncate min-w-0">{ref.friendEmail}</span>
+                        <span className="shrink-0 text-neutral-300" aria-hidden="true">·</span>
+                        <span className="tabular-nums whitespace-nowrap shrink-0">
+                          {ref.createdAt}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-2.5 shrink-0">
                       <div className="text-right">
                         <p
-                          className={`text-xs font-bold ${
+                          className={`text-xs font-bold whitespace-nowrap ${
                             ref.status === 'joined' ? 'text-amber-700' : 'text-emerald-600'
                           }`}
                         >
                           {ref.status === 'joined' ? 'Joined' : 'Invited'}
                         </p>
-                        <p className="text-xs font-mono text-neutral-950 tabular-nums">
+                        <p className="text-xs font-mono font-semibold text-neutral-950 tabular-nums whitespace-nowrap">
                           +{ref.pointsAwarded} pts
                         </p>
                       </div>
@@ -714,7 +721,7 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
                               `${ref.friendName} joined BroPay! +200 bonus points credited.`
                             );
                           }}
-                          className="min-h-[36px] px-3 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-amber-700"
+                          className="min-h-[36px] px-3 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-amber-700 whitespace-nowrap shrink-0"
                         >
                           Mark Joined (+200)
                         </button>
@@ -753,8 +760,10 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
                 <p className="mt-0.5">Send your unique invite link via WhatsApp, Telegram, or email. You earn +50 pts immediately per invite.</p>
               </div>
               <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
-                <p className="font-bold text-neutral-950">2. Friend Completes First Transaction</p>
-                <p className="mt-0.5">Unlock +200 bonus points (worth ₹100) and ₹50 milestone rewards plus 0.3% ongoing team trading profit.</p>
+                <p className="font-bold text-neutral-950">2. Friend Completes First Buy Order</p>
+                <p className="mt-0.5">
+                  You earn ₹{REFERRAL_FIRST_ORDER_FLAT_INR} + {(REFERRAL_BUY_COMMISSION_RATE * 100).toFixed(1)}% of their order amount, plus {(REFERRAL_BUY_COMMISSION_RATE * 100).toFixed(1)}% on every buy order after that! Your friend receives a ₹{NEWBIE_FIRST_ORDER_BONUS_INR} Newbie Bonus on their 1st order.
+                </p>
               </div>
               <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
                 <p className="font-bold text-neutral-950">3. Instant Wallet Redemption</p>
@@ -796,12 +805,12 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
               {sortedLeaderboard.map((entry, idx) => (
                 <div
                   key={entry.id}
-                  className={`py-3 px-2 flex items-center justify-between gap-3 rounded-xl ${
+                  className={`py-3 px-2 flex items-center justify-between gap-3 rounded-xl overflow-hidden ${
                     entry.isCurrentUser ? 'bg-amber-50/80' : ''
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-6 text-center font-mono text-xs font-extrabold text-amber-700">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <span className="w-6 text-center font-mono text-xs font-extrabold text-amber-700 shrink-0 tabular-nums">
                       #{idx + 1}
                     </span>
                     {entry.photoURL ? (
@@ -818,16 +827,16 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
                         {entry.initials}
                       </div>
                     )}
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-neutral-950 truncate">
                         {entry.isCurrentUser ? `${user.name} (You)` : entry.name}
                       </p>
-                      <p className="text-xs text-neutral-500">
+                      <p className="text-xs text-neutral-500 tabular-nums">
                         {entry.referralsCount} Referrals
                       </p>
                     </div>
                   </div>
-                  <span className="px-3 py-1 rounded-full bg-amber-100 border border-amber-200 text-amber-900 font-mono font-bold text-xs tabular-nums shrink-0">
+                  <span className="px-3 py-1 rounded-full bg-amber-100 border border-amber-200 text-amber-900 font-mono font-bold text-xs tabular-nums whitespace-nowrap shrink-0">
                     ₹{entry.rewardsInr.toLocaleString('en-IN')}
                   </span>
                 </div>

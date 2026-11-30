@@ -145,11 +145,11 @@ test('filterAndSortInrOrders filters Small/Medium/Large and sorts low-to-high or
   );
 });
 
-test('computeOrderRewardAndQuota computes 3.7% reward + ₹50 first buy bonus', () => {
+test('computeOrderRewardAndQuota computes 3.7% reward + ₹30 newbie first buy bonus', () => {
   const res = computeOrderRewardAndQuota(5000, true);
   assert.equal(res.rewardInr, 185);
-  assert.equal(res.firstBuyBonusInr, 50);
-  assert.equal(res.quotaTotalInr, 5235);
+  assert.equal(res.firstBuyBonusInr, 30);
+  assert.equal(res.quotaTotalInr, 5215);
 });
 
 test('validateNewUpiAccount rejects duplicate or malformed VPAs', () => {

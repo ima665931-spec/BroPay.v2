@@ -1,16 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
+  ClipboardCheck,
   ChevronDown,
   ChevronRight,
-  ClipboardCheck,
+  ArrowDownLeft,
+  ArrowUpRight,
   Fingerprint,
   Headphones,
   HelpCircle,
   IndianRupee,
   Lock,
   LogOut,
+  Receipt,
   ScanFace,
   ShieldCheck,
   Smartphone,
@@ -26,6 +27,10 @@ import type {
 import type { BiometricMethod } from '../utils/biometric';
 import type { RewardHistoryEntry } from '../utils/bropaySections';
 import { formatCurrency } from '../utils/finance';
+import {
+  DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
+  DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
+} from '../utils/withdrawal';
 
 type MyOrdersSheetKind = 'balance' | 'earn' | 'buy' | 'sell' | null;
 
@@ -44,6 +49,8 @@ interface ProfileScreenProps {
   onOpenOrderCheck: () => void;
   onOpenAdminPanel: () => void;
   onOpenExpoGuide: () => void;
+  onOpenHistory?: () => void;
+  onSelectTransaction?: (txn: Transaction) => void;
   onLogout: () => void;
 }
 
@@ -62,6 +69,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onOpenOrderCheck,
   onOpenAdminPanel,
   onOpenExpoGuide,
+  onOpenHistory,
+  onSelectTransaction,
   onLogout,
 }) => {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
@@ -148,9 +157,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               {user.initials}
             </div>
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="text-lg sm:text-xl font-bold text-neutral-950 truncate">{user.email}</h1>
-            <p className="text-[11px] font-mono text-neutral-500 mt-0.5">
+            <p className="text-[11px] font-mono text-neutral-500 mt-0.5 truncate">
               UID: {memberUid} · {user.name}
             </p>
           </div>
@@ -158,19 +167,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         {/* Yellow Earnings Summary Card (Today's Earn | Total's Earn) */}
         <div className="p-3.5 sm:p-4 rounded-2xl bg-[#FFD600] text-[#0A0A0A] shadow-xs grid grid-cols-2 divide-x divide-[#0A0A0A]/20">
-          <div className="text-center pr-3">
-            <p className="text-[11px] font-semibold text-[#0A0A0A]/80">Today&apos;s Earn</p>
+          <div className="text-center pr-3 min-w-0">
+            <p className="text-[11px] font-semibold text-[#0A0A0A]/80 truncate">Today&apos;s Earn</p>
             <p
-              className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums mt-0.5"
+              className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums mt-0.5 truncate"
               data-testid="profile-today-earn"
             >
               ₹{todayEarnInr.toLocaleString('en-IN')}
             </p>
           </div>
-          <div className="text-center pl-3">
-            <p className="text-[11px] font-semibold text-[#0A0A0A]/80">Total&apos;s Earn</p>
+          <div className="text-center pl-3 min-w-0">
+            <p className="text-[11px] font-semibold text-[#0A0A0A]/80 truncate">Total&apos;s Earn</p>
             <p
-              className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums mt-0.5"
+              className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums mt-0.5 truncate"
               data-testid="profile-total-earn"
             >
               ₹{totalEarnInr.toLocaleString('en-IN')}
@@ -260,6 +269,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <ChevronRight className="w-4 h-4 text-neutral-400" />
           </button>
 
+          {onOpenHistory && (
+            <button
+              type="button"
+              onClick={onOpenHistory}
+              data-testid="profile-history-row"
+              className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-neutral-50 transition-colors text-left"
+            >
+              <div className="flex items-center gap-3">
+                <Receipt className="w-4 h-4 text-amber-600" />
+                <span className="text-sm font-semibold text-neutral-950">
+                  Transaction History &amp; Receipts
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-neutral-400" />
+            </button>
+          )}
+
           {isAdmin && (
             <button
               type="button"
@@ -306,22 +332,30 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3 mt-3 border-t border-neutral-200 text-xs">
-          <div>
+          <div className="min-w-0">
             <p className="text-[11px] text-neutral-500">BroPay UPI Handle</p>
             <p className="font-mono font-semibold text-neutral-950 mt-0.5 truncate">
               {user.upiId}
             </p>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-[11px] text-neutral-500">Registered Phone</p>
-            <p className="font-mono font-semibold text-neutral-950 mt-0.5">
+            <p className="font-mono font-semibold text-neutral-950 mt-0.5 truncate">
               {user.phone || 'Not linked'}
             </p>
           </div>
-          <div>
-            <p className="text-[11px] text-neutral-500">Daily Wallet Limit</p>
-            <p className="font-mono font-semibold text-amber-700 mt-0.5">
-              ₹2,00,000
+          <div className="min-w-0">
+            <p className="text-[11px] text-neutral-500">Daily Withdrawal Limit</p>
+            <p className="font-mono font-semibold text-amber-700 mt-0.5 tabular-nums truncate">
+              ₹
+              {(
+                user.dailyWithdrawalAmountLimit ??
+                DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT
+              ).toLocaleString('en-IN')}{' '}
+              ·{' '}
+              {user.dailyWithdrawalCountLimit ??
+                DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT}
+              /day
             </p>
           </div>
         </div>
@@ -511,15 +545,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   rewardHistory.map((item) => (
                     <div
                       key={item.id}
-                      className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 text-xs"
+                      className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 text-xs overflow-hidden"
                     >
-                      <div>
-                        <p className="font-bold text-neutral-950">{item.title}</p>
-                        <p className="text-neutral-500">
-                          {item.category} · {item.timestamp}
-                        </p>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-neutral-950 truncate">{item.title}</p>
+                        <div className="flex items-center gap-1.5 min-w-0 mt-0.5 text-[11px] text-neutral-500">
+                          <span className="truncate min-w-0">{item.category}</span>
+                          <span aria-hidden="true" className="text-neutral-300 shrink-0">·</span>
+                          <span className="whitespace-nowrap shrink-0 tabular-nums">
+                            {item.timestamp}
+                          </span>
+                        </div>
                       </div>
-                      <span className="font-mono font-extrabold text-emerald-600">
+                      <span className="font-mono font-extrabold text-emerald-600 tabular-nums whitespace-nowrap shrink-0">
                         +₹{item.amountInr.toLocaleString('en-IN')}
                       </span>
                     </div>
@@ -536,20 +574,42 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </p>
                 ) : (
                   (recordsSheet === 'buy' ? buyOrders : sellOrders).map((txn) => (
-                    <div
+                    <button
                       key={txn.id}
-                      className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 text-xs"
+                      type="button"
+                      onClick={() => {
+                        setRecordsSheet(null);
+                        onSelectTransaction?.(txn);
+                      }}
+                      className="w-full p-3.5 rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 flex items-center justify-between gap-3 text-xs text-left overflow-hidden transition-colors"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="font-bold text-neutral-950 truncate">{txn.title}</p>
-                        <p className="text-neutral-500 truncate">
-                          {txn.subtitle} · {txn.status.toUpperCase()}
+                        <div className="flex items-center gap-1.5 min-w-0 mt-0.5 text-[11px] text-neutral-500">
+                          <span className="truncate min-w-0">{txn.subtitle}</span>
+                          <span aria-hidden="true" className="text-neutral-300 shrink-0">·</span>
+                          <span className="whitespace-nowrap shrink-0 tabular-nums">
+                            {txn.timestamp}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="font-mono font-extrabold text-amber-700 tabular-nums whitespace-nowrap">
+                          {formatCurrency(Math.abs(txn.amount))}
+                        </p>
+                        <p
+                          className={`text-[10px] font-bold uppercase whitespace-nowrap ${
+                            txn.status === 'completed'
+                              ? 'text-emerald-600'
+                              : txn.status === 'failed'
+                              ? 'text-red-600'
+                              : 'text-amber-700'
+                          }`}
+                        >
+                          {txn.status}
                         </p>
                       </div>
-                      <span className="font-mono font-bold text-amber-700 shrink-0">
-                        {formatCurrency(Math.abs(txn.amount))}
-                      </span>
-                    </div>
+                    </button>
                   ))
                 )}
               </div>

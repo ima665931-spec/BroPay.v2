@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../utils/finance';
 import type { LiveOrder } from '../utils/orders';
-import { PLATFORM_FEE_PCT } from '../utils/orders';
+import { ORDER_COMMISSION_PCT } from '../utils/orders';
 import {
   UPI_APPS,
   UPI_POOL,
@@ -43,6 +43,7 @@ export interface CaughtOrderCompletionPayload {
 interface OrderBuyCheckoutModalProps {
   order: LiveOrder;
   upiPool?: PoolUpiAccount[];
+  pointDiscountEnabled?: boolean;
   onClose: () => void;
   onCompleteOrder: (payload: CaughtOrderCompletionPayload) => void;
 }
@@ -50,6 +51,7 @@ interface OrderBuyCheckoutModalProps {
 export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
   order,
   upiPool,
+  pointDiscountEnabled,
   onClose,
   onCompleteOrder,
 }) => {
@@ -70,8 +72,21 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
   );
 
   const instrumentDetails = useMemo(
-    () => buildInstrumentDetails(order, selectedUpi.name),
-    [order, selectedUpi.name]
+    () => buildInstrumentDetails(order, selectedUpi.name, pointDiscountEnabled),
+    [order, selectedUpi.name, pointDiscountEnabled]
+  );
+
+  const effectivePayableInr = instrumentDetails.totalPayableInr;
+
+  const effectiveOrder = useMemo<LiveOrder>(
+    () => ({
+      ...order,
+      platformFeeInr: 0,
+      pointDiscountInr: instrumentDetails.pointDiscountInr,
+      commissionInr: instrumentDetails.commissionInr,
+      totalPayableInr: effectivePayableInr,
+    }),
+    [order, instrumentDetails.pointDiscountInr, instrumentDetails.commissionInr, effectivePayableInr]
   );
 
   const upiUri = useMemo(
@@ -79,10 +94,10 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
       buildUpiPaymentUri({
         vpa: poolAccount.vpa,
         payeeName: poolAccount.payeeName,
-        amountInr: order.totalPayableInr,
+        amountInr: effectivePayableInr,
         orderCode: order.orderCode,
       }),
-    [poolAccount.vpa, poolAccount.payeeName, order.totalPayableInr, order.orderCode]
+    [poolAccount.vpa, poolAccount.payeeName, effectivePayableInr, order.orderCode]
   );
 
   // Generate real scannable QR code data URL via qrcode library
@@ -154,7 +169,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
     if (!check.valid) return;
 
     onCompleteOrder({
-      order,
+      order: effectiveOrder,
       upiAppName: selectedUpi.name,
       poolUpiVpa: poolAccount.vpa,
       poolBankName: poolAccount.bankName,
@@ -198,9 +213,14 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
             </h2>
             <p className="text-xs text-neutral-500 font-mono mt-0.5">
               Order {order.orderCode} · Exact Payable:{' '}
-              <span className="text-neutral-950 font-bold">
-                {formatCurrency(order.totalPayableInr)}
+              <span className="text-neutral-950 font-bold" data-testid="checkout-header-payable">
+                {formatCurrency(effectivePayableInr)}
               </span>
+              {instrumentDetails.pointDiscountInr > 0 && (
+                <span className="text-emerald-600 font-semibold ml-1.5">
+                  (Point System -₹{instrumentDetails.pointDiscountInr.toFixed(2)})
+                </span>
+              )}
             </p>
           </div>
 
@@ -217,17 +237,26 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
         {/* STEP 1: SELECT PAYMENT UPI APP WITH REAL APP ICONS */}
         {step === 'select-upi' && (
           <div className="space-y-4" data-testid="checkout-step-select-upi">
-            <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[11px] text-neutral-500">Order Locked For You</p>
-                <p className="text-sm font-bold text-neutral-950 mt-0.5">
+            <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 overflow-hidden">
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] text-neutral-500">
+                  Order Locked · +{ORDER_COMMISSION_PCT}% Commission ({formatCurrency(instrumentDetails.commissionInr)})
+                </p>
+                <p className="text-sm font-bold text-neutral-950 mt-0.5 truncate">
                   {order.orderType} · {order.orderCode} ({order.traderHandle})
                 </p>
               </div>
-              <div className="text-right">
-                <p className="text-[11px] text-neutral-500">Amount Due (incl. {PLATFORM_FEE_PCT}% fee)</p>
-                <p className="text-base font-extrabold font-mono text-amber-700 tabular-nums">
-                  {formatCurrency(order.totalPayableInr)}
+              <div className="text-right shrink-0">
+                <p className="text-[11px] text-neutral-500 whitespace-nowrap">
+                  {instrumentDetails.pointDiscountInr > 0
+                    ? `Payable (Point -₹${instrumentDetails.pointDiscountInr.toFixed(2)})`
+                    : 'Amount Due (0% Fee)'}
+                </p>
+                <p
+                  data-testid="checkout-step1-payable"
+                  className="text-base font-extrabold font-mono text-amber-700 tabular-nums whitespace-nowrap"
+                >
+                  {formatCurrency(effectivePayableInr)}
                 </p>
               </div>
             </div>
@@ -305,39 +334,39 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                 Instrument &amp; Settlement Dossier
               </p>
               <dl className="space-y-2">
-                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-200">
-                  <dt className="text-neutral-500">Instrument Code</dt>
-                  <dd className="font-mono font-semibold text-neutral-950 text-right">
+                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-200 min-w-0">
+                  <dt className="text-neutral-500 shrink-0">Instrument Code</dt>
+                  <dd className="font-mono font-semibold text-neutral-950 text-right min-w-0 truncate">
                     {instrumentDetails.instrumentCode}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-200">
-                  <dt className="text-neutral-500">ISIN / Escrow Ref</dt>
-                  <dd className="font-mono text-neutral-800 text-right">
+                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-200 min-w-0">
+                  <dt className="text-neutral-500 shrink-0">ISIN / Escrow Ref</dt>
+                  <dd className="font-mono text-neutral-800 text-right min-w-0 truncate">
                     {instrumentDetails.isinOrEscrowRef}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-200">
-                  <dt className="text-neutral-500">Execution Desk</dt>
-                  <dd className="text-neutral-800 text-right">
+                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-200 min-w-0">
+                  <dt className="text-neutral-500 shrink-0">Execution Desk</dt>
+                  <dd className="text-neutral-800 text-right min-w-0 truncate">
                     {instrumentDetails.counterpartyDesk}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-200">
-                  <dt className="text-neutral-500">Clearing Rail</dt>
-                  <dd className="text-neutral-800 text-right">
+                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-200 min-w-0">
+                  <dt className="text-neutral-500 shrink-0">Clearing Rail</dt>
+                  <dd className="text-neutral-800 text-right min-w-0 truncate">
                     {instrumentDetails.clearingRail}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-200">
-                  <dt className="text-neutral-500">Settlement Window</dt>
-                  <dd className="text-emerald-600 font-semibold text-right">
+                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-neutral-200 min-w-0">
+                  <dt className="text-neutral-500 shrink-0">Settlement Window</dt>
+                  <dd className="text-emerald-600 font-semibold text-right min-w-0 truncate">
                     {instrumentDetails.settlementWindow}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-3 py-1.5">
-                  <dt className="text-neutral-500">Merchant Category</dt>
-                  <dd className="font-mono text-neutral-700 text-right">
+                <div className="flex items-center justify-between gap-3 py-1.5 min-w-0">
+                  <dt className="text-neutral-500 shrink-0">Merchant Category</dt>
+                  <dd className="font-mono text-neutral-700 text-right min-w-0 truncate">
                     {instrumentDetails.merchantCategory}
                   </dd>
                 </div>
@@ -345,22 +374,36 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
             </div>
 
             <div className="rounded-xl bg-neutral-50 border border-neutral-200 p-4 space-y-2 text-xs">
-              <div className="flex justify-between text-neutral-700">
-                <span>Order Allocation ({instrumentDetails.orderSideLabel})</span>
-                <span className="font-mono text-neutral-950 tabular-nums">
+              <div className="flex items-center justify-between gap-2 text-neutral-700 min-w-0">
+                <span className="truncate">Order Amount ({instrumentDetails.orderSideLabel})</span>
+                <span className="font-mono text-neutral-950 tabular-nums shrink-0">
                   {formatCurrency(instrumentDetails.baseAmountInr)}
                 </span>
               </div>
-              <div className="flex justify-between text-neutral-700">
-                <span>BroPay Platform Fee ({PLATFORM_FEE_PCT}%)</span>
-                <span className="font-mono text-amber-700 tabular-nums">
-                  {formatCurrency(instrumentDetails.platformFeeInr)}
+              <div className="flex items-center justify-between gap-2 text-neutral-700">
+                <span>Platform Fee</span>
+                <span className="font-mono text-emerald-600 font-semibold tabular-nums">
+                  ₹0.00 (0% Fee)
+                </span>
+              </div>
+              {instrumentDetails.pointDiscountInr > 0 && (
+                <div className="flex items-center justify-between gap-2 text-emerald-700">
+                  <span>Point System Reward</span>
+                  <span className="font-mono font-bold tabular-nums">
+                    -{formatCurrency(instrumentDetails.pointDiscountInr)}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2 text-emerald-700">
+                <span>{ORDER_COMMISSION_PCT}% Order Commission (Wallet Credit)</span>
+                <span className="font-mono font-bold tabular-nums">
+                  +{formatCurrency(instrumentDetails.commissionInr)}
                 </span>
               </div>
               <div className="flex justify-between pt-2 border-t border-neutral-200 font-bold text-neutral-950 text-sm">
                 <span>Exact UPI Payment Amount</span>
                 <span className="font-mono text-amber-700 tabular-nums">
-                  {formatCurrency(instrumentDetails.totalPayableInr)}
+                  {formatCurrency(effectivePayableInr)}
                 </span>
               </div>
             </div>
@@ -368,7 +411,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
             <div className="flex items-center gap-2 text-[11px] text-neutral-600">
               <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
-                Escrow lock active. Amount is pre-filled in your UPI QR — pay exact INR and submit 12-digit UTR.
+                Escrow lock active. Pay exact INR via QR to unlock +{formatCurrency(instrumentDetails.commissionInr)} ({ORDER_COMMISSION_PCT}% commission) straight into your wallet.
               </span>
             </div>
 
@@ -386,7 +429,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                 onClick={() => setStep('preparing')}
                 className="flex-1 min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
               >
-                <span>Pay {formatCurrency(instrumentDetails.totalPayableInr)} Now</span>
+                <span>Pay {formatCurrency(effectivePayableInr)} Now</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -414,7 +457,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                 Generating QR code · Allocating verified pool UPI
               </p>
               <p className="text-[11px] text-neutral-500">
-                Pre-filling exact amount {formatCurrency(order.totalPayableInr)} for {selectedUpi.name}
+                Pre-filling exact amount {formatCurrency(effectivePayableInr)} for {selectedUpi.name}
               </p>
             </div>
 
@@ -442,7 +485,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                 {qrDataUrl ? (
                   <img
                     src={qrDataUrl}
-                    alt={`UPI QR code for ${formatCurrency(order.totalPayableInr)}`}
+                    alt={`UPI QR code for ${formatCurrency(effectivePayableInr)}`}
                     data-testid="pool-upi-qr-image"
                     className="w-40 h-40 block"
                   />
@@ -462,26 +505,36 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                 </div>
 
                 <div>
-                  <p className="text-[11px] text-neutral-500">Amount to Pay</p>
+                  <p className="text-[11px] text-neutral-500">
+                    Amount to Pay
+                    {instrumentDetails.pointDiscountInr > 0 && (
+                      <span className="text-emerald-600 font-semibold ml-1">
+                        (Point -₹{instrumentDetails.pointDiscountInr.toFixed(2)})
+                      </span>
+                    )}
+                  </p>
                   <p
                     className="text-2xl font-extrabold font-mono text-amber-700 tabular-nums"
                     data-testid="qr-prefilled-amount"
                   >
-                    {formatCurrency(order.totalPayableInr)}
+                    {formatCurrency(effectivePayableInr)}
+                  </p>
+                  <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">
+                    +{formatCurrency(instrumentDetails.commissionInr)} ({ORDER_COMMISSION_PCT}% Commission) to Wallet
                   </p>
                 </div>
 
                 <div
-                  className="p-2.5 rounded-xl bg-white border border-neutral-200"
+                  className="p-2.5 rounded-xl bg-white border border-neutral-200 min-w-0 overflow-hidden"
                   data-testid="allocated-pool-node"
                 >
-                  <p className="text-[10px] text-neutral-500">
+                  <p className="text-[10px] text-neutral-500 truncate">
                     Allocated Treasury Node ({poolAccount.poolCode})
                   </p>
-                  <p className="text-xs font-bold text-neutral-950 mt-0.5">
+                  <p className="text-xs font-bold text-neutral-950 mt-0.5 truncate">
                     {poolAccount.bankName}
                   </p>
-                  <p className="text-[10px] text-emerald-600 font-medium mt-0.5">
+                  <p className="text-[10px] text-emerald-600 font-medium mt-0.5 truncate">
                     Encrypted Escrow Routing · Pay via QR
                   </p>
                 </div>
@@ -492,7 +545,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                       ? buildAndroidUpiIntentUri({
                           vpa: poolAccount.vpa,
                           payeeName: poolAccount.payeeName,
-                          amountInr: order.totalPayableInr,
+                          amountInr: effectivePayableInr,
                           orderCode: order.orderCode,
                           androidPackage: selectedUpi.androidPackage,
                         })

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   checkWithdrawalEligibility,
   computeMultipleOfTenAmount,
+  computeTodayWithdrawalUsage,
 } from './withdrawal';
 
 test('computeMultipleOfTenAmount floors wallet balance to nearest multiple of 10', () => {
@@ -80,4 +81,68 @@ test('checkWithdrawalEligibility rejects insufficient, frozen, or active pending
   });
   assert.equal(cardRejected.eligible, false);
   assert.match(cardRejected.reason ?? '', /bank account/i);
+});
+
+test('checkWithdrawalEligibility enforces admin daily count and amount limits', () => {
+  const countLimited = checkWithdrawalEligibility({
+    walletBalance: 5000,
+    accountStatus: 'active',
+    walletFrozen: false,
+    hasPrimaryMethod: true,
+    primaryMethodKind: 'bank',
+    hasPendingWithdrawal: false,
+    dailyCountLimit: 2,
+    todayCountUsed: 2,
+    dailyAmountLimit: 50000,
+    todayAmountUsed: 12000,
+  });
+  assert.equal(countLimited.eligible, false);
+  assert.match(countLimited.reason ?? '', /count limit/i);
+
+  const amountLimited = checkWithdrawalEligibility({
+    walletBalance: 5000,
+    accountStatus: 'active',
+    walletFrozen: false,
+    hasPrimaryMethod: true,
+    primaryMethodKind: 'bank',
+    hasPendingWithdrawal: false,
+    dailyCountLimit: 5,
+    todayCountUsed: 1,
+    dailyAmountLimit: 10000,
+    todayAmountUsed: 9950,
+  });
+  assert.equal(amountLimited.eligible, false);
+  assert.match(amountLimited.reason ?? '', /amount limit/i);
+
+  const cappedPartial = checkWithdrawalEligibility({
+    walletBalance: 5000,
+    accountStatus: 'active',
+    walletFrozen: false,
+    hasPrimaryMethod: true,
+    primaryMethodKind: 'bank',
+    hasPendingWithdrawal: false,
+    dailyCountLimit: 5,
+    todayCountUsed: 1,
+    dailyAmountLimit: 10000,
+    todayAmountUsed: 8400,
+  });
+  assert.equal(cappedPartial.eligible, true);
+  assert.equal(cappedPartial.withdrawAmount, 1600);
+  assert.equal(cappedPartial.remainingBalance, 3400);
+});
+
+test('computeTodayWithdrawalUsage ignores rejected and prior-day withdrawals', () => {
+  const usage = computeTodayWithdrawalUsage(
+    [
+      { userId: 'u1', status: 'accepted', amount: 1200, submittedAt: '30 Nov · 10:15 AM' },
+      { userId: 'u1', status: 'rejected', amount: 5000, submittedAt: '30 Nov · 11:00 AM' },
+      { userId: 'u1', status: 'pending', amount: 800, submittedAt: '30 Nov · 12:30 PM' },
+      { userId: 'u1', status: 'accepted', amount: 3000, submittedAt: '29 Nov · 09:00 AM' },
+      { userId: 'u2', status: 'accepted', amount: 2500, submittedAt: '30 Nov · 12:00 PM' },
+    ],
+    'u1',
+    '30 Nov'
+  );
+  assert.equal(usage.count, 2);
+  assert.equal(usage.amountInr, 2000);
 });

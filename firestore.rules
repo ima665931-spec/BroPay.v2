@@ -69,7 +69,9 @@ service cloud.firestore {
         'walletFrozen', 'walletBalanceInr', 'usdtBalance', 'ipAddress',
         'locationLabel', 'ispName', 'deviceInfo', 'lastActive', 'joinedDate',
         'riskTier', 'firstBuyClaimed', 'botBound', 'channelJoined',
-        'redeemedPoints', 'lastP2pRef', 'createdAt', 'updatedAt'
+        'redeemedPoints', 'lastP2pRef', 'dailyWithdrawalCountLimit',
+        'dailyWithdrawalAmountLimit', 'referredByUserId', 'referredByCode',
+        'referralFirstOrderRewarded', 'lastReferralRef', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.id) &&
       data.id == userId &&
@@ -98,6 +100,12 @@ service cloud.firestore {
       data.channelJoined is bool &&
       data.redeemedPoints is number && data.redeemedPoints >= 0 && data.redeemedPoints <= 10000000 &&
       (!('lastP2pRef' in data) || isValidId(data.lastP2pRef)) &&
+      (!('dailyWithdrawalCountLimit' in data) || (data.dailyWithdrawalCountLimit is number && data.dailyWithdrawalCountLimit >= 0 && data.dailyWithdrawalCountLimit <= 500)) &&
+      (!('dailyWithdrawalAmountLimit' in data) || (data.dailyWithdrawalAmountLimit is number && data.dailyWithdrawalAmountLimit >= 0 && data.dailyWithdrawalAmountLimit <= 10000000)) &&
+      (!('referredByUserId' in data) || isValidId(data.referredByUserId)) &&
+      (!('referredByCode' in data) || isBoundedStr(data.referredByCode, 40)) &&
+      (!('referralFirstOrderRewarded' in data) || data.referralFirstOrderRewarded is bool) &&
+      (!('lastReferralRef' in data) || isValidId(data.lastReferralRef)) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -111,7 +119,8 @@ service cloud.firestore {
       data.keys().hasOnly([
         'id', 'userId', 'referenceId', 'title', 'subtitle', 'type',
         'amount', 'status', 'timestamp', 'dateLabel', 'paymentMethod',
-        'counterparty', 'note', 'createdAt', 'updatedAt'
+        'counterparty', 'note', 'orderCode', 'utr', 'feeInr', 'categoryTag',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.id) && data.id == txnId &&
       isValidId(data.userId) && data.userId == userId &&
@@ -126,6 +135,10 @@ service cloud.firestore {
       isBoundedStr(data.paymentMethod, 120) &&
       (!('counterparty' in data) || isBoundedStr(data.counterparty, 160)) &&
       (!('note' in data) || isBoundedStr(data.note, 300)) &&
+      (!('orderCode' in data) || isBoundedStr(data.orderCode, 40)) &&
+      (!('utr' in data) || isBoundedStr(data.utr, 16)) &&
+      (!('feeInr' in data) || (data.feeInr is number && data.feeInr >= 0 && data.feeInr <= 1000000)) &&
+      (!('categoryTag' in data) || isBoundedStr(data.categoryTag, 60)) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -271,7 +284,7 @@ service cloud.firestore {
       isValidId(data.id) && data.id == rewardId &&
       isValidId(data.userId) && data.userId == userId &&
       isNonEmptyStr(data.title, 160) &&
-      data.category in ['First Buy', 'Bind Bot', 'Trading Reward', 'Sell Reward', 'Team Reward'] &&
+      data.category in ['First Buy', 'Bind Bot', 'Trading Reward', 'Sell Reward', 'Team Reward', 'Referral Bonus'] &&
       data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 1000000 &&
       isBoundedStr(data.timestamp, 64) &&
       data.createdAt is timestamp &&
@@ -473,6 +486,58 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidPlatformConfig(data, configId) {
+      return data.keys().hasAll([
+        'id', 'visibleOrderCount', 'minOrderAmountInr', 'maxOrderAmountInr', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'visibleOrderCount', 'minOrderAmountInr', 'maxOrderAmountInr', 'pointDiscountEnabled', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == configId &&
+      data.visibleOrderCount is number && data.visibleOrderCount >= 1 && data.visibleOrderCount <= 30 &&
+      data.minOrderAmountInr is number && data.minOrderAmountInr >= 100 && data.minOrderAmountInr <= 500000 &&
+      data.maxOrderAmountInr is number && data.maxOrderAmountInr >= data.minOrderAmountInr && data.maxOrderAmountInr <= 1000000 &&
+      (!('pointDiscountEnabled' in data) || data.pointDiscountEnabled is bool) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidReferralCode(data, codeId) {
+      return data.keys().hasAll(['id', 'userId', 'code', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'code', 'displayName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == codeId &&
+        isValidId(data.userId) &&
+        isNonEmptyStr(data.code, 40) &&
+        isNonEmptyStr(data.displayName, 120) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReferralPayout(data, payoutId) {
+      return data.keys().hasAll([
+        'id', 'referenceId', 'buyerId', 'buyerName', 'referrerId', 'orderCode',
+        'orderAmountInr', 'flatBonusInr', 'percentCommissionInr', 'totalCommissionInr',
+        'isFirstOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'referenceId', 'buyerId', 'buyerName', 'referrerId', 'orderCode',
+        'orderAmountInr', 'flatBonusInr', 'percentCommissionInr', 'totalCommissionInr',
+        'isFirstOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == payoutId &&
+      isNonEmptyStr(data.referenceId, 64) &&
+      isValidId(data.buyerId) &&
+      isNonEmptyStr(data.buyerName, 120) &&
+      isValidId(data.referrerId) &&
+      isBoundedStr(data.orderCode, 40) &&
+      data.orderAmountInr is number && data.orderAmountInr > 0 && data.orderAmountInr <= 10000000 &&
+      data.flatBonusInr is number && (data.flatBonusInr == 0 || data.flatBonusInr == 17) &&
+      data.percentCommissionInr is number && data.percentCommissionInr >= 0 && data.percentCommissionInr <= 100000 &&
+      data.totalCommissionInr is number && data.totalCommissionInr > 0 && data.totalCommissionInr <= 100000 &&
+      data.isFirstOrder is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
@@ -506,18 +571,30 @@ service cloud.firestore {
             incoming().walletFrozen == existing().walletFrozen &&
             incoming().riskTier == existing().riskTier &&
             (
-              // Action: Update own profile & session network metadata
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'name', 'initials', 'phone', 'upiId', 'photoURL',
-                'ipAddress', 'locationLabel', 'ispName', 'deviceInfo',
-                'lastActive', 'updatedAt'
-              ]) ||
+              // Action: Update own profile & session network metadata (and one-time referral code attribution)
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'name', 'initials', 'phone', 'upiId', 'photoURL',
+                  'ipAddress', 'locationLabel', 'ispName', 'deviceInfo',
+                  'lastActive', 'referredByUserId', 'referredByCode',
+                  'referralFirstOrderRewarded', 'updatedAt'
+                ]) &&
+                (
+                  (!('referredByUserId' in incoming().diff(existing()).affectedKeys()) &&
+                   !('referredByCode' in incoming().diff(existing()).affectedKeys()) &&
+                   !('referralFirstOrderRewarded' in incoming().diff(existing()).affectedKeys())) ||
+                  (!('referredByUserId' in existing()) &&
+                   ('referredByUserId' in incoming()) &&
+                   incoming().referredByUserId != userId)
+                )
+              ) ||
               // Action: Self-service wallet/trade/withdrawal execution when wallet is not frozen
               (
                 existing().walletFrozen == false &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'walletBalanceInr', 'usdtBalance', 'firstBuyClaimed',
-                  'botBound', 'channelJoined', 'redeemedPoints', 'updatedAt'
+                  'botBound', 'channelJoined', 'redeemedPoints',
+                  'referralFirstOrderRewarded', 'updatedAt'
                 ])
               )
             )
@@ -545,6 +622,29 @@ service cloud.firestore {
             getAfter(/databases/$(database)/documents/p2pTransfers/$(incoming().lastP2pRef)).data.amount > 0 &&
             incoming().walletBalanceInr >= existing().walletBalanceInr + getAfter(/databases/$(database)/documents/p2pTransfers/$(incoming().lastP2pRef)).data.amount - 0.01 &&
             incoming().walletBalanceInr <= existing().walletBalanceInr + getAfter(/databases/$(database)/documents/p2pTransfers/$(incoming().lastP2pRef)).data.amount + 0.01
+          ) ||
+          // Action: Atomic referral commission credit tied to /referralPayouts/{lastReferralRef}
+          (
+            isVerifiedUser() &&
+            request.auth.uid != userId &&
+            existing().accountStatus == 'active' &&
+            incoming().email == existing().email &&
+            incoming().accountStatus == existing().accountStatus &&
+            incoming().walletFrozen == existing().walletFrozen &&
+            incoming().riskTier == existing().riskTier &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['walletBalanceInr', 'lastReferralRef', 'updatedAt']) &&
+            ('lastReferralRef' in incoming()) &&
+            isValidId(incoming().lastReferralRef) &&
+            (!('lastReferralRef' in existing()) || incoming().lastReferralRef != existing().lastReferralRef) &&
+            !exists(/databases/$(database)/documents/users/$(userId)/transactions/$(incoming().lastReferralRef)) &&
+            existsAfter(/databases/$(database)/documents/users/$(userId)/transactions/$(incoming().lastReferralRef)) &&
+            !exists(/databases/$(database)/documents/referralPayouts/$(incoming().lastReferralRef)) &&
+            existsAfter(/databases/$(database)/documents/referralPayouts/$(incoming().lastReferralRef)) &&
+            getAfter(/databases/$(database)/documents/referralPayouts/$(incoming().lastReferralRef)).data.buyerId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/referralPayouts/$(incoming().lastReferralRef)).data.referrerId == userId &&
+            getAfter(/databases/$(database)/documents/referralPayouts/$(incoming().lastReferralRef)).data.totalCommissionInr > 0 &&
+            incoming().walletBalanceInr >= existing().walletBalanceInr + getAfter(/databases/$(database)/documents/referralPayouts/$(incoming().lastReferralRef)).data.totalCommissionInr - 0.01 &&
+            incoming().walletBalanceInr <= existing().walletBalanceInr + getAfter(/databases/$(database)/documents/referralPayouts/$(incoming().lastReferralRef)).data.totalCommissionInr + 0.01
           )
         );
 
@@ -572,6 +672,20 @@ service cloud.firestore {
               getAfter(/databases/$(database)/documents/p2pTransfers/$(txnId)).data.recipientId == userId &&
               incoming().amount >= getAfter(/databases/$(database)/documents/p2pTransfers/$(txnId)).data.amount - 0.01 &&
               incoming().amount <= getAfter(/databases/$(database)/documents/p2pTransfers/$(txnId)).data.amount + 0.01
+            ) ||
+            (
+              isVerifiedUser() &&
+              request.auth.uid != userId &&
+              isActiveUserAccount(userId) &&
+              incoming().type == 'returns' &&
+              incoming().status == 'completed' &&
+              incoming().amount > 0 &&
+              !exists(/databases/$(database)/documents/referralPayouts/$(txnId)) &&
+              existsAfter(/databases/$(database)/documents/referralPayouts/$(txnId)) &&
+              getAfter(/databases/$(database)/documents/referralPayouts/$(txnId)).data.buyerId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/referralPayouts/$(txnId)).data.referrerId == userId &&
+              incoming().amount >= getAfter(/databases/$(database)/documents/referralPayouts/$(txnId)).data.totalCommissionInr - 0.01 &&
+              incoming().amount <= getAfter(/databases/$(database)/documents/referralPayouts/$(txnId)).data.totalCommissionInr + 0.01
             )
           );
         allow update: if isValidId(userId) && isValidId(txnId) &&
@@ -708,6 +822,14 @@ service cloud.firestore {
               existsAfter(/databases/$(database)/documents/p2pTransfers/$(notifId)) &&
               getAfter(/databases/$(database)/documents/p2pTransfers/$(notifId)).data.senderId == request.auth.uid &&
               getAfter(/databases/$(database)/documents/p2pTransfers/$(notifId)).data.recipientId == userId
+            ) ||
+            (
+              isVerifiedUser() &&
+              request.auth.uid != userId &&
+              isActiveUserAccount(userId) &&
+              existsAfter(/databases/$(database)/documents/referralPayouts/$(notifId)) &&
+              getAfter(/databases/$(database)/documents/referralPayouts/$(notifId)).data.buyerId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/referralPayouts/$(notifId)).data.referrerId == userId
             )
           );
         allow update: if isValidId(userId) && isValidId(notifId) &&
@@ -763,7 +885,20 @@ service cloud.firestore {
             (
               isOwner(userId) &&
               isUnfrozenActiveUser(userId) &&
-              (!(incoming().category in ['First Buy', 'Bind Bot']) || incoming().amountInr == 50)
+              (incoming().category != 'First Buy' || incoming().amountInr == 30) &&
+              (incoming().category != 'Bind Bot' || incoming().amountInr == 50)
+            ) ||
+            (
+              isVerifiedUser() &&
+              request.auth.uid != userId &&
+              isActiveUserAccount(userId) &&
+              incoming().category == 'Referral Bonus' &&
+              !exists(/databases/$(database)/documents/users/$(userId)/rewards/$(rewardId)) &&
+              existsAfter(/databases/$(database)/documents/referralPayouts/$(rewardId)) &&
+              getAfter(/databases/$(database)/documents/referralPayouts/$(rewardId)).data.buyerId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/referralPayouts/$(rewardId)).data.referrerId == userId &&
+              incoming().amountInr >= getAfter(/databases/$(database)/documents/referralPayouts/$(rewardId)).data.totalCommissionInr - 0.01 &&
+              incoming().amountInr <= getAfter(/databases/$(database)/documents/referralPayouts/$(rewardId)).data.totalCommissionInr + 0.01
             )
           );
         allow update, delete: if false;
@@ -910,6 +1045,62 @@ service cloud.firestore {
         isAdmin() &&
         isValidAdminMember(incoming(), userId) &&
         incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /platformConfig/{configId} {
+      allow get: if isValidId(configId) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(configId) &&
+        isAdmin() &&
+        isValidPlatformConfig(incoming(), configId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) &&
+        isAdmin() &&
+        isValidPlatformConfig(incoming(), configId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /referralCodes/{codeId} {
+      allow get: if isValidId(codeId) && isVerifiedUser();
+      allow list: if isAdmin();
+      allow create: if isValidId(codeId) &&
+        isVerifiedUser() &&
+        isValidReferralCode(incoming(), codeId) &&
+        (isAdmin() || incoming().userId == request.auth.uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(codeId) &&
+        isVerifiedUser() &&
+        isValidReferralCode(incoming(), codeId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (existing().userId == request.auth.uid && incoming().userId == existing().userId));
+      allow delete: if isValidId(codeId) && isAdmin();
+    }
+
+    match /referralPayouts/{payoutId} {
+      allow get: if isValidId(payoutId) && (
+        isAdmin() ||
+        (isVerifiedUser() && (existing().buyerId == request.auth.uid || existing().referrerId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() &&
+        (resource.data.buyerId == request.auth.uid || resource.data.referrerId == request.auth.uid)
+      );
+      allow create: if isValidId(payoutId) &&
+        isVerifiedUser() &&
+        isValidReferralPayout(incoming(), payoutId) &&
+        (isAdmin() || incoming().buyerId == request.auth.uid) &&
+        incoming().referrerId != incoming().buyerId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(incoming().buyerId)) &&
+        get(/databases/$(database)/documents/users/$(incoming().buyerId)).data.referredByUserId == incoming().referrerId &&
+        exists(/databases/$(database)/documents/users/$(incoming().referrerId));
       allow update, delete: if false;
     }
   }

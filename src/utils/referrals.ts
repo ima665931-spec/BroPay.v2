@@ -6,6 +6,40 @@ export const FULL_REFERRAL_POINTS = INVITE_BONUS_POINTS + JOIN_COMPLETION_BONUS_
 export const MIN_REDEEM_POINTS = 100;
 export const INR_PER_BONUS_POINT = 0.5;
 
+export const NEWBIE_FIRST_ORDER_BONUS_INR = 30;
+export const REFERRAL_FIRST_ORDER_FLAT_INR = 17;
+export const REFERRAL_BUY_COMMISSION_RATE = 0.007;
+
+export function normalizeReferralCodeInput(raw: string): string {
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+}
+
+export function computeReferralOrderCommission(params: {
+  orderAmountInr: number;
+  isFirstCompletedOrder: boolean;
+}): {
+  flatBonusInr: number;
+  percentCommissionInr: number;
+  totalCommissionInr: number;
+} {
+  const safeAmount =
+    Number.isFinite(params.orderAmountInr) && params.orderAmountInr > 0
+      ? params.orderAmountInr
+      : 0;
+  const flatBonusInr = params.isFirstCompletedOrder
+    ? REFERRAL_FIRST_ORDER_FLAT_INR
+    : 0;
+  const percentCommissionInr =
+    Math.round(safeAmount * REFERRAL_BUY_COMMISSION_RATE * 100) / 100;
+  const totalCommissionInr =
+    Math.round((flatBonusInr + percentCommissionInr) * 100) / 100;
+  return {
+    flatBonusInr,
+    percentCommissionInr,
+    totalCommissionInr,
+  };
+}
+
 export function generateReferralCode(fullName: string, suffix = '25'): string {
   const firstToken =
     fullName
@@ -74,5 +108,5 @@ export function computeReferralSummary(
 }
 
 export function buildReferralShareText(code: string, userName: string): string {
-  return `Join me on BroPay! Use my referral code ${code} to unlock instant UPI wallet rewards and curated investment plans (${userName}).`;
+  return `Join me on BroPay! Use my referral code ${code} to unlock your ₹${NEWBIE_FIRST_ORDER_BONUS_INR} Newbie Bonus on your first order while I earn ₹${REFERRAL_FIRST_ORDER_FLAT_INR} + 0.7% on every buy order (${userName}).`;
 }

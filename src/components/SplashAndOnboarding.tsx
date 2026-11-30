@@ -16,6 +16,8 @@ interface SplashAndOnboardingProps {
   stage: Exclude<AuthStage, 'app'>;
   onStageChange: (stage: AuthStage) => void;
   onGoogleLogin: () => Promise<void>;
+  authNotice?: string | null;
+  onDismissNotice?: () => void;
 }
 
 const SLIDE_ICONS = [Wallet, TrendingUp, Sparkles, ShieldCheck];
@@ -24,6 +26,8 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
   stage,
   onStageChange,
   onGoogleLogin,
+  authNotice,
+  onDismissNotice,
 }) => {
   const [slideIndex, setSlideIndex] = useState(0);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -228,6 +232,37 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
               ? 'Sign in with your Google account to access your instant UPI wallet and live investment portfolio.'
               : 'Register in one tap with Google Auth. Instant UPI payouts and real-time portfolio tracking included.'}
           </p>
+
+          {authNotice && (
+            <div
+              role="alert"
+              data-testid="auth-banned-notice"
+              className="mb-5 p-4 rounded-2xl bg-red-50 border border-red-200 flex items-start justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                <div className="space-y-1 min-w-0">
+                  <p className="text-xs font-bold text-red-900">Account Suspended</p>
+                  <p className="text-xs text-red-700 leading-relaxed">{authNotice}</p>
+                  <a
+                    href="mailto:support@bropay.app?subject=BroPay%20Account%20Review"
+                    className="inline-block text-[11px] font-bold text-red-800 underline hover:text-red-950"
+                  >
+                    Contact Support (support@bropay.app)
+                  </a>
+                </div>
+              </div>
+              {onDismissNotice && (
+                <button
+                  type="button"
+                  onClick={onDismissNotice}
+                  className="text-[11px] font-semibold text-red-600 hover:text-red-900 shrink-0"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="p-6 rounded-2xl bg-white border border-neutral-200 shadow-sm space-y-4">
             <button

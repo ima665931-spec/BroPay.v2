@@ -24,8 +24,18 @@ export interface AdminUserRecord {
   lastActive: string;
   joinedDate: string;
   riskTier: 'Standard' | 'VIP' | 'Watchlist';
+  dailyWithdrawalCountLimit?: number;
+  dailyWithdrawalAmountLimit?: number;
+  referredByUserId?: string;
+  referredByCode?: string;
+  referralFirstOrderRewarded?: boolean;
   isPrimarySessionUser?: boolean;
 }
+
+export const BANNED_ACCOUNT_MESSAGE =
+  'Account banned due to suspicious activity. Please contact support.';
+export const RESTRICTED_ACCOUNT_MESSAGE =
+  'Temporarily restricted due to suspicious activity. Contact support.';
 
 export interface AdminOrderRequest {
   id: string;
@@ -187,12 +197,19 @@ export function computeAdminStats(params: {
   const acceptedOrders = params.orders.filter((o) => o.status === 'accepted').length;
   const pendingWithdrawals = (params.withdrawals ?? []).filter((w) => w.status === 'pending').length;
   const acceptedWithdrawals = (params.withdrawals ?? []).filter((w) => w.status === 'accepted').length;
-  const acceptedVolumeInr = params.orders
-    .filter((o) => o.status === 'accepted')
-    .reduce((sum, o) => sum + o.order.totalPayableInr, 0);
-  const feeRevenueInr = params.orders
-    .filter((o) => o.status === 'accepted')
-    .reduce((sum, o) => sum + o.order.platformFeeInr, 0);
+  const acceptedOrdersList = params.orders.filter((o) => o.status === 'accepted');
+  const acceptedVolumeInr = acceptedOrdersList.reduce(
+    (sum, o) => sum + o.order.totalPayableInr,
+    0
+  );
+  const feeRevenueInr = acceptedOrdersList.reduce(
+    (sum, o) => sum + (o.order.platformFeeInr ?? 0),
+    0
+  );
+  const commissionPaidInr = acceptedOrdersList.reduce(
+    (sum, o) => sum + (o.order.commissionInr ?? Math.round(o.order.amount * 0.037 * 100) / 100),
+    0
+  );
   const activeUsers = params.users.filter((u) => u.accountStatus === 'active').length;
   const restrictedUsers = params.users.filter((u) => u.accountStatus !== 'active').length;
   const activePoolUpis = params.pool.filter((p) => p.active).length;
@@ -204,6 +221,7 @@ export function computeAdminStats(params: {
     acceptedWithdrawals,
     acceptedVolumeInr: Math.round(acceptedVolumeInr * 100) / 100,
     feeRevenueInr: Math.round(feeRevenueInr * 100) / 100,
+    commissionPaidInr: Math.round(commissionPaidInr * 100) / 100,
     activeUsers,
     restrictedUsers,
     activePoolUpis,
@@ -213,6 +231,25 @@ export function computeAdminStats(params: {
 
 export function normalizePhoneDigits(phone: string): string {
   return phone.replace(/\D/g, '');
+}
+
+export function extractIndianMobile10(rawPhone: string): string | null {
+  const digits = normalizePhoneDigits(rawPhone);
+  const candidate = digits.length === 12 && digits.startsWith('91')
+    ? digits.slice(2)
+    : digits.length === 11 && digits.startsWith('0')
+    ? digits.slice(1)
+    : digits;
+  if (/^[6-9]\d{9}$/.test(candidate)) {
+    return candidate;
+  }
+  return null;
+}
+
+export function formatIndianMobile(digits10: string): string {
+  const clean = extractIndianMobile10(digits10);
+  if (!clean) return digits10.trim();
+  return `+91 ${clean.slice(0, 5)} ${clean.slice(5)}`;
 }
 
 export function filterAdminUsers(
@@ -267,7 +304,7 @@ export function buildBlockToggleUpdate(user: Pick<AdminUserRecord, 'accountStatu
     updates: {
       accountStatus: 'blocked',
       walletFrozen: true,
-      statusReason: 'Blocked by Super Admin',
+      statusReason: RESTRICTED_ACCOUNT_MESSAGE,
     },
     auditAction: 'Blocked user account & froze wallet',
   };

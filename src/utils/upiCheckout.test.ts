@@ -78,7 +78,7 @@ test('validateCheckoutSubmission requires both 12-digit UTR and receipt upload',
   assert.equal(valid.valid, true);
 });
 
-test('buildInstrumentDetails returns instrument metadata and fee totals', () => {
+test('buildInstrumentDetails returns instrument metadata with 0% fee, 3.7% commission, and optional Point System discount', () => {
   const sampleOrder: LiveOrder = {
     id: 'ord-1-1298',
     orderCode: 'ORD-1298',
@@ -89,8 +89,9 @@ test('buildInstrumentDetails returns instrument metadata and fee totals', () => 
     category: 'USDT',
     side: 'BUY',
     amount: 4200,
-    platformFeeInr: 155.4,
-    totalPayableInr: 4355.4,
+    platformFeeInr: 0,
+    commissionInr: 155.4,
+    totalPayableInr: 4200,
     usdtQty: 50,
     usdtMarketRateInr: 87,
     usdtBuyRateInr: 84,
@@ -99,9 +100,19 @@ test('buildInstrumentDetails returns instrument metadata and fee totals', () => 
     ageSeconds: 1,
   };
 
-  const details = buildInstrumentDetails(sampleOrder, 'PhonePe');
-  assert.equal(details.selectedUpiApp, 'PhonePe');
-  assert.equal(details.totalPayableInr, 4355.4);
-  assert.ok(details.instrumentCode.includes('USDT'));
-  assert.ok(details.clearingRail.includes('NPCI'));
+  const detailsOff = buildInstrumentDetails(sampleOrder, 'PhonePe', false);
+  assert.equal(detailsOff.selectedUpiApp, 'PhonePe');
+  assert.equal(detailsOff.platformFeeInr, 0);
+  assert.equal(detailsOff.commissionInr, 155.4);
+  assert.equal(detailsOff.pointDiscountInr, 0);
+  assert.equal(detailsOff.totalPayableInr, 4200);
+  assert.ok(detailsOff.instrumentCode.includes('USDT'));
+  assert.ok(detailsOff.clearingRail.includes('NPCI'));
+
+  const detailsOn = buildInstrumentDetails(sampleOrder, 'PhonePe', true);
+  assert.ok(detailsOn.pointDiscountInr >= 0.01 && detailsOn.pointDiscountInr <= 0.1);
+  assert.equal(
+    detailsOn.totalPayableInr,
+    Math.round((4200 - detailsOn.pointDiscountInr) * 100) / 100
+  );
 });

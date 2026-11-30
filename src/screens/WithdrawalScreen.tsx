@@ -16,7 +16,11 @@ import {
   PendingHourglassIcon,
   SuccessTickIcon,
 } from '../components/BroPayStatusIcons';
-import { checkWithdrawalEligibility } from '../utils/withdrawal';
+import {
+  checkWithdrawalEligibility,
+  DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
+  DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
+} from '../utils/withdrawal';
 
 interface WithdrawalScreenProps {
   walletBalance: number;
@@ -25,6 +29,10 @@ interface WithdrawalScreenProps {
   walletFrozen: boolean;
   paymentMethods: PaymentMethod[];
   withdrawalRequests: AdminWithdrawalRequest[];
+  dailyCountLimit?: number;
+  todayCountUsed?: number;
+  dailyAmountLimit?: number;
+  todayAmountUsed?: number;
   onBack: () => void;
   onAddPaymentMethod: () => void;
   onSetPrimaryMethod: (methodId: string) => void;
@@ -42,6 +50,10 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
   walletFrozen,
   paymentMethods,
   withdrawalRequests,
+  dailyCountLimit = DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
+  todayCountUsed = 0,
+  dailyAmountLimit = DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
+  todayAmountUsed = 0,
   onBack,
   onAddPaymentMethod,
   onSetPrimaryMethod,
@@ -79,8 +91,22 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
         hasPrimaryMethod: Boolean(primaryMethod),
         primaryMethodKind: primaryMethod?.kind,
         hasPendingWithdrawal: Boolean(activePending),
+        dailyCountLimit,
+        todayCountUsed,
+        dailyAmountLimit,
+        todayAmountUsed,
       }),
-    [walletBalance, accountStatus, walletFrozen, primaryMethod, activePending]
+    [
+      walletBalance,
+      accountStatus,
+      walletFrozen,
+      primaryMethod,
+      activePending,
+      dailyCountLimit,
+      todayCountUsed,
+      dailyAmountLimit,
+      todayAmountUsed,
+    ]
   );
 
   useEffect(() => {
@@ -180,57 +206,56 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
       </div>
 
       {/* Wallet & Multiple-of-10 Payout Breakdown Card */}
-      <section className="p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+      <section className="p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs space-y-3 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="min-w-0">
             <p className="text-[11px] text-neutral-500">Available Wallet Balance</p>
             <p
               data-testid="withdraw-available-balance"
-              className="text-2xl font-extrabold font-mono text-neutral-950 tabular-nums mt-0.5"
+              className="text-2xl font-extrabold font-mono text-neutral-950 tabular-nums mt-0.5 truncate"
             >
               {formatCurrency(walletBalance, maskBalances)}
             </p>
           </div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl shrink-0 whitespace-nowrap">
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>Multiples of ₹10 · 24x7 IMPS</span>
+            <span>
+              {todayCountUsed}/{dailyCountLimit} payouts · ₹{todayAmountUsed.toLocaleString('en-IN')}/₹{dailyAmountLimit.toLocaleString('en-IN')}
+            </span>
           </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2.5 border-t border-neutral-200 text-xs">
-          <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200">
-            <p className="text-[10px] text-neutral-500 uppercase tracking-wide font-semibold">
+          <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 min-w-0">
+            <p className="text-[10px] text-neutral-500 uppercase tracking-wide font-semibold truncate">
               Withdrawable (×10)
             </p>
             <p
               data-testid="withdraw-multiple-ten-amount"
-              className="text-sm sm:text-base font-extrabold font-mono text-amber-700 tabular-nums mt-0.5"
+              className="text-sm sm:text-base font-extrabold font-mono text-amber-700 tabular-nums mt-0.5 truncate"
             >
               {activePending
                 ? formatCurrency(activePending.amount, maskBalances)
-                : formatCurrency(
-                    Math.min(100000, Math.floor(Math.max(0, walletBalance) / 10) * 10),
-                    maskBalances
-                  )}
+                : formatCurrency(eligibility.withdrawAmount, maskBalances)}
             </p>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200">
-            <p className="text-[10px] text-neutral-500 uppercase tracking-wide font-semibold">
+          <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 min-w-0">
+            <p className="text-[10px] text-neutral-500 uppercase tracking-wide font-semibold truncate">
               {activePending ? 'Left in Wallet' : 'Balance After Toggle'}
             </p>
-            <p className="text-sm sm:text-base font-extrabold font-mono text-neutral-950 tabular-nums mt-0.5">
+            <p className="text-sm sm:text-base font-extrabold font-mono text-neutral-950 tabular-nums mt-0.5 truncate">
               {activePending
                 ? formatCurrency(walletBalance, maskBalances)
                 : formatCurrency(eligibility.remainingBalance, maskBalances)}
             </p>
           </div>
 
-          <div className="col-span-2 sm:col-span-1 p-2.5 rounded-xl bg-neutral-50 border border-neutral-200">
-            <p className="text-[10px] text-neutral-500 uppercase tracking-wide font-semibold">
+          <div className="col-span-2 sm:col-span-1 p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 min-w-0">
+            <p className="text-[10px] text-neutral-500 uppercase tracking-wide font-semibold truncate">
               Payout Status
             </p>
-            <div className="flex items-center gap-1.5 mt-0.5">
+            <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
               {activePending ? (
                 <>
                   <span className="relative flex h-2.5 w-2.5 shrink-0">
@@ -242,7 +267,7 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
                   </span>
                 </>
               ) : (
-                <span className="text-xs font-semibold text-neutral-700">
+                <span className="text-xs font-semibold text-neutral-700 truncate">
                   {eligibility.eligible
                     ? 'Ready to Toggle ON'
                     : primaryMethod && primaryMethod.kind !== 'bank'
@@ -312,7 +337,7 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
                 <div
                   key={pm.id}
                   data-testid={`withdraw-method-card-${pm.id}`}
-                  className={`p-3.5 rounded-xl border transition-all ${
+                  className={`p-3.5 rounded-xl border transition-all min-w-0 overflow-hidden ${
                     isLiveWorking
                       ? 'bg-emerald-50/75 border-emerald-400 shadow-sm ring-1 ring-emerald-300/60'
                       : isPrimary
@@ -322,7 +347,7 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
                 >
                   {/* Top Row: Icon + Status + Toggle Switch on Primary */}
                   <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-neutral-200/75">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       <div className="w-7 h-7 rounded-lg bg-white border border-neutral-200 flex items-center justify-center shrink-0">
                         {renderMethodIcon(pm.kind)}
                       </div>
@@ -428,12 +453,12 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
                   {isLiveWorking && activePending && (
                     <div
                       data-testid="withdraw-live-working-banner"
-                      className="mt-3 p-2.5 rounded-lg bg-emerald-100/80 border border-emerald-300 flex items-center justify-between gap-2 text-[11px]"
+                      className="mt-3 p-2.5 rounded-lg bg-emerald-100/80 border border-emerald-300 flex items-center justify-between gap-2 text-[11px] min-w-0"
                     >
-                      <span className="font-bold text-emerald-800">
+                      <span className="font-bold text-emerald-800 truncate min-w-0 font-mono tabular-nums">
                         Active Payout: {formatCurrency(activePending.amount, maskBalances)}
                       </span>
-                      <span className="font-mono text-emerald-700 shrink-0">
+                      <span className="font-mono text-emerald-700 shrink-0 whitespace-nowrap">
                         {activePending.referenceId}
                       </span>
                     </div>
@@ -469,9 +494,9 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
               <div
                 key={req.id}
                 data-testid={`user-withdrawal-row-${req.referenceId}`}
-                className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3"
+                className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 overflow-hidden"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   {req.status === 'pending' ? (
                     <PendingHourglassIcon className="w-8 h-8 shrink-0" />
                   ) : req.status === 'accepted' ? (
@@ -480,14 +505,16 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
                     <FailedCrossIcon className="w-8 h-8 shrink-0" />
                   )}
 
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <span className="font-bold text-neutral-950 truncate">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0 text-xs">
+                      <span className="font-bold text-neutral-950 truncate min-w-0">
                         {req.methodLabel}
                       </span>
-                      <span className="text-neutral-300">·</span>
+                      <span aria-hidden="true" className="text-neutral-300 shrink-0">
+                        ·
+                      </span>
                       <span
-                        className={`font-bold uppercase text-[10px] ${
+                        className={`font-bold uppercase text-[10px] whitespace-nowrap shrink-0 ${
                           req.status === 'accepted'
                             ? 'text-emerald-600'
                             : req.status === 'rejected'
@@ -502,9 +529,15 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
                           : 'Processing'}
                       </span>
                     </div>
-                    <p className="text-[11px] font-mono text-neutral-500 truncate mt-0.5">
-                      {req.methodIdentifier} · {req.methodProvider} · {req.referenceId}
-                    </p>
+                    <div className="flex items-center gap-1.5 min-w-0 mt-0.5 text-[11px] font-mono text-neutral-500">
+                      <span className="truncate min-w-0">
+                        {req.methodIdentifier} · {req.methodProvider}
+                      </span>
+                      <span aria-hidden="true" className="text-neutral-300 shrink-0">
+                        ·
+                      </span>
+                      <span className="whitespace-nowrap shrink-0">{req.referenceId}</span>
+                    </div>
                     {req.status === 'rejected' && req.rejectionReason && (
                       <p className="text-[11px] text-red-600 mt-0.5 truncate">
                         {req.rejectionReason}
@@ -514,10 +547,12 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
                 </div>
 
                 <div className="text-right shrink-0">
-                  <p className="text-sm font-extrabold font-mono text-neutral-950 tabular-nums">
+                  <p className="text-xs sm:text-sm font-extrabold font-mono text-neutral-950 tabular-nums whitespace-nowrap">
                     {formatCurrency(req.amount, maskBalances)}
                   </p>
-                  <p className="text-[10px] text-neutral-500">{req.submittedAt}</p>
+                  <p className="text-[10px] sm:text-[11px] text-neutral-500 tabular-nums whitespace-nowrap mt-0.5">
+                    {req.submittedAt}
+                  </p>
                 </div>
               </div>
             ))}

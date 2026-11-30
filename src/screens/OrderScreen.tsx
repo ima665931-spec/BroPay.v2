@@ -47,15 +47,20 @@ import {
   validateTransactionAmount,
 } from '../utils/finance';
 import {
+  DEFAULT_ORDER_FEED_CONFIG,
+  ORDER_COMMISSION_PCT,
   ORDER_WINDOW_SIZE,
-  PLATFORM_FEE_PCT,
   USDT_DISCOUNT_INR,
   USDT_MARKET_PRICE_INR,
+  applyPointSystemToOrder,
   calculateOrderFeeBreakdown,
   calculateUsdtBuyQuote,
   createInitialLiveOrders,
+  sanitizeOrderFeedConfig,
   type LiveOrder,
+  type OrderFeedConfig,
 } from '../utils/orders';
+import { NEWBIE_FIRST_ORDER_BONUS_INR } from '../utils/referrals';
 import type { PoolUpiAccount } from '../utils/upiCheckout';
 
 interface OrderScreenProps {
@@ -66,6 +71,7 @@ interface OrderScreenProps {
   usdtBalance: number;
   firstBuyClaimed?: boolean;
   upiPool?: PoolUpiAccount[];
+  orderFeedConfig?: OrderFeedConfig;
   accountStatus?: UserAccountStatus;
   walletFrozen?: boolean;
   initialPlanId?: string | null;
@@ -123,6 +129,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   usdtBalance,
   firstBuyClaimed = false,
   upiPool,
+  orderFeedConfig,
   accountStatus = 'active',
   walletFrozen = false,
   initialPlanId,
@@ -136,9 +143,17 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   onSimulateMarketMove,
   onNavigateTeam,
 }) => {
+  const safeFeedConfig = useMemo(
+    () => sanitizeOrderFeedConfig(orderFeedConfig ?? DEFAULT_ORDER_FEED_CONFIG),
+    [orderFeedConfig]
+  );
   const [workspaceTab, setWorkspaceTab] = useState<OrderWorkspaceTab>('inr');
   const [liveOrders, setLiveOrders] = useState<LiveOrder[]>(() =>
-    createInitialLiveOrders(plans, ORDER_WINDOW_SIZE)
+    createInitialLiveOrders(
+      plans,
+      safeFeedConfig.visibleOrderCount || ORDER_WINDOW_SIZE,
+      safeFeedConfig
+    )
   );
   const [sortDirection, setSortDirection] = useState<OrderSortDirection>('low-to-high');
   const [sizeTier, setSizeTier] = useState<OrderSizeTier>('all');
@@ -221,15 +236,36 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   }, []);
 
   const inrOrders = useMemo(() => {
-    const onlyInr = liveOrders.filter((o) => o.orderType === 'INR');
-    const source = onlyInr.length > 0 ? onlyInr : liveOrders;
-    return filterAndSortInrOrders(source, sortDirection, sizeTier);
-  }, [liveOrders, sortDirection, sizeTier]);
+    const onlyInr = liveOrders
+      .filter(
+        (o) =>
+          o.orderType === 'INR' &&
+          o.amount >= safeFeedConfig.minOrderAmountInr &&
+          o.amount <= safeFeedConfig.maxOrderAmountInr
+      )
+      .map((o) => applyPointSystemToOrder(o, safeFeedConfig.pointDiscountEnabled));
+    const bounded =
+      onlyInr.length > 0
+        ? onlyInr.slice(0, safeFeedConfig.visibleOrderCount)
+        : createInitialLiveOrders(
+            plans,
+            safeFeedConfig.visibleOrderCount,
+            safeFeedConfig
+          ).filter((o) => o.orderType === 'INR');
+    return filterAndSortInrOrders(bounded, sortDirection, sizeTier);
+  }, [liveOrders, sortDirection, sizeTier, safeFeedConfig, plans]);
 
   const usdtLiveOrders = useMemo(() => {
-    const onlyUsdt = liveOrders.filter((o) => o.orderType === 'USDT');
-    return onlyUsdt;
-  }, [liveOrders]);
+    const onlyUsdt = liveOrders
+      .filter(
+        (o) =>
+          o.orderType === 'USDT' &&
+          o.amount >= safeFeedConfig.minOrderAmountInr &&
+          o.amount <= safeFeedConfig.maxOrderAmountInr
+      )
+      .map((o) => applyPointSystemToOrder(o, safeFeedConfig.pointDiscountEnabled));
+    return onlyUsdt.slice(0, safeFeedConfig.visibleOrderCount);
+  }, [liveOrders, safeFeedConfig]);
 
   const filteredPlans = useMemo(() => {
     if (selectedCategory === 'All') return plans;
@@ -270,8 +306,12 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   };
 
   const inrFeeBreakdown = useMemo(
-    () => calculateOrderFeeBreakdown(Number(investAmountStr) || 0, PLATFORM_FEE_PCT),
-    [investAmountStr]
+    () =>
+      calculateOrderFeeBreakdown(Number(investAmountStr) || 0, {
+        pointDiscountEnabled: safeFeedConfig.pointDiscountEnabled,
+        seedKey: activePlan?.id ?? 'custom-inr',
+      }),
+    [investAmountStr, safeFeedConfig.pointDiscountEnabled, activePlan?.id]
   );
 
   const usdtQuote = useMemo(
@@ -280,9 +320,10 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
         usdtQty: Number(usdtQtyStr) || 0,
         marketRateInr: USDT_MARKET_PRICE_INR,
         discountInr: USDT_DISCOUNT_INR,
-        feePct: PLATFORM_FEE_PCT,
+        pointDiscountEnabled: safeFeedConfig.pointDiscountEnabled,
+        seedKey: `usdt-${usdtQtyStr}`,
       }),
-    [usdtQtyStr]
+    [usdtQtyStr, safeFeedConfig.pointDiscountEnabled]
   );
 
   const projectedPlanOutcome = useMemo(() => {
@@ -312,12 +353,15 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       return;
     }
 
-    const breakdown = calculateOrderFeeBreakdown(numericAmount, PLATFORM_FEE_PCT);
+    const breakdown = calculateOrderFeeBreakdown(numericAmount, {
+      pointDiscountEnabled: safeFeedConfig.pointDiscountEnabled,
+      seedKey: activePlan.id,
+    });
     if (breakdown.totalPayableInr > walletBalance) {
       setInvestError(
-        `Insufficient INR balance. Total payable incl. ${PLATFORM_FEE_PCT}% platform fee is ${formatCurrency(
+        `Insufficient INR balance. Total payable is ${formatCurrency(
           breakdown.totalPayableInr
-        )}.`
+        )} (0% fee).`
       );
       return;
     }
@@ -375,7 +419,9 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       category: 'USDT',
       side: 'BUY',
       amount: usdtQuote.subtotalInr,
-      platformFeeInr: usdtQuote.platformFeeInr,
+      platformFeeInr: 0,
+      pointDiscountInr: usdtQuote.pointDiscountInr,
+      commissionInr: usdtQuote.commissionInr,
       totalPayableInr: usdtQuote.totalPayableInr,
       usdtQty: usdtQuote.usdtQty,
       usdtMarketRateInr: usdtQuote.marketRateInr,
@@ -403,14 +449,15 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       usdtQty: numericQty,
       marketRateInr: USDT_MARKET_PRICE_INR,
       discountInr: USDT_DISCOUNT_INR,
-      feePct: PLATFORM_FEE_PCT,
+      pointDiscountEnabled: safeFeedConfig.pointDiscountEnabled,
+      seedKey: `usdt-${numericQty}`,
     });
 
     if (quote.totalPayableInr > walletBalance) {
       setUsdtError(
-        `Insufficient INR balance. Total payable incl. ${PLATFORM_FEE_PCT}% platform fee is ${formatCurrency(
+        `Insufficient INR balance. Total payable is ${formatCurrency(
           quote.totalPayableInr
-        )}.`
+        )} (0% fee).`
       );
       return;
     }
@@ -617,14 +664,14 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                     data-testid="live-order-row"
                     data-order-id={order.id}
                     data-order-type={order.orderType}
-                    className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-white border border-neutral-200 hover:border-amber-400 shadow-xs transition-colors"
+                    className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-white border border-neutral-200 hover:border-amber-400 shadow-xs transition-colors overflow-hidden"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
                         <div className="w-6 h-6 rounded-full bg-[#FFD600] text-[#0A0A0A] font-extrabold text-[11px] flex items-center justify-center shrink-0">
                           ₹
                         </div>
-                        <p className="text-[15px] sm:text-base font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none whitespace-nowrap truncate">
+                        <p className="text-[15px] sm:text-base font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none whitespace-nowrap truncate min-w-0">
                           {order.amount.toLocaleString('en-IN', {
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2,
@@ -632,7 +679,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                           <span className="text-[10px] font-bold text-neutral-500">INR</span>
                         </p>
                         <span className="text-[10px] font-semibold text-emerald-600 leading-none whitespace-nowrap shrink-0">
-                          · Bank
+                          · UPI
                         </span>
                       </div>
 
@@ -641,12 +688,14 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2 pt-1.5 mt-1.5 border-t border-neutral-100">
+                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 pt-1.5 mt-1.5 border-t border-neutral-100">
                       <div className="min-w-0">
                         <p className="text-[10px] text-neutral-500 leading-none truncate">
-                          Reward · {PLATFORM_FEE_PCT}%
+                          Reward · {ORDER_COMMISSION_PCT}%
                           {!firstBuyClaimed && (
-                            <span className="font-semibold text-orange-600"> +₹50</span>
+                            <span className="font-semibold text-orange-600">
+                              {' '}+₹{NEWBIE_FIRST_ORDER_BONUS_INR}
+                            </span>
                           )}
                         </p>
                         <p className="text-xs sm:text-[13px] font-bold font-mono text-neutral-950 tabular-nums leading-tight mt-0.5 truncate">
@@ -685,9 +734,9 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
 
           <PromoShowcaseBanner
             testId="order-screen-banner"
-            eyebrow={`INR & USDT Order Desk · ${PLATFORM_FEE_PCT}% Platform Fee`}
+            eyebrow={`INR & USDT Order Desk · 0% Fee · ${ORDER_COMMISSION_PCT}% Commission`}
             highlightBadge="Exact Pre-Filled QR"
-            title={`Earn ${PLATFORM_FEE_PCT}% on every order + ₹50 first buy bonus`}
+            title={`Earn ${ORDER_COMMISSION_PCT}% commission on every order + ₹${NEWBIE_FIRST_ORDER_BONUS_INR} newbie bonus`}
             subtitle="Tap Buy Now on any INR or USDT order to pick your UPI app, pay via QR, and submit your 12-digit UTR & receipt for auto-credit."
             ctaLabel="Switch to USDT (₹3 Off)"
             onAction={() => setWorkspaceTab('usdt')}
@@ -781,21 +830,25 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
               </div>
             </div>
 
-            {/* Reward / Fee & Pay in INR Readouts */}
+            {/* Commission & Pay in INR Readouts */}
             <div className="grid grid-cols-2 gap-2">
-              <div className="px-2.5 py-2 rounded-xl bg-neutral-50 border border-neutral-200">
-                <p className="text-[10px] text-neutral-500 leading-none">
-                  Fee ({PLATFORM_FEE_PCT}%) · Saved
+              <div className="px-2.5 py-2 rounded-xl bg-neutral-50 border border-neutral-200 min-w-0">
+                <p className="text-[10px] text-neutral-500 leading-none truncate">
+                  {ORDER_COMMISSION_PCT}% Commission · Saved
                 </p>
-                <p className="text-xs font-bold font-mono text-neutral-950 tabular-nums leading-tight mt-0.5 truncate">
-                  {formatCurrency(usdtQuote.platformFeeInr)}{' '}
-                  <span className="text-emerald-600">
-                    (-{formatCurrency(usdtQuote.savingsInr)})
+                <p className="text-xs font-bold font-mono text-emerald-600 tabular-nums leading-tight mt-0.5 truncate">
+                  +{formatCurrency(usdtQuote.commissionInr)}{' '}
+                  <span className="text-neutral-600">
+                    (Saved {formatCurrency(usdtQuote.savingsInr)})
                   </span>
                 </p>
               </div>
-              <div className="px-2.5 py-2 rounded-xl bg-neutral-50 border border-neutral-200">
-                <p className="text-[10px] text-neutral-500 leading-none">Payable (INR)</p>
+              <div className="px-2.5 py-2 rounded-xl bg-neutral-50 border border-neutral-200 min-w-0">
+                <p className="text-[10px] text-neutral-500 leading-none truncate">
+                  {usdtQuote.pointDiscountInr > 0
+                    ? `Payable (Point -₹${usdtQuote.pointDiscountInr.toFixed(2)})`
+                    : 'Payable (INR · 0% Fee)'}
+                </p>
                 <p
                   className="text-xs sm:text-sm font-extrabold font-mono text-amber-700 tabular-nums leading-tight mt-0.5 truncate"
                   data-testid="usdt-total-payable-inr"
@@ -824,7 +877,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 type="button"
                 onClick={handleUsdtWalletSubmit}
                 data-testid="usdt-confirm-wallet-btn"
-                className="w-full min-h-[40px] rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 hover:border-amber-400 text-neutral-950 font-bold text-xs transition-colors"
+                className="w-full min-h-[40px] rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 hover:border-amber-400 text-neutral-950 font-bold text-xs transition-colors truncate px-3"
               >
                 Pay from INR Wallet ({formatCurrency(walletBalance)})
               </button>
@@ -841,13 +894,13 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   data-testid="live-order-row"
                   data-order-id={order.id}
                   data-order-type={order.orderType}
-                  className="px-3 py-2 rounded-xl bg-white border border-neutral-200 shadow-xs flex items-center justify-between gap-2"
+                  className="px-3 py-2 rounded-xl bg-white border border-neutral-200 shadow-xs flex items-center justify-between gap-2 overflow-hidden"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
                       <Coins className="w-3.5 h-3.5 text-amber-600" />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-neutral-950 leading-tight truncate">
                         {order.usdtQty ?? 0} USDT · {order.orderCode}
                       </p>
@@ -944,7 +997,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
 
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] text-neutral-500 truncate">
-                      Min {formatCompactCurrency(plan.minAmount)} · {PLATFORM_FEE_PCT}% fee
+                      Min {formatCompactCurrency(plan.minAmount)} · +{ORDER_COMMISSION_PCT}% commission
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
@@ -1055,12 +1108,12 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   <div
                     key={alert.id}
                     data-testid={`alert-row-${alert.id}`}
-                    className="px-3 py-2.5 flex items-center justify-between gap-2.5"
+                    className="px-3 py-2.5 flex items-center justify-between gap-2.5 overflow-hidden"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-[10px] leading-none">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-[10px] leading-none min-w-0">
                         <span
-                          className={`font-bold ${
+                          className={`font-bold whitespace-nowrap shrink-0 ${
                             alert.status === 'triggered'
                               ? 'text-amber-700'
                               : alert.status === 'paused'
@@ -1074,8 +1127,8 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                             ? 'Paused'
                             : 'Watching'}
                         </span>
-                        <span className="text-neutral-300">·</span>
-                        <span className="text-neutral-500">
+                        <span aria-hidden="true" className="text-neutral-300 shrink-0">·</span>
+                        <span className="text-neutral-500 truncate min-w-0">
                           Live:{' '}
                           <span className="font-mono font-semibold text-neutral-950 tabular-nums">{liveValue}</span>
                         </span>
@@ -1083,7 +1136,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                       <p className="text-xs sm:text-sm font-bold text-neutral-950 leading-tight mt-0.5 truncate">
                         {alert.planName}
                       </p>
-                      <p className="text-[11px] font-mono font-semibold text-amber-700 tabular-nums leading-tight mt-0.5">
+                      <p className="text-[11px] font-mono font-semibold text-amber-700 tabular-nums leading-tight mt-0.5 truncate">
                         {formatAlertCondition(alert.metric, alert.direction, alert.threshold)}
                       </p>
                     </div>
@@ -1192,9 +1245,9 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 <p className="text-sm font-bold text-neutral-950">{activePlan.durationLabel}</p>
               </div>
               <div>
-                <p className="text-[11px] text-neutral-500">Platform Fee</p>
-                <p className="text-sm font-bold font-mono text-neutral-950 tabular-nums">
-                  {PLATFORM_FEE_PCT}%
+                <p className="text-[11px] text-neutral-500">Order Commission</p>
+                <p className="text-sm font-bold font-mono text-emerald-600 tabular-nums">
+                  +{ORDER_COMMISSION_PCT}%
                 </p>
               </div>
             </div>
@@ -1257,9 +1310,23 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-neutral-600">
-                  <span>Platform Fee ({PLATFORM_FEE_PCT}%)</span>
-                  <span className="font-mono tabular-nums font-semibold text-amber-700">
-                    {formatCurrency(inrFeeBreakdown.platformFeeInr)}
+                  <span>Platform Fee</span>
+                  <span className="font-mono tabular-nums font-semibold text-emerald-600">
+                    ₹0.00 (0% Fee)
+                  </span>
+                </div>
+                {inrFeeBreakdown.pointDiscountInr > 0 && (
+                  <div className="flex items-center justify-between text-emerald-700">
+                    <span>Point System Reward</span>
+                    <span className="font-mono tabular-nums font-semibold">
+                      -{formatCurrency(inrFeeBreakdown.pointDiscountInr)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between text-emerald-700">
+                  <span>{ORDER_COMMISSION_PCT}% Order Commission (Wallet Credit)</span>
+                  <span className="font-mono tabular-nums font-bold">
+                    +{formatCurrency(inrFeeBreakdown.commissionInr)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between pt-2 border-t border-neutral-200 font-bold text-neutral-950">
@@ -1311,6 +1378,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
         <OrderBuyCheckoutModal
           order={caughtOrder}
           upiPool={upiPool}
+          pointDiscountEnabled={safeFeedConfig.pointDiscountEnabled}
           onClose={() => setCaughtOrder(null)}
           onCompleteOrder={(payload) => {
             setCaughtOrder(null);

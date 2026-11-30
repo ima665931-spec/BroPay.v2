@@ -75,11 +75,11 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
           <div className="divide-y divide-neutral-200">
             {notifications.map((n) => (
               <div key={n.id} className="py-3.5 first:pt-0 last:pb-0">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold text-neutral-950">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <p className="text-sm font-bold text-neutral-950 truncate min-w-0">
                     {n.title}
                   </p>
-                  <span className="text-[11px] text-neutral-500 shrink-0">
+                  <span className="text-[11px] text-neutral-500 shrink-0 whitespace-nowrap tabular-nums">
                     {n.timeAgo} {!n.read && '· Unread'}
                   </span>
                 </div>
@@ -113,20 +113,52 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
     window.setTimeout(() => setCopied(false), 1800);
   };
 
+  const typeLabel =
+    transaction.categoryTag ||
+    (transaction.type === 'invest'
+      ? 'Buy Order'
+      : transaction.type === 'withdraw'
+      ? 'Withdrawal'
+      : transaction.type === 'deposit'
+      ? 'Deposit'
+      : transaction.type === 'transfer'
+      ? 'P2P Transfer'
+      : 'Reward / Bonus');
+
+  const statusBadgeClass =
+    transaction.status === 'completed'
+      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+      : transaction.status === 'pending'
+      ? 'bg-amber-50 border-amber-200 text-amber-700'
+      : 'bg-red-50 border-red-200 text-red-700';
+
+  const statusLabel =
+    transaction.status === 'completed'
+      ? 'Completed'
+      : transaction.status === 'pending'
+      ? 'Processing'
+      : 'Failed';
+
   return (
     <div
       className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="txn-detail-title"
+      data-testid="transaction-receipt-modal"
     >
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6">
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-2">
-            <Receipt className="w-5 h-5 text-amber-600" />
-            <h2 id="txn-detail-title" className="text-base font-bold text-neutral-950">
-              Transaction Receipt
-            </h2>
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+              <Receipt className="w-4 h-4 text-amber-600" />
+            </div>
+            <div>
+              <h2 id="txn-detail-title" className="text-base font-bold text-neutral-950 leading-tight">
+                BroPay Digital Receipt
+              </h2>
+              <p className="text-[11px] text-neutral-500">{typeLabel}</p>
+            </div>
           </div>
           <button
             type="button"
@@ -138,53 +170,108 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200 text-center mb-5">
-          <p className="text-xs text-neutral-500 uppercase tracking-wider">
+        <div className="p-5 rounded-2xl bg-neutral-50 border border-neutral-200 text-center mb-5 overflow-hidden relative">
+          <div className="flex justify-center mb-2.5">
+            {transaction.status === 'completed' ? (
+              <SuccessTickIcon className="w-10 h-10" />
+            ) : transaction.status === 'pending' ? (
+              <PendingHourglassIcon className="w-10 h-10" />
+            ) : (
+              <FailedCrossIcon className="w-10 h-10" />
+            )}
+          </div>
+          <p className="text-[11px] font-semibold text-neutral-500 uppercase tracking-wider truncate">
             {transaction.subtitle}
           </p>
           <p
-            className={`text-3xl font-extrabold font-mono tabular-nums mt-1 ${
+            className={`text-3xl font-extrabold font-mono tabular-nums mt-1 truncate ${
               isPositive ? 'text-emerald-600' : 'text-neutral-950'
             }`}
           >
             {isPositive ? '+' : ''}
             {formatCurrency(transaction.amount)}
           </p>
-          <p className="text-xs text-neutral-600 mt-1.5 capitalize">
-            Status: {transaction.status} · {transaction.timestamp}
-          </p>
+          <div className="mt-2.5 flex items-center justify-center gap-2">
+            <span
+              className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${statusBadgeClass}`}
+            >
+              {statusLabel}
+            </span>
+            <span className="text-[11px] text-neutral-500 tabular-nums">
+              {transaction.dateLabel ? `${transaction.dateLabel} · ` : ''}
+              {transaction.timestamp}
+            </span>
+          </div>
         </div>
 
-        <dl className="space-y-3 text-xs">
-          <div className="flex items-center justify-between py-2 border-b border-neutral-200">
-            <dt className="text-neutral-500">Description</dt>
-            <dd className="font-semibold text-neutral-950">{transaction.title}</dd>
+        <dl className="space-y-2.5 text-xs">
+          <div className="flex items-center justify-between gap-3 py-2 border-b border-neutral-100 min-w-0">
+            <dt className="text-neutral-500 shrink-0">Transaction</dt>
+            <dd className="font-semibold text-neutral-950 min-w-0 text-right truncate">
+              {transaction.title}
+            </dd>
           </div>
-          <div className="flex items-center justify-between py-2 border-b border-neutral-200">
-            <dt className="text-neutral-500">Payment Method</dt>
-            <dd className="font-semibold text-neutral-950">{transaction.paymentMethod}</dd>
+          <div className="flex items-center justify-between gap-3 py-2 border-b border-neutral-100 min-w-0">
+            <dt className="text-neutral-500 shrink-0">Category</dt>
+            <dd className="font-semibold text-neutral-950 min-w-0 text-right truncate">
+              {typeLabel}
+            </dd>
           </div>
+          {transaction.orderCode && (
+            <div className="flex items-center justify-between gap-3 py-2 border-b border-neutral-100 min-w-0">
+              <dt className="text-neutral-500 shrink-0">Order ID</dt>
+              <dd className="font-mono font-bold text-neutral-950 min-w-0 text-right truncate">
+                {transaction.orderCode}
+              </dd>
+            </div>
+          )}
+          {transaction.utr && (
+            <div className="flex items-center justify-between gap-3 py-2 border-b border-neutral-100 min-w-0">
+              <dt className="text-neutral-500 shrink-0">UTR Number</dt>
+              <dd className="font-mono font-bold text-neutral-950 min-w-0 text-right truncate">
+                {transaction.utr}
+              </dd>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-3 py-2 border-b border-neutral-100 min-w-0">
+            <dt className="text-neutral-500 shrink-0">Payment Method</dt>
+            <dd className="font-semibold text-neutral-950 min-w-0 text-right truncate">
+              {transaction.paymentMethod}
+            </dd>
+          </div>
+          {typeof transaction.feeInr === 'number' && transaction.feeInr > 0 && (
+            <div className="flex items-center justify-between gap-3 py-2 border-b border-neutral-100 min-w-0">
+              <dt className="text-neutral-500 shrink-0">Platform Fee</dt>
+              <dd className="font-mono font-semibold text-neutral-950 min-w-0 text-right tabular-nums">
+                {formatCurrency(transaction.feeInr)}
+              </dd>
+            </div>
+          )}
           {transaction.counterparty && (
-            <div className="flex items-center justify-between py-2 border-b border-neutral-200">
-              <dt className="text-neutral-500">Recipient</dt>
-              <dd className="font-mono text-neutral-950">{transaction.counterparty}</dd>
+            <div className="flex items-center justify-between gap-3 py-2 border-b border-neutral-100 min-w-0">
+              <dt className="text-neutral-500 shrink-0">Counterparty</dt>
+              <dd className="font-mono text-neutral-950 min-w-0 text-right truncate">
+                {transaction.counterparty}
+              </dd>
             </div>
           )}
           {transaction.note && (
-            <div className="flex items-center justify-between py-2 border-b border-neutral-200">
-              <dt className="text-neutral-500">Note</dt>
-              <dd className="text-neutral-700">{transaction.note}</dd>
+            <div className="flex items-start justify-between gap-3 py-2 border-b border-neutral-100 min-w-0">
+              <dt className="text-neutral-500 shrink-0">Details</dt>
+              <dd className="text-neutral-700 min-w-0 text-right break-words max-w-[230px]">
+                {transaction.note}
+              </dd>
             </div>
           )}
-          <div className="flex items-center justify-between py-2">
-            <dt className="text-neutral-500">Reference ID</dt>
-            <dd className="flex items-center gap-2 font-mono font-semibold text-amber-700">
-              <span>{transaction.referenceId}</span>
+          <div className="flex items-center justify-between gap-3 py-2 min-w-0">
+            <dt className="text-neutral-500 shrink-0">Reference ID</dt>
+            <dd className="flex items-center justify-end gap-2 font-mono font-semibold text-amber-700 min-w-0">
+              <span className="truncate min-w-0">{transaction.referenceId}</span>
               <button
                 type="button"
                 onClick={copyRef}
                 aria-label="Copy reference ID"
-                className="text-neutral-500 hover:text-neutral-950"
+                className="text-neutral-500 hover:text-neutral-950 shrink-0"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
@@ -277,18 +364,24 @@ export const StatusResultModal: React.FC<StatusResultModalProps> = ({
           </p>
         )}
 
-        <div className="mt-5 p-4 rounded-xl bg-neutral-50 border border-neutral-200 text-left space-y-2 text-xs">
-          <div className="flex justify-between gap-3">
+        <div className="mt-5 p-4 rounded-xl bg-neutral-50 border border-neutral-200 text-left space-y-2 text-xs overflow-hidden">
+          <div className="flex justify-between gap-3 min-w-0">
             <span className="text-neutral-500 shrink-0">Reference ID</span>
-            <span className="font-mono font-semibold text-neutral-950 text-right truncate">{result.referenceId}</span>
+            <span className="font-mono font-semibold text-neutral-950 text-right truncate min-w-0">
+              {result.referenceId}
+            </span>
           </div>
-          <div className="flex justify-between gap-3">
+          <div className="flex justify-between gap-3 min-w-0">
             <span className="text-neutral-500 shrink-0">Payment Method</span>
-            <span className="text-neutral-950 font-medium text-right truncate">{result.paymentMethod}</span>
+            <span className="text-neutral-950 font-medium text-right truncate min-w-0">
+              {result.paymentMethod}
+            </span>
           </div>
-          <div className="flex justify-between gap-3">
+          <div className="flex justify-between gap-3 min-w-0">
             <span className="text-neutral-500 shrink-0">Timestamp</span>
-            <span className="text-neutral-950 text-right truncate">{result.timestamp}</span>
+            <span className="text-neutral-950 text-right tabular-nums whitespace-nowrap shrink-0">
+              {result.timestamp}
+            </span>
           </div>
         </div>
 

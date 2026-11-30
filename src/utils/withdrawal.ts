@@ -1,5 +1,7 @@
 export const MIN_WITHDRAWAL_INR = 100;
 export const MAX_WITHDRAWAL_INR = 100000;
+export const DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT = 3;
+export const DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT = 100000;
 
 export interface WithdrawalEligibilityInput {
   walletBalance: number;
@@ -8,6 +10,10 @@ export interface WithdrawalEligibilityInput {
   hasPrimaryMethod: boolean;
   primaryMethodKind?: 'upi' | 'bank' | 'card';
   hasPendingWithdrawal: boolean;
+  dailyCountLimit?: number;
+  todayCountUsed?: number;
+  dailyAmountLimit?: number;
+  todayAmountUsed?: number;
 }
 
 export interface WithdrawalEligibilityResult {
@@ -21,16 +27,63 @@ export interface WithdrawalEligibilityResult {
  * Computes the maximum withdrawable amount in multiples of ₹10
  * (e.g., ₹569 wallet balance -> ₹560 withdrawal request, ₹9 remaining).
  */
-export function computeMultipleOfTenAmount(walletBalance: number): number {
+export function computeMultipleOfTenAmount(
+  walletBalance: number,
+  maxSingleInr: number = MAX_WITHDRAWAL_INR
+): number {
   if (!Number.isFinite(walletBalance) || walletBalance <= 0) return 0;
+  const safeCap = Math.max(0, Math.min(MAX_WITHDRAWAL_INR, maxSingleInr));
   const floored = Math.floor(walletBalance / 10) * 10;
-  return Math.min(MAX_WITHDRAWAL_INR, Math.max(0, floored));
+  return Math.min(safeCap, Math.max(0, floored));
+}
+
+export function computeTodayWithdrawalUsage(
+  withdrawals: Array<{
+    userId: string;
+    status: 'pending' | 'accepted' | 'rejected';
+    amount: number;
+    submittedAt?: string;
+  }>,
+  userId: string,
+  todayDateLabel: string
+): { count: number; amountInr: number } {
+  const normalizedToday = todayDateLabel.trim().toLowerCase();
+  let count = 0;
+  let amountInr = 0;
+
+  for (const w of withdrawals) {
+    if (w.userId !== userId) continue;
+    if (w.status === 'rejected') continue;
+    const submitted = (w.submittedAt ?? '').toLowerCase();
+    const isToday =
+      submitted.startsWith(normalizedToday) || submitted.includes('today');
+    if (!isToday) continue;
+    count += 1;
+    amountInr = Math.round((amountInr + Number(w.amount || 0)) * 100) / 100;
+  }
+
+  return { count, amountInr };
 }
 
 export function checkWithdrawalEligibility(
   input: WithdrawalEligibilityInput
 ): WithdrawalEligibilityResult {
-  const withdrawAmount = computeMultipleOfTenAmount(input.walletBalance);
+  const countLimit = Math.max(
+    0,
+    Math.floor(input.dailyCountLimit ?? DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT)
+  );
+  const countUsed = Math.max(0, Math.floor(input.todayCountUsed ?? 0));
+  const amountLimit = Math.max(
+    0,
+    input.dailyAmountLimit ?? DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT
+  );
+  const amountUsed = Math.max(0, input.todayAmountUsed ?? 0);
+  const remainingDailyAllowance = Math.max(0, amountLimit - amountUsed);
+
+  const withdrawAmount = computeMultipleOfTenAmount(
+    input.walletBalance,
+    Math.min(MAX_WITHDRAWAL_INR, remainingDailyAllowance)
+  );
   const remainingBalance =
     Math.round(Math.max(0, input.walletBalance - withdrawAmount) * 100) / 100;
 
@@ -70,6 +123,24 @@ export function checkWithdrawalEligibility(
       remainingBalance: input.walletBalance,
       reason:
         'A withdrawal payout is already processing on your Primary Bank Account.',
+    };
+  }
+
+  if (countUsed >= countLimit) {
+    return {
+      eligible: false,
+      withdrawAmount: 0,
+      remainingBalance: input.walletBalance,
+      reason: `Daily withdrawal count limit reached (${countUsed}/${countLimit} payouts today). Try again tomorrow.`,
+    };
+  }
+
+  if (remainingDailyAllowance < MIN_WITHDRAWAL_INR) {
+    return {
+      eligible: false,
+      withdrawAmount: 0,
+      remainingBalance: input.walletBalance,
+      reason: `Daily withdrawal amount limit reached (₹${amountUsed.toLocaleString('en-IN')} / ₹${amountLimit.toLocaleString('en-IN')} used today).`,
     };
   }
 

@@ -100,9 +100,9 @@ export const INVESTMENT_PLANS: InvestmentPlan[] = [
     rating: '5-Star Direct',
     investorsCount: 'Large-Cap Equity',
     description:
-      'Direct growth equity basket tracking top 30 high-momentum large-cap leaders with a transparent 3.7% platform fee.',
+      'Direct growth equity basket tracking top 30 high-momentum large-cap leaders with 0% platform fee and 3.7% order commission.',
     highlights: [
-      '3.7% flat platform fee · Direct Plan structure',
+      '0% platform fee · 3.7% instant order commission',
       'Quarterly automatic momentum rebalancing',
       'Ideal for long-term wealth compounding',
     ],
@@ -198,7 +198,7 @@ export const PROMO_BANNERS: PromoBanner[] = [
     id: 'banner-1',
     eyebrow: 'Featured Plan',
     title: 'Earn 11.4% p.a. with Prime Fixed Yield',
-    subtitle: '3.7% platform fee · Flexible exit after 90 days.',
+    subtitle: '0% platform fee · 3.7% instant commission · Flexible exit.',
     ctaLabel: 'Place Order',
     targetTab: 'order',
     targetPlanId: 'plan-prime-yield',

@@ -5,7 +5,8 @@ export type LiveOrderFilter = 'ALL' | LiveOrderSide;
 export type OrderCurrencyType = 'INR' | 'USDT';
 export type OrderCurrencyFilter = 'ALL' | OrderCurrencyType;
 
-export const PLATFORM_FEE_PCT = 3.7;
+export const ORDER_COMMISSION_PCT = 3.7;
+export const PLATFORM_FEE_PCT = 0;
 export const USDT_MARKET_PRICE_INR = 87;
 export const USDT_DISCOUNT_INR = 3;
 
@@ -13,6 +14,9 @@ export interface OrderFeeBreakdown {
   baseAmountInr: number;
   platformFeePct: number;
   platformFeeInr: number;
+  commissionPct: number;
+  commissionInr: number;
+  pointDiscountInr: number;
   totalPayableInr: number;
 }
 
@@ -25,6 +29,9 @@ export interface UsdtBuyQuote {
   savingsInr: number;
   platformFeePct: number;
   platformFeeInr: number;
+  commissionPct: number;
+  commissionInr: number;
+  pointDiscountInr: number;
   totalPayableInr: number;
 }
 
@@ -39,6 +46,8 @@ export interface LiveOrder {
   side: LiveOrderSide;
   amount: number;
   platformFeeInr: number;
+  pointDiscountInr?: number;
+  commissionInr?: number;
   totalPayableInr: number;
   usdtQty?: number;
   usdtMarketRateInr?: number;
@@ -49,6 +58,49 @@ export interface LiveOrder {
 }
 
 export const ORDER_WINDOW_SIZE = 10;
+
+export interface OrderFeedConfig {
+  visibleOrderCount: number;
+  minOrderAmountInr: number;
+  maxOrderAmountInr: number;
+  pointDiscountEnabled?: boolean;
+}
+
+export const DEFAULT_ORDER_FEED_CONFIG: OrderFeedConfig = {
+  visibleOrderCount: ORDER_WINDOW_SIZE,
+  minOrderAmountInr: 500,
+  maxOrderAmountInr: 125000,
+  pointDiscountEnabled: false,
+};
+
+export function sanitizeOrderFeedConfig(
+  input?: Partial<OrderFeedConfig> | null
+): OrderFeedConfig {
+  const rawCount = Number(input?.visibleOrderCount);
+  const visibleOrderCount = Number.isFinite(rawCount)
+    ? Math.max(1, Math.min(30, Math.round(rawCount)))
+    : DEFAULT_ORDER_FEED_CONFIG.visibleOrderCount;
+
+  const rawMin = Number(input?.minOrderAmountInr);
+  const minOrderAmountInr = Number.isFinite(rawMin)
+    ? Math.max(100, Math.min(500000, Math.round(rawMin)))
+    : DEFAULT_ORDER_FEED_CONFIG.minOrderAmountInr;
+
+  const rawMax = Number(input?.maxOrderAmountInr);
+  const maxCandidate = Number.isFinite(rawMax)
+    ? Math.max(100, Math.min(1000000, Math.round(rawMax)))
+    : DEFAULT_ORDER_FEED_CONFIG.maxOrderAmountInr;
+  const maxOrderAmountInr = Math.max(minOrderAmountInr, maxCandidate);
+
+  const pointDiscountEnabled = Boolean(input?.pointDiscountEnabled);
+
+  return {
+    visibleOrderCount,
+    minOrderAmountInr,
+    maxOrderAmountInr,
+    pointDiscountEnabled,
+  };
+}
 
 const TRADER_HANDLES = [
   '@desk.alpha',
@@ -66,7 +118,7 @@ const TRADER_HANDLES = [
 ];
 
 const AMOUNT_TIERS = [
-  550, 1200, 2450, 3800, 5500, 8250, 11400, 16500, 22800, 34500, 48900, 67200, 92500, 124000,
+  547, 795, 1183, 1846, 2379, 3412, 4895, 6738, 9145, 12863, 17492, 24318, 36847, 54219, 78634, 112495,
 ];
 
 const USDT_QTY_TIERS = [10, 25, 40, 50, 75, 100, 150, 250, 400, 500, 750];
@@ -75,18 +127,45 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+export function computePointSystemDiscount(
+  amountInr: number,
+  seedKey: string,
+  enabled: boolean
+): number {
+  if (!enabled || !Number.isFinite(amountInr) || amountInr <= 1) {
+    return 0;
+  }
+  let hash = Math.round(amountInr * 100);
+  for (let i = 0; i < seedKey.length; i += 1) {
+    hash = (hash * 31 + seedKey.charCodeAt(i)) | 0;
+  }
+  // Produces ₹0.01 to ₹0.10 discount (so e.g. ₹795 becomes ₹794.90–₹794.99)
+  const paise = (Math.abs(hash) % 10) + 1;
+  return paise / 100;
+}
+
 export function calculateOrderFeeBreakdown(
   baseInr: number,
-  feePct: number = PLATFORM_FEE_PCT
+  options?: { pointDiscountEnabled?: boolean; seedKey?: string } | number
 ): OrderFeeBreakdown {
   const safeBase = Number.isFinite(baseInr) && baseInr > 0 ? round2(baseInr) : 0;
-  const safePct = Number.isFinite(feePct) && feePct >= 0 ? feePct : PLATFORM_FEE_PCT;
-  const platformFeeInr = round2(safeBase * (safePct / 100));
-  const totalPayableInr = round2(safeBase + platformFeeInr);
+  const resolvedOpts =
+    typeof options === 'object' && options !== null ? options : {};
+  const pointDiscountInr = computePointSystemDiscount(
+    safeBase,
+    resolvedOpts.seedKey ?? String(safeBase),
+    Boolean(resolvedOpts.pointDiscountEnabled)
+  );
+  const commissionInr = round2(safeBase * (ORDER_COMMISSION_PCT / 100));
+  const totalPayableInr =
+    safeBase > 0 ? round2(Math.max(1, safeBase - pointDiscountInr)) : 0;
   return {
     baseAmountInr: safeBase,
-    platformFeePct: safePct,
-    platformFeeInr,
+    platformFeePct: 0,
+    platformFeeInr: 0,
+    commissionPct: ORDER_COMMISSION_PCT,
+    commissionInr,
+    pointDiscountInr,
     totalPayableInr,
   };
 }
@@ -95,7 +174,8 @@ export function calculateUsdtBuyQuote(params: {
   usdtQty: number;
   marketRateInr?: number;
   discountInr?: number;
-  feePct?: number;
+  pointDiscountEnabled?: boolean;
+  seedKey?: string;
 }): UsdtBuyQuote {
   const marketRateInr = params.marketRateInr ?? USDT_MARKET_PRICE_INR;
   const discountInr = params.discountInr ?? USDT_DISCOUNT_INR;
@@ -106,7 +186,10 @@ export function calculateUsdtBuyQuote(params: {
   const discountedBuyRateInr = round2(Math.max(1, marketRateInr - discountInr));
   const subtotalInr = round2(safeQty * discountedBuyRateInr);
   const savingsInr = round2(safeQty * Math.max(0, marketRateInr - discountedBuyRateInr));
-  const fee = calculateOrderFeeBreakdown(subtotalInr, params.feePct ?? PLATFORM_FEE_PCT);
+  const breakdown = calculateOrderFeeBreakdown(subtotalInr, {
+    pointDiscountEnabled: params.pointDiscountEnabled,
+    seedKey: params.seedKey ?? `usdt-${safeQty}`,
+  });
 
   return {
     usdtQty: safeQty,
@@ -115,31 +198,73 @@ export function calculateUsdtBuyQuote(params: {
     discountedBuyRateInr,
     subtotalInr,
     savingsInr,
-    platformFeePct: fee.platformFeePct,
-    platformFeeInr: fee.platformFeeInr,
-    totalPayableInr: fee.totalPayableInr,
+    platformFeePct: 0,
+    platformFeeInr: 0,
+    commissionPct: breakdown.commissionPct,
+    commissionInr: breakdown.commissionInr,
+    pointDiscountInr: breakdown.pointDiscountInr,
+    totalPayableInr: breakdown.totalPayableInr,
+  };
+}
+
+export function applyPointSystemToOrder(
+  order: LiveOrder,
+  pointDiscountEnabled: boolean = false
+): LiveOrder {
+  const breakdown = calculateOrderFeeBreakdown(order.amount, {
+    pointDiscountEnabled,
+    seedKey: order.orderCode || order.id,
+  });
+  return {
+    ...order,
+    platformFeeInr: 0,
+    pointDiscountInr: breakdown.pointDiscountInr,
+    commissionInr: breakdown.commissionInr,
+    totalPayableInr: breakdown.totalPayableInr,
   };
 }
 
 export function generateLiveOrder(
   seq: number,
   plans: InvestmentPlan[],
-  seedFloat: number = Math.random()
+  seedFloat: number = Math.random(),
+  config?: Partial<OrderFeedConfig>
 ): LiveOrder {
+  const cfg = sanitizeOrderFeedConfig(config);
   const safePlans = plans.length > 0 ? plans : [];
   const handle =
     TRADER_HANDLES[(seq * 3 + Math.floor(seedFloat * 17)) % TRADER_HANDLES.length];
   const codeNum = 1000 + ((seq * 137 + Math.floor(seedFloat * 8999)) % 9000);
+  const orderCode = `ORD-${codeNum}`;
 
   const isUsdtOrder = (seq * 5 + Math.floor(seedFloat * 13)) % 5 < 2;
 
   if (isUsdtOrder) {
-    const usdtQty =
-      USDT_QTY_TIERS[(seq * 3 + Math.floor(seedFloat * 23)) % USDT_QTY_TIERS.length];
-    const quote = calculateUsdtBuyQuote({ usdtQty });
+    const buyRate = Math.max(1, USDT_MARKET_PRICE_INR - USDT_DISCOUNT_INR);
+    const matchingTiers = USDT_QTY_TIERS.filter((qty) => {
+      const sub = qty * buyRate;
+      return sub >= cfg.minOrderAmountInr && sub <= cfg.maxOrderAmountInr;
+    });
+
+    let usdtQty: number;
+    if (matchingTiers.length > 0) {
+      usdtQty =
+        matchingTiers[(seq * 3 + Math.floor(seedFloat * 23)) % matchingTiers.length];
+    } else {
+      const minQty = Math.max(1, Math.ceil(cfg.minOrderAmountInr / buyRate));
+      const maxQty = Math.max(minQty, Math.floor(cfg.maxOrderAmountInr / buyRate));
+      const span = Math.max(0, maxQty - minQty);
+      usdtQty = minQty + Math.floor(seedFloat * (span + 0.99));
+    }
+
+    const quote = calculateUsdtBuyQuote({
+      usdtQty,
+      pointDiscountEnabled: cfg.pointDiscountEnabled,
+      seedKey: orderCode,
+    });
     return {
       id: `ord-${seq}-${codeNum}`,
-      orderCode: `ORD-${codeNum}`,
+      orderCode,
       orderType: 'USDT',
       planId: 'plan-usdt-buy',
       planName: `USDT Buy (${usdtQty} USDT · ₹${quote.discountInr}/USDT Off)`,
@@ -147,7 +272,9 @@ export function generateLiveOrder(
       category: 'USDT',
       side: 'BUY',
       amount: quote.subtotalInr,
-      platformFeeInr: quote.platformFeeInr,
+      platformFeeInr: 0,
+      pointDiscountInr: quote.pointDiscountInr,
+      commissionInr: quote.commissionInr,
       totalPayableInr: quote.totalPayableInr,
       usdtQty: quote.usdtQty,
       usdtMarketRateInr: quote.marketRateInr,
@@ -171,24 +298,62 @@ export function generateLiveOrder(
   const sideRoll = (seq * 7 + Math.floor(seedFloat * 100)) % 20;
   const side: LiveOrderSide = sideRoll < 11 ? 'BUY' : sideRoll < 16 ? 'SELL' : 'SIP';
 
-  const baseTier =
-    AMOUNT_TIERS[(seq * 5 + Math.floor(seedFloat * 31)) % AMOUNT_TIERS.length];
-  const variance = Math.round(((seedFloat * 950) % 900) / 50) * 50;
-  const amount = Math.max(plan.minAmount ?? 500, baseTier + variance);
-  const fee = calculateOrderFeeBreakdown(amount);
+  const matchingInrTiers = AMOUNT_TIERS.filter(
+    (amt) => amt >= cfg.minOrderAmountInr && amt <= cfg.maxOrderAmountInr
+  );
+
+  // Random integer offset (not forced to multiples of 10) so amounts look natural (e.g. 795, 1243, 2867)
+  const fineJitter = ((Math.floor(seedFloat * 997) + seq * 37) % 489) + 1;
+
+  let rawAmount: number;
+  if (
+    !config &&
+    cfg.minOrderAmountInr === DEFAULT_ORDER_FEED_CONFIG.minOrderAmountInr &&
+    cfg.maxOrderAmountInr === DEFAULT_ORDER_FEED_CONFIG.maxOrderAmountInr
+  ) {
+    const baseTier =
+      AMOUNT_TIERS[(seq * 5 + Math.floor(seedFloat * 31)) % AMOUNT_TIERS.length];
+    rawAmount = Math.max(plan.minAmount ?? 500, baseTier + fineJitter);
+  } else if (matchingInrTiers.length > 0) {
+    const baseTier =
+      matchingInrTiers[(seq * 5 + Math.floor(seedFloat * 31)) % matchingInrTiers.length];
+    const maxStep = Math.max(0, cfg.maxOrderAmountInr - baseTier);
+    const variance = Math.min(maxStep, fineJitter);
+    rawAmount = Math.max(
+      cfg.minOrderAmountInr,
+      Math.min(cfg.maxOrderAmountInr, baseTier + variance)
+    );
+  } else {
+    const span = Math.max(0, cfg.maxOrderAmountInr - cfg.minOrderAmountInr);
+    const offset = Math.round(seedFloat * span);
+    rawAmount = Math.max(
+      cfg.minOrderAmountInr,
+      Math.min(cfg.maxOrderAmountInr, cfg.minOrderAmountInr + offset)
+    );
+  }
+
+  const amount = Math.round(
+    Math.max(cfg.minOrderAmountInr, Math.min(cfg.maxOrderAmountInr, rawAmount))
+  );
+  const breakdown = calculateOrderFeeBreakdown(amount, {
+    pointDiscountEnabled: cfg.pointDiscountEnabled,
+    seedKey: orderCode,
+  });
 
   return {
     id: `ord-${seq}-${codeNum}`,
-    orderCode: `ORD-${codeNum}`,
+    orderCode,
     orderType: 'INR',
     planId: plan.id,
     planName: plan.name,
     shortName: plan.shortName,
     category: plan.category,
     side,
-    amount: fee.baseAmountInr,
-    platformFeeInr: fee.platformFeeInr,
-    totalPayableInr: fee.totalPayableInr,
+    amount: breakdown.baseAmountInr,
+    platformFeeInr: 0,
+    pointDiscountInr: breakdown.pointDiscountInr,
+    commissionInr: breakdown.commissionInr,
+    totalPayableInr: breakdown.totalPayableInr,
     roiPct: plan.roiPct,
     traderHandle: handle,
     ageSeconds: 0,
@@ -197,12 +362,14 @@ export function generateLiveOrder(
 
 export function createInitialLiveOrders(
   plans: InvestmentPlan[],
-  count: number = ORDER_WINDOW_SIZE
+  count: number = ORDER_WINDOW_SIZE,
+  config?: Partial<OrderFeedConfig>
 ): LiveOrder[] {
+  const cfg = sanitizeOrderFeedConfig({ ...config, visibleOrderCount: count });
   const list: LiveOrder[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < cfg.visibleOrderCount; i++) {
     const seed = ((i * 37 + 13) % 97) / 97;
-    const order = generateLiveOrder(i + 1, plans, seed);
+    const order = generateLiveOrder(i + 1, plans, seed, cfg);
     list.push({ ...order, ageSeconds: i });
   }
   return list;
@@ -214,34 +381,52 @@ export function tickLiveOrderFeed(params: {
   nextSeq: number;
   targetCount?: number;
   seedFloat?: number;
+  config?: Partial<OrderFeedConfig>;
 }): {
   orders: LiveOrder[];
   vanishedIds: string[];
   addedOrders: LiveOrder[];
   nextSeq: number;
 } {
-  const targetCount = params.targetCount ?? ORDER_WINDOW_SIZE;
+  const cfg = sanitizeOrderFeedConfig({
+    ...params.config,
+    visibleOrderCount:
+      params.targetCount ?? params.config?.visibleOrderCount ?? ORDER_WINDOW_SIZE,
+  });
+  const targetCount = cfg.visibleOrderCount;
   const seed = params.seedFloat ?? Math.random();
-  const aged = params.currentOrders.map((o) => ({
-    ...o,
-    ageSeconds: o.ageSeconds + 1,
-  }));
+  const inBoundsExisting = params.currentOrders
+    .filter(
+      (o) =>
+        o.amount >= cfg.minOrderAmountInr && o.amount <= cfg.maxOrderAmountInr
+    )
+    .map((o) => ({
+      ...applyPointSystemToOrder(o, cfg.pointDiscountEnabled),
+      ageSeconds: o.ageSeconds + 1,
+    }));
 
-  // Each second: vanish 2 or 3 existing orders from varied slots (preferring older ones)
-  const vanishCount = aged.length <= 2 ? aged.length : seed > 0.45 ? 3 : 2;
+  // Each second: vanish 1-3 existing orders depending on window size
+  const maxVanish =
+    inBoundsExisting.length <= 1
+      ? inBoundsExisting.length
+      : inBoundsExisting.length <= 3
+      ? 1
+      : seed > 0.45
+      ? 3
+      : 2;
   const vanishIndices = new Set<number>();
 
-  if (aged.length > 0) {
-    // Always remove the oldest item at the bottom so queue flows naturally
-    vanishIndices.add(aged.length - 1);
+  if (inBoundsExisting.length > 0 && maxVanish > 0) {
+    vanishIndices.add(inBoundsExisting.length - 1);
     let cursor = 0;
-    while (vanishIndices.size < vanishCount && cursor < aged.length) {
+    while (vanishIndices.size < maxVanish && cursor < inBoundsExisting.length) {
       const candidateIdx =
-        aged.length > 3
+        inBoundsExisting.length > 3
           ? Math.max(
               1,
               Math.floor(
-                ((seed * 100 + cursor * 31 + params.nextSeq) % (aged.length - 1))
+                (seed * 100 + cursor * 31 + params.nextSeq) %
+                  (inBoundsExisting.length - 1)
               )
             )
           : cursor;
@@ -252,7 +437,7 @@ export function tickLiveOrderFeed(params: {
 
   const vanishedIds: string[] = [];
   const surviving: LiveOrder[] = [];
-  aged.forEach((order, idx) => {
+  inBoundsExisting.forEach((order, idx) => {
     if (vanishIndices.has(idx)) {
       vanishedIds.push(order.id);
     } else {
@@ -260,14 +445,13 @@ export function tickLiveOrderFeed(params: {
     }
   });
 
-  // Add new orders with varied amounts to bring visible window back to targetCount (10)
-  const needed = Math.max(1, targetCount - surviving.length);
+  const needed = Math.max(0, targetCount - surviving.length);
   const addedOrders: LiveOrder[] = [];
   let seqCursor = params.nextSeq;
 
   for (let i = 0; i < needed; i++) {
     const itemSeed = ((seed * 1000 + i * 29 + seqCursor * 13) % 991) / 991;
-    addedOrders.push(generateLiveOrder(seqCursor, params.plans, itemSeed));
+    addedOrders.push(generateLiveOrder(seqCursor, params.plans, itemSeed, cfg));
     seqCursor++;
   }
 

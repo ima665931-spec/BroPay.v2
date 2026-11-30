@@ -6,11 +6,19 @@ export type TransactionType = 'deposit' | 'withdraw' | 'invest' | 'transfer' | '
 
 export type TransactionStatus = 'completed' | 'pending' | 'failed';
 
-export type TransactionFilter = 'all' | 'deposit' | 'invest' | 'withdraw' | 'transfer';
+export type TransactionFilter = 'all' | 'deposit' | 'invest' | 'withdraw' | 'transfer' | 'returns';
 
 export type RiskLevel = 'Low' | 'Moderate' | 'High';
 
 export type PlanCategory = 'All' | 'Fixed Yield' | 'Digital Gold' | 'Mutual Funds' | 'Equity';
+
+export interface OrderFeedConfig {
+  visibleOrderCount: number;
+  minOrderAmountInr: number;
+  maxOrderAmountInr: number;
+  pointDiscountEnabled?: boolean;
+  updatedAt?: string;
+}
 
 export interface UserProfile {
   id: string;
@@ -22,6 +30,11 @@ export interface UserProfile {
   photoURL?: string;
   memberSince: string;
   authProvider: 'Google';
+  dailyWithdrawalCountLimit?: number;
+  dailyWithdrawalAmountLimit?: number;
+  referredByCode?: string;
+  referredByUserId?: string;
+  referralFirstOrderRewarded?: boolean;
 }
 
 export interface InvestmentPlan {
@@ -89,6 +102,10 @@ export interface Transaction {
   paymentMethod: string;
   counterparty?: string;
   note?: string;
+  orderCode?: string;
+  utr?: string;
+  feeInr?: number;
+  categoryTag?: string;
 }
 
 export interface PaymentMethod {
