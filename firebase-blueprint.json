@@ -30,6 +30,7 @@
         "botBound": { "type": "boolean" },
         "channelJoined": { "type": "boolean" },
         "redeemedPoints": { "type": "number" },
+        "lastP2pRef": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -346,6 +347,118 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "createdAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Primary-method withdrawal payout request awaiting Admin manual acceptance or rejection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceId": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "transactionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "userPhone": { "type": "string", "maxLength": 32 },
+        "userIp": { "type": "string", "maxLength": 64 },
+        "userLocation": { "type": "string", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "paymentMethodId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "methodKind": { "type": "string", "enum": ["upi", "bank", "card"] },
+        "methodLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "methodIdentifier": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "methodProvider": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceId",
+        "transactionId",
+        "userId",
+        "userName",
+        "userEmail",
+        "userPhone",
+        "userIp",
+        "userLocation",
+        "amount",
+        "paymentMethodId",
+        "methodKind",
+        "methodLabel",
+        "methodIdentifier",
+        "methodProvider",
+        "status",
+        "submittedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecipientLookup": {
+      "title": "RecipientLookup",
+      "description": "Non-listable sanitized recipient directory index keyed by normalized @bropay/UPI/phone key.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "handleLabel": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "matchType": { "type": "string", "enum": ["upi", "phone"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "displayName",
+        "initials",
+        "handleLabel",
+        "matchType",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "P2PTransfer": {
+      "title": "P2PTransfer",
+      "description": "Atomic verified peer-to-peer wallet transfer ledger record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceId": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderHandle": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recipientHandle": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["completed"] },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceId",
+        "senderId",
+        "senderName",
+        "senderHandle",
+        "recipientId",
+        "recipientName",
+        "recipientHandle",
+        "amount",
+        "status",
+        "timestamp",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -400,6 +513,18 @@
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminMember" },
       "description": "Admin lookup table."
+    },
+    "/withdrawalRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "Submitted primary-method withdrawal payout requests visible to submitting owner and admins."
+    },
+    "/recipientLookups/{lookupId}": {
+      "schema": { "$ref": "#/entities/RecipientLookup" },
+      "description": "Sanitized non-listable key-value index for verifying @bropay/UPI/mobile recipients before transfer."
+    },
+    "/p2pTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/P2PTransfer" },
+      "description": "Atomic verified P2P transfers visible to sender, recipient, and admins."
     }
   }
 }

@@ -124,6 +124,7 @@ export interface NotificationItem {
 
 export interface StatusResult {
   success: boolean;
+  status?: 'success' | 'pending' | 'failed';
   actionType: 'deposit' | 'withdraw' | 'invest' | 'transfer' | 'redeem';
   title: string;
   subtitle: string;

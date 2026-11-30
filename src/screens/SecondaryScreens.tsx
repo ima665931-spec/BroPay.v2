@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import {
-  AlertCircle,
   Bell,
   Check,
-  CheckCircle2,
   Copy,
   Receipt,
   X,
 } from 'lucide-react';
+import {
+  FailedCrossIcon,
+  PendingHourglassIcon,
+  SuccessTickIcon,
+} from '../components/BroPayStatusIcons';
 import type {
   NotificationItem,
   StatusResult,
@@ -212,25 +215,42 @@ export const StatusResultModal: React.FC<StatusResultModalProps> = ({
   onDone,
   onRetry,
 }) => {
+  const visualState: 'success' | 'pending' | 'failed' =
+    result.status ?? (result.success ? 'success' : 'failed');
+
   return (
     <div
       className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="status-result-title"
+      data-testid="status-result-modal"
+      data-status-state={visualState}
     >
-      <div className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 text-center">
+      <div
+        className={`w-full max-w-md rounded-2xl bg-white border shadow-2xl p-6 text-center ${
+          visualState === 'success'
+            ? 'border-emerald-200'
+            : visualState === 'pending'
+            ? 'border-amber-200'
+            : 'border-red-200'
+        }`}
+      >
         <div
           className={`w-16 h-16 rounded-2xl mx-auto flex items-center justify-center mb-4 ${
-            result.success
-              ? 'bg-[#FFD600] text-[#0A0A0A]'
-              : 'bg-red-50 border border-red-200 text-red-600'
+            visualState === 'success'
+              ? 'bg-emerald-50 border border-emerald-200'
+              : visualState === 'pending'
+              ? 'bg-amber-50 border border-amber-200'
+              : 'bg-red-50 border border-red-200'
           }`}
         >
-          {result.success ? (
-            <CheckCircle2 className="w-8 h-8" />
+          {visualState === 'success' ? (
+            <SuccessTickIcon className="w-11 h-11" />
+          ) : visualState === 'pending' ? (
+            <PendingHourglassIcon className="w-11 h-11" />
           ) : (
-            <AlertCircle className="w-8 h-8" />
+            <FailedCrossIcon className="w-11 h-11" />
           )}
         </div>
 
@@ -241,30 +261,34 @@ export const StatusResultModal: React.FC<StatusResultModalProps> = ({
 
         <p
           className={`text-3xl font-extrabold font-mono tabular-nums mt-4 ${
-            result.success ? 'text-amber-700' : 'text-red-600'
+            visualState === 'success'
+              ? 'text-emerald-600'
+              : visualState === 'pending'
+              ? 'text-amber-600'
+              : 'text-red-600'
           }`}
         >
           {formatCurrency(result.amount)}
         </p>
 
         {!result.success && result.errorReason && (
-          <p className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+          <p className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
             {result.errorReason}
           </p>
         )}
 
         <div className="mt-5 p-4 rounded-xl bg-neutral-50 border border-neutral-200 text-left space-y-2 text-xs">
-          <div className="flex justify-between">
-            <span className="text-neutral-500">Reference ID</span>
-            <span className="font-mono font-semibold text-neutral-950">{result.referenceId}</span>
+          <div className="flex justify-between gap-3">
+            <span className="text-neutral-500 shrink-0">Reference ID</span>
+            <span className="font-mono font-semibold text-neutral-950 text-right truncate">{result.referenceId}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-neutral-500">Payment Method</span>
-            <span className="text-neutral-950">{result.paymentMethod}</span>
+          <div className="flex justify-between gap-3">
+            <span className="text-neutral-500 shrink-0">Payment Method</span>
+            <span className="text-neutral-950 font-medium text-right truncate">{result.paymentMethod}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-neutral-500">Timestamp</span>
-            <span className="text-neutral-950">{result.timestamp}</span>
+          <div className="flex justify-between gap-3">
+            <span className="text-neutral-500 shrink-0">Timestamp</span>
+            <span className="text-neutral-950 text-right truncate">{result.timestamp}</span>
           </div>
         </div>
 

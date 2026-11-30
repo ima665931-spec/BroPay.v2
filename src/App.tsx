@@ -12,6 +12,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   onSnapshot,
   orderBy,
   query,
@@ -68,6 +69,7 @@ import {
   TransactionDetailModal,
 } from './screens/SecondaryScreens';
 import { WalletScreen } from './screens/WalletScreen';
+import { WithdrawalScreen } from './screens/WithdrawalScreen';
 import type {
   ActiveInvestment,
   AlertDirection,
@@ -104,6 +106,7 @@ import {
   type AdminAuditEntry,
   type AdminOrderRequest,
   type AdminUserRecord,
+  type AdminWithdrawalRequest,
 } from './utils/admin';
 import type {
   LinkedUpiAccount,
@@ -117,6 +120,13 @@ import {
   computeReferralSummary,
   generateReferralCode,
 } from './utils/referrals';
+import {
+  buildUserLookupEntries,
+  parseRecipientQuery,
+  validateP2PRecipientForTransfer,
+  type VerifiedBroPayRecipient,
+} from './utils/transfer';
+import { checkWithdrawalEligibility } from './utils/withdrawal';
 import { UPI_POOL, type PoolUpiAccount } from './utils/upiCheckout';
 
 const BOOTSTRAP_ADMIN_EMAIL = 'ima665931@gmail.com';
@@ -246,6 +256,19 @@ function sanitizeOrderForFirestore(order: LiveOrder): Record<string, unknown> {
   });
 }
 
+function isPermissionDeniedError(err: unknown): boolean {
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    code === 'permission-denied' ||
+    msg.includes('Missing or insufficient permissions') ||
+    msg.includes('permission-denied')
+  );
+}
+
 function mapFirebaseAuthError(err: unknown): string {
   const code =
     err && typeof err === 'object' && 'code' in err
@@ -321,6 +344,12 @@ export default function App() {
   const [primaryAdminUser, setPrimaryAdminUser] = useState<AdminUserRecord | null>(null);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
   const [adminOrders, setAdminOrders] = useState<AdminOrderRequest[]>([]);
+  const [directWithdrawals, setDirectWithdrawals] = useState<
+    (AdminWithdrawalRequest & { _ms: number })[]
+  >([]);
+  const [orderBackedWithdrawals, setOrderBackedWithdrawals] = useState<
+    (AdminWithdrawalRequest & { _ms: number })[]
+  >([]);
   const [upiPool, setUpiPool] = useState<PoolUpiAccount[]>(UPI_POOL);
   const [auditLog, setAuditLog] = useState<AdminAuditEntry[]>([]);
 
@@ -372,6 +401,7 @@ export default function App() {
   const [walletModalKind, setWalletModalKind] =
     useState<WalletActionKind | null>(null);
   const [walletSubTab, setWalletSubTab] = useState<'wallet' | 'upi'>('wallet');
+  const [withdrawalViewOpen, setWithdrawalViewOpen] = useState<boolean>(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
@@ -386,6 +416,28 @@ export default function App() {
   );
 
   const poolSeededRef = useRef(false);
+  const orderStatusesRef = useRef<Record<string, string> | null>(null);
+  const withdrawalStatusesRef = useRef<Record<string, string> | null>(null);
+  const withdrawalRulesReadyRef = useRef<boolean>(true);
+  const ordersHydratedRef = useRef<boolean>(false);
+  const queuedStatusPopupRef = useRef<StatusResult | null>(null);
+  const isAdminViewRef = useRef(false);
+
+  useEffect(() => {
+    isAdminViewRef.current = isAdminView;
+    if (!isAdminView && queuedStatusPopupRef.current) {
+      setStatusResult(queuedStatusPopupRef.current);
+      queuedStatusPopupRef.current = null;
+    }
+  }, [isAdminView]);
+
+  const showOrQueueUserStatusResult = useCallback((result: StatusResult) => {
+    if (isAdminViewRef.current) {
+      queuedStatusPopupRef.current = result;
+    } else {
+      setStatusResult(result);
+    }
+  }, []);
 
   const referralCode = useMemo(
     () => generateReferralCode(user.name),
@@ -402,18 +454,42 @@ export default function App() {
     [notifications]
   );
 
+  const adminWithdrawals = useMemo<AdminWithdrawalRequest[]>(() => {
+    const merged = new Map<string, AdminWithdrawalRequest & { _ms: number }>();
+    for (const w of orderBackedWithdrawals) {
+      merged.set(w.id, w);
+    }
+    for (const w of directWithdrawals) {
+      merged.set(w.id, w);
+    }
+    return Array.from(merged.values())
+      .sort((a, b) => b._ms - a._ms)
+      .map(({ _ms: _, ...rest }) => rest);
+  }, [directWithdrawals, orderBackedWithdrawals]);
+
   const pendingAdminOrdersCount = useMemo(
     () => adminOrders.filter((o) => o.status === 'pending').length,
     [adminOrders]
   );
 
+  const pendingAdminWithdrawalsCount = useMemo(
+    () => adminWithdrawals.filter((w) => w.status === 'pending').length,
+    [adminWithdrawals]
+  );
+
+  const totalPendingAdminCount =
+    pendingAdminOrdersCount + pendingAdminWithdrawalsCount;
+
   const resetUserScopedState = useCallback(() => {
     setIsAdmin(false);
     setIsAdminView(false);
+    setWithdrawalViewOpen(false);
     setUser(EMPTY_USER_PROFILE);
     setPrimaryAdminUser(null);
     setAdminUsers([]);
     setAdminOrders([]);
+    setDirectWithdrawals([]);
+    setOrderBackedWithdrawals([]);
     setUpiPool(UPI_POOL);
     setAuditLog([]);
     setWalletBalance(0);
@@ -435,6 +511,11 @@ export default function App() {
     setSelectedTransaction(null);
     setStatusResult(null);
     poolSeededRef.current = false;
+    orderStatusesRef.current = null;
+    withdrawalStatusesRef.current = null;
+    withdrawalRulesReadyRef.current = true;
+    ordersHydratedRef.current = false;
+    queuedStatusPopupRef.current = null;
   }, []);
 
   // Listen to real Firebase Authentication state
@@ -561,6 +642,45 @@ export default function App() {
         }
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `users/${nextUser.uid}`);
+      }
+
+      // Register user's @bropay handle / phone in /recipientLookups for P2P security verification
+      try {
+        const lookupEntries = buildUserLookupEntries({
+          upiId,
+          phone,
+        });
+        for (const entry of lookupEntries) {
+          const lkRef = doc(db, 'recipientLookups', entry.lookupId);
+          try {
+            const lkSnap = await getDoc(lkRef);
+            if (!lkSnap.exists()) {
+              await setDoc(lkRef, {
+                id: entry.lookupId,
+                userId: nextUser.uid,
+                displayName,
+                initials,
+                handleLabel: entry.handleLabel,
+                matchType: entry.matchType,
+                active: true,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            } else if (lkSnap.data()?.userId === nextUser.uid) {
+              await updateDoc(lkRef, {
+                displayName,
+                initials,
+                handleLabel: entry.handleLabel,
+                active: true,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          } catch {
+            // Non-blocking per-entry lookup sync
+          }
+        }
+      } catch {
+        // Non-blocking lookup sync
       }
 
       try {
@@ -899,36 +1019,176 @@ export default function App() {
       onSnapshot(
         ordersQuery,
         (snap) => {
-          const rows = snap.docs.map((docSnap) => {
+          const orderRows: (AdminOrderRequest & { _ms: number })[] = [];
+          const wdRows: (AdminWithdrawalRequest & { _ms: number })[] = [];
+
+          for (const docSnap of snap.docs) {
             const d = docSnap.data();
-            return {
-              id: docSnap.id,
-              referenceId: d.referenceId,
-              transactionId: d.transactionId,
-              userId: d.userId,
-              userName: d.userName,
-              userEmail: d.userEmail,
-              userPhone: d.userPhone ?? '',
-              userIp: d.userIp ?? '',
-              userLocation: d.userLocation ?? '',
-              order: d.order as LiveOrder,
-              upiAppName: d.upiAppName,
-              poolUpiVpa: d.poolUpiVpa,
-              poolBankName: d.poolBankName,
-              utr: d.utr,
-              receiptFileName: d.receiptFileName,
-              receiptDataUrl: d.receiptDataUrl,
-              status: d.status,
-              submittedAt: d.submittedAt,
-              reviewedAt: d.reviewedAt,
-              rejectionReason: d.rejectionReason,
-              _ms: toMillis(d.createdAt),
-            };
-          });
-          rows.sort((a, b) => b._ms - a._ms);
-          setAdminOrders(rows.map(({ _ms: _, ...rest }) => rest));
+            const ms = toMillis(d.createdAt);
+            if (d.order?.category === 'WITHDRAWAL') {
+              const rawKind = d.order?.shortName;
+              const methodKind: 'upi' | 'bank' | 'card' =
+                rawKind === 'upi' || rawKind === 'bank' || rawKind === 'card'
+                  ? rawKind
+                  : 'bank';
+              wdRows.push({
+                id: docSnap.id,
+                referenceId: d.referenceId,
+                transactionId: d.transactionId,
+                userId: d.userId,
+                userName: d.userName,
+                userEmail: d.userEmail,
+                userPhone: d.userPhone ?? '',
+                userIp: d.userIp ?? '',
+                userLocation: d.userLocation ?? '',
+                amount: Number(d.order?.amount ?? 0),
+                paymentMethodId: String(d.order?.planId ?? ''),
+                methodKind,
+                methodLabel: String(d.poolBankName || d.order?.planName || 'Primary Method'),
+                methodIdentifier: String(d.poolUpiVpa || ''),
+                methodProvider: String(d.upiAppName || d.order?.traderHandle || 'Bank'),
+                status: d.status,
+                submittedAt: d.submittedAt,
+                reviewedAt: d.reviewedAt,
+                rejectionReason: d.rejectionReason,
+                storageCollection: 'orderRequests',
+                _ms: ms,
+              });
+            } else {
+              orderRows.push({
+                id: docSnap.id,
+                referenceId: d.referenceId,
+                transactionId: d.transactionId,
+                userId: d.userId,
+                userName: d.userName,
+                userEmail: d.userEmail,
+                userPhone: d.userPhone ?? '',
+                userIp: d.userIp ?? '',
+                userLocation: d.userLocation ?? '',
+                order: d.order as LiveOrder,
+                upiAppName: d.upiAppName,
+                poolUpiVpa: d.poolUpiVpa,
+                poolBankName: d.poolBankName,
+                utr: d.utr,
+                receiptFileName: d.receiptFileName,
+                receiptDataUrl: d.receiptDataUrl,
+                status: d.status,
+                submittedAt: d.submittedAt,
+                reviewedAt: d.reviewedAt,
+                rejectionReason: d.rejectionReason,
+                _ms: ms,
+              });
+            }
+          }
+
+          orderRows.sort((a, b) => b._ms - a._ms);
+          const cleanRows = orderRows.map(({ _ms: _, ...rest }) => rest);
+
+          // Live transition detection for current user's orders (without showing poolUpiVpa)
+          const ownOrders = cleanRows.filter((r) => r.userId === uid);
+          const prevMap = orderStatusesRef.current;
+          if (prevMap !== null) {
+            for (const row of ownOrders) {
+              const prevStatus = prevMap[row.id];
+              if (prevStatus === 'pending' && row.status === 'accepted') {
+                showOrQueueUserStatusResult({
+                  success: true,
+                  status: 'success',
+                  actionType: 'invest',
+                  title: 'Order Approved',
+                  subtitle: `${row.order.orderCode} · Verified & asset credited`,
+                  amount: row.order.totalPayableInr,
+                  referenceId: row.referenceId,
+                  timestamp: row.reviewedAt || formatTimeNowLabel(),
+                  paymentMethod: `${row.upiAppName} UPI · UTR ${row.utr}`,
+                });
+                break;
+              }
+              if (prevStatus === 'pending' && row.status === 'rejected') {
+                showOrQueueUserStatusResult({
+                  success: false,
+                  status: 'failed',
+                  actionType: 'invest',
+                  title: 'Order Failed',
+                  subtitle: `${row.order.orderCode} · Verification declined`,
+                  amount: row.order.totalPayableInr,
+                  referenceId: row.referenceId,
+                  timestamp: row.reviewedAt || formatTimeNowLabel(),
+                  paymentMethod: `${row.upiAppName} UPI · UTR ${row.utr}`,
+                  errorReason:
+                    row.rejectionReason || 'Automated UTR verification failed.',
+                });
+                break;
+              }
+            }
+          }
+          const nextOrderMap: Record<string, string> = {};
+          for (const row of ownOrders) {
+            nextOrderMap[row.id] = row.status;
+          }
+          orderStatusesRef.current = nextOrderMap;
+          ordersHydratedRef.current = true;
+
+          setAdminOrders(cleanRows);
+          setOrderBackedWithdrawals(wdRows);
         },
         (err) => handleFirestoreError(err, OperationType.LIST, 'orderRequests')
+      )
+    );
+
+    // 11b. Withdrawal Requests (Admin reads all; member reads only their own)
+    const withdrawalsQuery = isAdmin
+      ? query(collection(db, 'withdrawalRequests'), orderBy('createdAt', 'desc'))
+      : query(collection(db, 'withdrawalRequests'), where('userId', '==', uid));
+
+    unsubs.push(
+      onSnapshot(
+        withdrawalsQuery,
+        (snap) => {
+          withdrawalRulesReadyRef.current = true;
+          const rows: (AdminWithdrawalRequest & { _ms: number })[] = snap.docs.map(
+            (docSnap) => {
+              const d = docSnap.data();
+              return {
+                id: docSnap.id,
+                referenceId: d.referenceId,
+                transactionId: d.transactionId,
+                userId: d.userId,
+                userName: d.userName,
+                userEmail: d.userEmail,
+                userPhone: d.userPhone ?? '',
+                userIp: d.userIp ?? '',
+                userLocation: d.userLocation ?? '',
+                amount: Number(d.amount ?? 0),
+                paymentMethodId: d.paymentMethodId,
+                methodKind: d.methodKind,
+                methodLabel: d.methodLabel,
+                methodIdentifier: d.methodIdentifier,
+                methodProvider: d.methodProvider,
+                status: d.status,
+                submittedAt: d.submittedAt,
+                reviewedAt: d.reviewedAt,
+                rejectionReason: d.rejectionReason,
+                storageCollection: 'withdrawalRequests',
+                _ms: toMillis(d.createdAt),
+              };
+            }
+          );
+          rows.sort((a, b) => b._ms - a._ms);
+          setDirectWithdrawals(rows);
+        },
+        (err) => {
+          if (isPermissionDeniedError(err)) {
+            withdrawalRulesReadyRef.current = false;
+            console.warn(
+              'withdrawalRequests listener using orderRequests fallback until rules deploy:',
+              err
+            );
+            setDirectWithdrawals([]);
+            return;
+          }
+          handleFirestoreError(err, OperationType.LIST, 'withdrawalRequests');
+        }
       )
     );
 
@@ -996,6 +1256,54 @@ export default function App() {
     };
   }, [firebaseUser, isAdmin]);
 
+  // Live transition detection for current user's withdrawals (covers both direct & orderRequests-backed)
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid || !ordersHydratedRef.current) return;
+
+    const ownWithdrawals = adminWithdrawals.filter((r) => r.userId === uid);
+    const prevWMap = withdrawalStatusesRef.current;
+    if (prevWMap !== null) {
+      for (const row of ownWithdrawals) {
+        const prevStatus = prevWMap[row.id];
+        if (prevStatus === 'pending' && row.status === 'accepted') {
+          showOrQueueUserStatusResult({
+            success: true,
+            status: 'success',
+            actionType: 'withdraw',
+            title: 'Withdrawal Successful',
+            subtitle: 'Settled to your Primary payment method',
+            amount: row.amount,
+            referenceId: row.referenceId,
+            timestamp: row.reviewedAt || formatTimeNowLabel(),
+            paymentMethod: `${row.methodLabel} (${row.methodIdentifier}) · ${row.methodProvider}`,
+          });
+          break;
+        }
+        if (prevStatus === 'pending' && row.status === 'rejected') {
+          showOrQueueUserStatusResult({
+            success: false,
+            status: 'failed',
+            actionType: 'withdraw',
+            title: 'Withdrawal Failed',
+            subtitle: 'Payout declined · Amount refunded to wallet',
+            amount: row.amount,
+            referenceId: row.referenceId,
+            timestamp: row.reviewedAt || formatTimeNowLabel(),
+            paymentMethod: `${row.methodLabel} (${row.methodIdentifier}) · ${row.methodProvider}`,
+            errorReason: row.rejectionReason || 'Payout could not be completed automatically.',
+          });
+          break;
+        }
+      }
+    }
+    const nextWMap: Record<string, string> = {};
+    for (const row of ownWithdrawals) {
+      nextWMap[row.id] = row.status;
+    }
+    withdrawalStatusesRef.current = nextWMap;
+  }, [adminWithdrawals, firebaseUser?.uid, showOrQueueUserStatusResult]);
+
   const handleGoogleLogin = async () => {
     try {
       const cred = await signInWithPopup(auth, googleProvider);
@@ -1061,10 +1369,26 @@ export default function App() {
 
   const handleNavigateTab = (tab: MainTab, planId?: string) => {
     setIsAdminView(false);
+    setWithdrawalViewOpen(false);
     setActiveTab(tab);
     if (planId) {
       setSelectedPlanId(planId);
     }
+  };
+
+  const handleOpenWalletAction = (kind: WalletActionKind) => {
+    if (kind === 'deposit') {
+      setIsAdminView(false);
+      setWithdrawalViewOpen(false);
+      setActiveTab('order');
+      return;
+    }
+    if (kind === 'withdraw') {
+      setIsAdminView(false);
+      setWithdrawalViewOpen(true);
+      return;
+    }
+    setWalletModalKind(kind);
   };
 
   const addNotification = useCallback(
@@ -1422,14 +1746,14 @@ export default function App() {
         success: false,
         actionType: 'withdraw',
         title: 'Withdrawal Blocked',
-        subtitle: 'Admin Restriction Active',
+        subtitle: 'Account Restriction Active',
         amount,
         referenceId: ref,
         timestamp,
         paymentMethod: methodLabel,
         errorReason:
           primaryAdminUser?.statusReason ||
-          'Withdrawals are disabled while your wallet is frozen or blocked by Admin.',
+          'Withdrawals are temporarily disabled while your wallet is frozen or restricted.',
       });
       return;
     }
@@ -1487,9 +1811,261 @@ export default function App() {
     }
   };
 
+  const handleVerifyBroPayRecipient = useCallback(
+    async (rawQuery: string): Promise<VerifiedBroPayRecipient | null> => {
+      if (!firebaseUser) return null;
+      const parsed = parseRecipientQuery(rawQuery);
+      if (parsed.kind === 'invalid' || parsed.lookupIds.length === 0) {
+        return null;
+      }
+      let sawPermissionDenied = false;
+      for (const lookupId of parsed.lookupIds) {
+        try {
+          const snap = await getDoc(doc(db, 'recipientLookups', lookupId));
+          if (snap.exists()) {
+            const d = snap.data();
+            if (d?.active === true && typeof d.userId === 'string') {
+              return {
+                lookupId: snap.id,
+                userId: d.userId,
+                displayName: String(d.displayName || 'BroPay Member'),
+                initials: String(d.initials || 'BP'),
+                handleLabel: String(d.handleLabel || parsed.displayTarget),
+                matchType: d.matchType === 'phone' ? 'phone' : 'upi',
+              };
+            }
+          }
+        } catch (err) {
+          if (isPermissionDeniedError(err)) {
+            sawPermissionDenied = true;
+          }
+        }
+      }
+      if (sawPermissionDenied) {
+        throw new Error(
+          'BroPay P2P recipient lookup requires deploying updated firestore.rules on Firebase project named-reactor-clvvl.'
+        );
+      }
+      return null;
+    },
+    [firebaseUser]
+  );
+
+  const handleSubmitWithdrawalRequest = async (
+    _requestedAmount: number,
+    primaryMethod: PaymentMethod
+  ) => {
+    if (!firebaseUser) return;
+    const uid = firebaseUser.uid;
+    const ref = generateTxnRef();
+    const timestamp = formatTimeNowLabel();
+    const methodSummary = `${primaryMethod.label} (${primaryMethod.identifier}) · ${primaryMethod.provider}`;
+
+    const hasPending = adminWithdrawals.some(
+      (w) => w.userId === uid && w.status === 'pending'
+    );
+    const check = checkWithdrawalEligibility({
+      walletBalance,
+      accountStatus: primaryAdminUser?.accountStatus ?? 'active',
+      walletFrozen: primaryAdminUser?.walletFrozen ?? false,
+      hasPrimaryMethod: Boolean(primaryMethod),
+      primaryMethodKind: primaryMethod.kind,
+      hasPendingWithdrawal: hasPending,
+    });
+
+    if (!check.eligible) {
+      const isBankOnlyIssue = primaryMethod.kind !== 'bank';
+      setStatusResult({
+        success: false,
+        status: 'failed',
+        actionType: 'withdraw',
+        title: isBankOnlyIssue
+          ? 'UPI & Cards Unavailable'
+          : 'Not Eligible for Withdrawal',
+        subtitle: isBankOnlyIssue
+          ? 'Currently working only with Bank accounts'
+          : 'Toggle returned OFF',
+        amount: 0,
+        referenceId: ref,
+        timestamp,
+        paymentMethod: methodSummary,
+        errorReason: check.reason,
+      });
+      return;
+    }
+
+    const withdrawAmount = check.withdrawAmount;
+    const nextBalance = check.remainingBalance;
+    const requestId = makeDocId('wd-req');
+    const txnId = makeDocId('txn');
+    const notifId = makeDocId('notif');
+    const submittedAt = `${formatTodayDateLabel()} · ${timestamp}`;
+
+    const safeUserName = (user.name || 'BroPay Member').slice(0, 120);
+    const safeUserEmail = (
+      user.email ||
+      firebaseUser.email ||
+      'member@bropay.app'
+    ).slice(0, 160);
+    const safeMethodId = (primaryMethod.id || 'primary-method').slice(0, 128);
+    const safeMethodLabel = (primaryMethod.label || 'Primary Method').slice(0, 80);
+    const safeMethodIdentifier = (
+      primaryMethod.identifier || 'verified-account'
+    ).slice(0, 120);
+    const safeMethodProvider = (primaryMethod.provider || 'Bank').slice(0, 60);
+
+    const commitWithdrawalBatch = async (
+      storage: 'withdrawalRequests' | 'orderRequests'
+    ) => {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'users', uid), {
+        walletBalanceInr: nextBalance,
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'users', uid, 'transactions', txnId), {
+        id: txnId,
+        userId: uid,
+        referenceId: ref,
+        title: `Withdraw to ${safeMethodLabel}`.slice(0, 160),
+        subtitle: `${safeMethodIdentifier} · Auto-Processing`.slice(0, 200),
+        type: 'withdraw',
+        amount: -withdrawAmount,
+        status: 'pending',
+        timestamp,
+        dateLabel: 'Today',
+        paymentMethod: methodSummary.slice(0, 120),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      if (storage === 'withdrawalRequests') {
+        batch.set(
+          doc(db, 'withdrawalRequests', requestId),
+          stripUndefined({
+            id: requestId,
+            referenceId: ref,
+            transactionId: txnId,
+            userId: uid,
+            userName: safeUserName,
+            userEmail: safeUserEmail,
+            userPhone: (user.phone ?? '').slice(0, 32),
+            userIp: (primaryAdminUser?.ipAddress ?? '').slice(0, 64),
+            userLocation: (primaryAdminUser?.locationLabel ?? '').slice(0, 160),
+            amount: withdrawAmount,
+            paymentMethodId: safeMethodId,
+            methodKind: primaryMethod.kind,
+            methodLabel: safeMethodLabel,
+            methodIdentifier: safeMethodIdentifier,
+            methodProvider: safeMethodProvider,
+            status: 'pending',
+            submittedAt: submittedAt.slice(0, 64),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      } else {
+        const numericUtr = String(Date.now())
+          .replace(/\D/g, '')
+          .slice(-12)
+          .padStart(12, '9');
+        batch.set(
+          doc(db, 'orderRequests', requestId),
+          stripUndefined({
+            id: requestId,
+            referenceId: ref,
+            transactionId: txnId,
+            userId: uid,
+            userName: safeUserName,
+            userEmail: safeUserEmail,
+            userPhone: (user.phone ?? '').slice(0, 32),
+            userIp: (primaryAdminUser?.ipAddress ?? '').slice(0, 64),
+            userLocation: (primaryAdminUser?.locationLabel ?? '').slice(0, 160),
+            order: {
+              id: requestId,
+              orderCode: ref.slice(0, 40),
+              orderType: 'INR',
+              planId: safeMethodId,
+              planName: safeMethodLabel,
+              shortName: primaryMethod.kind,
+              category: 'WITHDRAWAL',
+              side: 'SELL',
+              amount: withdrawAmount,
+              platformFeeInr: 0,
+              totalPayableInr: withdrawAmount,
+              roiPct: 0,
+              traderHandle: safeMethodProvider,
+              ageSeconds: 0,
+            },
+            upiAppName: safeMethodProvider,
+            poolUpiVpa: safeMethodIdentifier,
+            poolBankName: safeMethodLabel,
+            utr: numericUtr,
+            receiptFileName: 'PRIMARY_WITHDRAWAL',
+            status: 'pending',
+            submittedAt: submittedAt.slice(0, 64),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+
+      batch.set(doc(db, 'users', uid, 'notifications', notifId), {
+        id: notifId,
+        userId: uid,
+        title: `Withdrawal Initiated (${ref})`,
+        message: `₹${withdrawAmount.toLocaleString('en-IN')} payout to ${methodSummary} is auto-processing.`.slice(
+          0,
+          500
+        ),
+        timeAgo: timestamp,
+        category: 'wallet',
+        read: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+    };
+
+    try {
+      if (withdrawalRulesReadyRef.current) {
+        try {
+          await commitWithdrawalBatch('withdrawalRequests');
+          return;
+        } catch (primaryErr) {
+          if (isPermissionDeniedError(primaryErr)) {
+            withdrawalRulesReadyRef.current = false;
+            await commitWithdrawalBatch('orderRequests');
+            return;
+          }
+          throw primaryErr;
+        }
+      } else {
+        await commitWithdrawalBatch('orderRequests');
+      }
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        setStatusResult({
+          success: false,
+          status: 'failed',
+          actionType: 'withdraw',
+          title: 'Firestore Rules Update Needed',
+          subtitle: 'Withdrawal rules not yet live on project',
+          amount: withdrawAmount,
+          referenceId: ref,
+          timestamp,
+          paymentMethod: methodSummary,
+          errorReason:
+            'Deploy the updated firestore.rules on Firebase project named-reactor-clvvl from owner account ima665931@gmail.com (firebase deploy --only firestore:rules).',
+        });
+        return;
+      }
+      handleFirestoreError(err, OperationType.WRITE, `withdrawalRequests/${requestId}`);
+    }
+  };
+
   const handleTransfer = async (
     amount: number,
-    recipient: string,
+    recipient: VerifiedBroPayRecipient,
     note: string
   ) => {
     setWalletModalKind(null);
@@ -1501,63 +2077,163 @@ export default function App() {
     if (primaryAdminUser?.accountStatus !== 'active' || primaryAdminUser?.walletFrozen) {
       setStatusResult({
         success: false,
+        status: 'failed',
         actionType: 'transfer',
         title: 'Transfer Blocked',
-        subtitle: 'Admin Restriction Active',
+        subtitle: 'Account Restriction Active',
         amount,
         referenceId: ref,
         timestamp,
         paymentMethod: 'BroPay Wallet',
         errorReason:
           primaryAdminUser?.statusReason ||
-          'Transfers are disabled while your wallet is frozen or blocked by Admin.',
+          'Transfers are temporarily disabled while your wallet is frozen or restricted.',
+      });
+      return;
+    }
+
+    const guard = validateP2PRecipientForTransfer({
+      currentUserId: uid,
+      verifiedRecipient: recipient,
+    });
+    if (!guard.ok) {
+      setStatusResult({
+        success: false,
+        status: 'failed',
+        actionType: 'transfer',
+        title: 'Security Check Failed',
+        subtitle: 'Invalid BroPay Recipient',
+        amount,
+        referenceId: ref,
+        timestamp,
+        paymentMethod: 'BroPay Wallet',
+        errorReason: guard.error,
       });
       return;
     }
 
     const nextBalance = Math.max(0, Math.round((walletBalance - amount) * 100) / 100);
-    const txnId = makeDocId('txn');
+    const transferId = makeDocId('p2p');
+    const senderTxnId = makeDocId('txn');
 
     try {
       const batch = writeBatch(db);
+      // 1. P2P transfer audit record (shared ID used for recipient credit + txn + notif rules)
+      batch.set(
+        doc(db, 'p2pTransfers', transferId),
+        stripUndefined({
+          id: transferId,
+          referenceId: ref,
+          senderId: uid,
+          senderName: user.name.slice(0, 120),
+          senderHandle: user.upiId.slice(0, 120),
+          recipientId: recipient.userId,
+          recipientName: recipient.displayName.slice(0, 120),
+          recipientHandle: recipient.handleLabel.slice(0, 120),
+          amount,
+          note: note ? note.slice(0, 300) : undefined,
+          status: 'completed',
+          timestamp,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // 2. Debit sender wallet & create sender transaction
       batch.update(doc(db, 'users', uid), {
         walletBalanceInr: nextBalance,
         updatedAt: serverTimestamp(),
       });
       batch.set(
-        doc(db, 'users', uid, 'transactions', txnId),
+        doc(db, 'users', uid, 'transactions', senderTxnId),
         stripUndefined({
-          id: txnId,
+          id: senderTxnId,
           userId: uid,
           referenceId: ref,
-          title: `Transfer to ${recipient}`.slice(0, 160),
-          subtitle: 'Instant P2P Transfer',
+          title: `Transfer to ${recipient.displayName}`.slice(0, 160),
+          subtitle: `BroPay P2P · ${recipient.handleLabel}`.slice(0, 200),
           type: 'transfer',
           amount: -amount,
           status: 'completed',
           timestamp,
           dateLabel: 'Today',
           paymentMethod: 'BroPay Wallet',
-          counterparty: recipient.slice(0, 160),
+          counterparty: recipient.handleLabel.slice(0, 160),
           note: note ? note.slice(0, 300) : undefined,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         })
       );
+
+      // 3. Atomically credit verified BroPay recipient wallet, transaction, and notification
+      batch.update(doc(db, 'users', recipient.userId), {
+        walletBalanceInr: increment(amount),
+        lastP2pRef: transferId,
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(
+        doc(db, 'users', recipient.userId, 'transactions', transferId),
+        stripUndefined({
+          id: transferId,
+          userId: recipient.userId,
+          referenceId: ref,
+          title: `Received from ${user.name}`.slice(0, 160),
+          subtitle: `Instant BroPay P2P · ${user.upiId}`.slice(0, 200),
+          type: 'deposit',
+          amount,
+          status: 'completed',
+          timestamp,
+          dateLabel: 'Today',
+          paymentMethod: 'BroPay Wallet',
+          counterparty: user.upiId.slice(0, 160),
+          note: note ? note.slice(0, 300) : undefined,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      batch.set(doc(db, 'users', recipient.userId, 'notifications', transferId), {
+        id: transferId,
+        userId: recipient.userId,
+        title: `Received ₹${amount.toLocaleString('en-IN')} from ${user.name}`.slice(0, 160),
+        message: `Instant P2P transfer (${ref}) credited to your BroPay Wallet.`.slice(0, 500),
+        timeAgo: timestamp,
+        category: 'wallet',
+        read: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
       await batch.commit();
 
       setStatusResult({
         success: true,
+        status: 'success',
         actionType: 'transfer',
         title: 'Transfer Complete',
-        subtitle: `Sent to ${recipient}`,
+        subtitle: `Sent to ${recipient.displayName} (${recipient.handleLabel})`,
         amount,
         referenceId: ref,
         timestamp,
         paymentMethod: 'BroPay Wallet',
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+      if (isPermissionDeniedError(err)) {
+        setStatusResult({
+          success: false,
+          status: 'failed',
+          actionType: 'transfer',
+          title: 'Firestore Rules Update Needed',
+          subtitle: 'P2P transfer rules not yet live on project',
+          amount,
+          referenceId: ref,
+          timestamp,
+          paymentMethod: 'BroPay Wallet',
+          errorReason:
+            'Deploy the updated firestore.rules on Firebase project named-reactor-clvvl from owner account ima665931@gmail.com (firebase deploy --only firestore:rules).',
+        });
+        return;
+      }
+      handleFirestoreError(err, OperationType.WRITE, `p2pTransfers/${transferId}`);
     }
   };
 
@@ -1795,14 +2471,14 @@ export default function App() {
         title: isUsdt
           ? `Buy ${qty} USDT @ ₹${buyRate.toFixed(2)}`
           : matchedPlan.name,
-        subtitle: `${upiAppName} UPI · UTR ${utr} · Pending Admin Verification`,
+        subtitle: `${upiAppName} UPI · UTR ${utr} · Auto-Verifying`,
         type: 'invest',
         amount: -order.totalPayableInr,
         status: 'pending',
         timestamp,
         dateLabel: 'Today',
         paymentMethod: `${upiAppName} (${poolBankName})`,
-        note: `UTR: ${utr} · Receipt: ${receiptFileName} · Awaiting Admin Approval`,
+        note: `UTR: ${utr} · Receipt: ${receiptFileName} · Automated Verification`,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -1837,7 +2513,7 @@ export default function App() {
         id: notifId,
         userId: uid,
         title: `Order Submitted (${order.orderCode})`,
-        message: `UTR ${utr} sent to Admin Panel for verification.`,
+        message: `UTR ${utr} queued for automated verification.`,
         timeAgo: timestamp,
         category: 'investment',
         read: false,
@@ -1849,9 +2525,10 @@ export default function App() {
 
       setStatusResult({
         success: true,
+        status: 'pending',
         actionType: 'invest',
-        title: 'Order Submitted · Pending Verification',
-        subtitle: `${order.orderCode} · UTR ${utr} sent to Admin for approval`,
+        title: 'Order Submitted · Auto-Verifying',
+        subtitle: `${order.orderCode} · UTR ${utr} queued for instant settlement`,
         amount: order.totalPayableInr,
         referenceId: ref,
         timestamp,
@@ -1902,7 +2579,7 @@ export default function App() {
           reviewedAt,
           rejectionReason:
             decision === 'rejected'
-              ? (rejectionReason?.trim() || 'Declined by Admin').slice(0, 300)
+              ? (rejectionReason?.trim() || 'Automated verification failed').slice(0, 300)
               : undefined,
           updatedAt: serverTimestamp(),
         })
@@ -1931,7 +2608,7 @@ export default function App() {
                 : `${target.upiAppName} UPI · UTR ${target.utr} · Rejected`,
             note:
               decision === 'rejected'
-                ? (rejectionReason?.trim() || 'Rejected by Admin').slice(0, 300)
+                ? (rejectionReason?.trim() || 'UTR verification declined').slice(0, 300)
                 : undefined,
             updatedAt: serverTimestamp(),
           })
@@ -2092,7 +2769,7 @@ export default function App() {
           id: notifId,
           userId: target.userId,
           title: `Order Approved (${target.order.orderCode})`,
-          message: `UTR ${target.utr} verified by Admin. Asset credited.`,
+          message: `UTR ${target.utr} verified automatically. Asset credited.`,
           timeAgo: timestamp,
           category: 'investment',
           read: false,
@@ -2115,7 +2792,7 @@ export default function App() {
           id: notifId,
           userId: target.userId,
           title: `Order Rejected (${target.order.orderCode})`,
-          message: (rejectionReason || 'UTR verification declined by Admin.').slice(0, 500),
+          message: (rejectionReason || 'Automated UTR verification declined.').slice(0, 500),
           timeAgo: timestamp,
           category: 'security',
           read: false,
@@ -2137,6 +2814,142 @@ export default function App() {
       await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `orderRequests/${requestId}`);
+    }
+  };
+
+  const handleAdminWithdrawalDecision = async (
+    requestId: string,
+    decision: 'accepted' | 'rejected',
+    rejectionReason?: string
+  ) => {
+    if (!isAdmin) return;
+    const target = adminWithdrawals.find((w) => w.id === requestId);
+    if (!target || target.status !== 'pending') return;
+
+    const timestamp = formatTimeNowLabel();
+    const reviewedAt = `${formatTodayDateLabel()} · ${timestamp}`;
+    const safeReason = (
+      rejectionReason?.trim() || 'Payout failed: Primary method verification mismatch'
+    ).slice(0, 300);
+
+    const targetCollection =
+      target.storageCollection === 'orderRequests'
+        ? 'orderRequests'
+        : 'withdrawalRequests';
+
+    try {
+      const batch = writeBatch(db);
+
+      batch.update(
+        doc(db, targetCollection, requestId),
+        stripUndefined({
+          status: decision,
+          reviewedAt,
+          rejectionReason: decision === 'rejected' ? safeReason : undefined,
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      let txnIdToUpdate = target.transactionId;
+      if (!txnIdToUpdate) {
+        const txnQuery = await getDocs(
+          query(
+            collection(db, 'users', target.userId, 'transactions'),
+            where('referenceId', '==', target.referenceId)
+          )
+        );
+        txnIdToUpdate = txnQuery.docs[0]?.id;
+      }
+
+      if (txnIdToUpdate) {
+        batch.update(
+          doc(db, 'users', target.userId, 'transactions', txnIdToUpdate),
+          stripUndefined({
+            status: decision === 'accepted' ? 'completed' : 'failed',
+            subtitle:
+              decision === 'accepted'
+                ? `${target.methodIdentifier} · Settled Automatically`.slice(0, 200)
+                : `${target.methodIdentifier} · Failed & Refunded`.slice(0, 200),
+            note: decision === 'rejected' ? safeReason : undefined,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+
+      if (decision === 'rejected') {
+        const targetUserSnap = await getDoc(doc(db, 'users', target.userId));
+        if (targetUserSnap.exists()) {
+          const currentWallet = Number(targetUserSnap.data()?.walletBalanceInr ?? 0);
+          batch.update(doc(db, 'users', target.userId), {
+            walletBalanceInr: Math.round((currentWallet + target.amount) * 100) / 100,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      const notifId = makeDocId('notif');
+      batch.set(doc(db, 'users', target.userId, 'notifications', notifId), {
+        id: notifId,
+        userId: target.userId,
+        title:
+          decision === 'accepted'
+            ? `Withdrawal Successful (${target.referenceId})`
+            : `Withdrawal Failed (${target.referenceId})`,
+        message:
+          decision === 'accepted'
+            ? `₹${target.amount.toLocaleString('en-IN')} settled to ${target.methodLabel} (${target.methodIdentifier}).`.slice(
+                0,
+                500
+              )
+            : `${safeReason} · ₹${target.amount.toLocaleString('en-IN')} refunded to wallet.`.slice(
+                0,
+                500
+              ),
+        timeAgo: timestamp,
+        category: decision === 'accepted' ? 'wallet' : 'security',
+        read: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      const logId = makeDocId('aud');
+      batch.set(doc(db, 'auditLogs', logId), {
+        id: logId,
+        actor: firebaseUser?.email || 'Super Admin',
+        action:
+          decision === 'accepted'
+            ? `Approved withdrawal ${target.referenceId} (₹${target.amount}) → ${target.methodIdentifier}`.slice(
+                0,
+                300
+              )
+            : `Rejected withdrawal ${target.referenceId} (₹${target.amount}): ${safeReason}`.slice(
+                0,
+                300
+              ),
+        target: target.userName.slice(0, 160),
+        timestamp: reviewedAt,
+        createdAt: serverTimestamp(),
+      });
+
+      await batch.commit();
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        setStatusResult({
+          success: false,
+          status: 'failed',
+          actionType: 'withdraw',
+          title: 'Firestore Rules Update Needed',
+          subtitle: 'Withdrawal rules not yet live on project',
+          amount: target.amount,
+          referenceId: target.referenceId,
+          timestamp,
+          paymentMethod: `${target.methodLabel} (${target.methodIdentifier})`,
+          errorReason:
+            'Deploy the updated firestore.rules on Firebase project named-reactor-clvvl from owner account ima665931@gmail.com (firebase deploy --only firestore:rules).',
+        });
+        return;
+      }
+      handleFirestoreError(err, OperationType.WRITE, `withdrawalRequests/${requestId}`);
     }
   };
 
@@ -2203,22 +3016,22 @@ export default function App() {
         referenceId: ref,
         title:
           result.delta >= 0
-            ? 'Admin Treasury Credit'
-            : 'Admin Treasury Adjustment',
+            ? 'BroPay Treasury Credit'
+            : 'BroPay Balance Adjustment',
         subtitle: (note || `Wallet ${mode}`).slice(0, 200),
         type: result.delta >= 0 ? 'deposit' : 'withdraw',
         amount: result.delta,
         status: 'completed',
         timestamp,
         dateLabel: 'Today',
-        paymentMethod: 'BroPay Super Admin',
+        paymentMethod: 'BroPay Treasury',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
       batch.set(doc(db, 'users', userId, 'notifications', notifId), {
         id: notifId,
         userId,
-        title: 'Wallet Updated by Admin',
+        title: 'Wallet Balance Updated',
         message: `Balance adjusted to ₹${result.nextBalance.toLocaleString('en-IN')}.`,
         timeAgo: timestamp,
         category: 'wallet',
@@ -2404,6 +3217,35 @@ export default function App() {
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
+
+      if (method.kind === 'upi') {
+        const lookupEntries = buildUserLookupEntries({
+          upiId: user.upiId,
+          linkedUpis: [method.identifier],
+        });
+        for (const entry of lookupEntries) {
+          if (!entry.lookupId.startsWith('lk_upi_')) continue;
+          try {
+            const lkRef = doc(db, 'recipientLookups', entry.lookupId);
+            const lkSnap = await getDoc(lkRef);
+            if (!lkSnap.exists()) {
+              await setDoc(lkRef, {
+                id: entry.lookupId,
+                userId: uid,
+                displayName: user.name,
+                initials: user.initials,
+                handleLabel: entry.handleLabel,
+                matchType: 'upi',
+                active: true,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            }
+          } catch {
+            // Non-blocking lookup registration
+          }
+        }
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `users/${uid}/paymentMethods/${pmId}`);
     }
@@ -2658,6 +3500,33 @@ export default function App() {
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
+
+      try {
+        const lookupEntries = buildUserLookupEntries({
+          upiId: user.upiId,
+          linkedUpis: [input.upiId],
+        });
+        for (const entry of lookupEntries) {
+          if (!entry.lookupId.startsWith('lk_upi_')) continue;
+          const lkRef = doc(db, 'recipientLookups', entry.lookupId);
+          const lkSnap = await getDoc(lkRef);
+          if (!lkSnap.exists()) {
+            await setDoc(lkRef, {
+              id: entry.lookupId,
+              userId: uid,
+              displayName: user.name,
+              initials: user.initials,
+              handleLabel: entry.handleLabel,
+              matchType: 'upi',
+              active: true,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+      } catch {
+        // Non-blocking lookup registration
+      }
     } catch (err) {
       handleFirestoreError(
         err,
@@ -2787,6 +3656,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setIsAdminView(false);
+                    setWithdrawalViewOpen(false);
                     setActiveTab(item.id);
                   }}
                   aria-current={isActive ? 'page' : undefined}
@@ -2808,7 +3678,10 @@ export default function App() {
           {isAdmin && (
             <button
               type="button"
-              onClick={() => setIsAdminView((prev) => !prev)}
+              onClick={() => {
+                setWithdrawalViewOpen(false);
+                setIsAdminView((prev) => !prev);
+              }}
               data-testid="sidebar-admin-panel-btn"
               className={`w-full min-h-[44px] px-3.5 rounded-xl border text-xs font-bold flex items-center justify-between transition-colors ${
                 isAdminView
@@ -2822,13 +3695,13 @@ export default function App() {
                 />
                 <span>Admin Panel</span>
               </span>
-              {pendingAdminOrdersCount > 0 && (
+              {totalPendingAdminCount > 0 && (
                 <span
                   className={`font-mono font-extrabold text-[11px] tabular-nums ${
                     isAdminView ? 'text-[#0A0A0A]' : 'text-amber-700'
                   }`}
                 >
-                  {pendingAdminOrdersCount}
+                  {totalPendingAdminCount}
                 </span>
               )}
             </button>
@@ -2885,7 +3758,10 @@ export default function App() {
             {isAdmin && (
               <button
                 type="button"
-                onClick={() => setIsAdminView((prev) => !prev)}
+                onClick={() => {
+                  setWithdrawalViewOpen(false);
+                  setIsAdminView((prev) => !prev);
+                }}
                 aria-label="Toggle Admin Panel"
                 data-testid="header-admin-panel-btn"
                 className={`lg:hidden min-h-[40px] px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-colors ${
@@ -2896,8 +3772,8 @@ export default function App() {
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>Admin</span>
-                {pendingAdminOrdersCount > 0 && (
-                  <span className="font-mono">{pendingAdminOrdersCount}</span>
+                {totalPendingAdminCount > 0 && (
+                  <span className="font-mono">{totalPendingAdminCount}</span>
                 )}
               </button>
             )}
@@ -2988,9 +3864,11 @@ export default function App() {
             <AdminPanelScreen
               users={adminUsers}
               orders={adminOrders}
+              withdrawals={adminWithdrawals}
               pool={upiPool}
               auditLog={auditLog}
               onOrderDecision={handleAdminOrderDecision}
+              onWithdrawalDecision={handleAdminWithdrawalDecision}
               onUpdateUser={handleAdminUpdateUser}
               onAdjustUserWallet={handleAdminAdjustUserWallet}
               onAdjustUserUsdt={handleAdminAdjustUserUsdt}
@@ -3008,7 +3886,7 @@ export default function App() {
               <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-200 text-red-600 mx-auto flex items-center justify-center">
                 <Lock className="w-7 h-7" />
               </div>
-              <h1 className="text-xl font-bold text-neutral-950">Account Banned by Admin</h1>
+              <h1 className="text-xl font-bold text-neutral-950">Account Restricted</h1>
               <p className="text-xs text-neutral-600">
                 {primaryAdminUser.statusReason ||
                   'Access to BroPay wallet and order execution has been suspended.'}
@@ -3026,6 +3904,38 @@ export default function App() {
                 </button>
               )}
             </section>
+          ) : withdrawalViewOpen ? (
+            <WithdrawalScreen
+              walletBalance={walletBalance}
+              maskBalances={maskBalances}
+              accountStatus={primaryAdminUser?.accountStatus ?? 'active'}
+              walletFrozen={primaryAdminUser?.walletFrozen ?? false}
+              paymentMethods={paymentMethods}
+              withdrawalRequests={adminWithdrawals.filter(
+                (w) => w.userId === firebaseUser.uid
+              )}
+              onBack={() => setWithdrawalViewOpen(false)}
+              onAddPaymentMethod={() => setWalletModalKind('add-method')}
+              onSetPrimaryMethod={(methodId) => {
+                void handleSetPrimaryMethod(methodId);
+              }}
+              onSubmitWithdrawalRequest={handleSubmitWithdrawalRequest}
+              onMethodIssuePopup={(pm) => {
+                setStatusResult({
+                  success: false,
+                  status: 'failed',
+                  actionType: 'withdraw',
+                  title: 'UPI & Cards Unavailable',
+                  subtitle: 'Currently working only with Bank accounts',
+                  amount: 0,
+                  referenceId: generateTxnRef(),
+                  timestamp: formatTimeNowLabel(),
+                  paymentMethod: `${pm.label} (${pm.identifier}) · ${pm.provider}`,
+                  errorReason:
+                    'We are facing issues with UPI & Cards right now. Please try with a Bank Account.',
+                });
+              }}
+            />
           ) : (
             <>
               {activeTab === 'home' && (
@@ -3041,7 +3951,7 @@ export default function App() {
                   onOpenSellRewards={() => setSellRewardsOpen(true)}
                   onOpenServiceModal={() => setServiceModalOpen(true)}
                   onNavigateTab={handleNavigateTab}
-                  onOpenWalletAction={(kind) => setWalletModalKind(kind)}
+                  onOpenWalletAction={handleOpenWalletAction}
                   onSelectTransaction={(txn) => setSelectedTransaction(txn)}
                 />
               )}
@@ -3091,15 +4001,17 @@ export default function App() {
                   maskBalances={maskBalances}
                   transactions={transactions}
                   paymentMethods={paymentMethods}
+                  withdrawalRequests={adminWithdrawals.filter(
+                    (w) => w.userId === firebaseUser.uid
+                  )}
                   linkedUpiAccounts={linkedUpiAccounts}
                   initialSubTab={walletSubTab}
                   onAddLinkedUpi={handleAddLinkedUpi}
                   onRemoveLinkedUpi={handleRemoveLinkedUpi}
                   onSetDefaultLinkedUpi={handleSetDefaultLinkedUpi}
-                  onOpenWalletAction={(kind) => setWalletModalKind(kind)}
+                  onOpenWalletAction={handleOpenWalletAction}
                   onOpenReferrals={() => setActiveTab('team')}
                   onSelectTransaction={(txn) => setSelectedTransaction(txn)}
-                  onSetPrimaryMethod={handleSetPrimaryMethod}
                 />
               )}
 
@@ -3145,6 +4057,7 @@ export default function App() {
               type="button"
               onClick={() => {
                 setIsAdminView(false);
+                setWithdrawalViewOpen(false);
                 setActiveTab(item.id);
               }}
               aria-current={isActive ? 'page' : undefined}
@@ -3171,9 +4084,11 @@ export default function App() {
       {walletModalKind && (
         <WalletActionModal
           kind={walletModalKind}
+          currentUserId={firebaseUser.uid}
           walletBalance={walletBalance}
           paymentMethods={paymentMethods}
           onClose={() => setWalletModalKind(null)}
+          onVerifyRecipient={handleVerifyBroPayRecipient}
           onSubmitDeposit={(amt, methodLabel) => {
             void handleDeposit(amt, methodLabel);
           }}

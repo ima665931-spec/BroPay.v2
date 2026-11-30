@@ -30,3 +30,7 @@
 10. **Terminal Order Re-Approval**: Non-admin or admin attempts to update an already `'accepted'` order back to `'pending'`. -> `PERMISSION_DENIED`.
 11. **Non-Admin Pool VPA Hijack**: Regular user attempts to create/update `/upiPool/pool1` with attacker's VPA. -> `PERMISSION_DENIED`.
 12. **Blanket Query Scraping on Orders**: Non-admin lists `/orderRequests` without filtering `userId == request.auth.uid`. -> `PERMISSION_DENIED`.
+13. **Recipient Directory Scraping**: Regular user attempts `list(/recipientLookups)` to scrape BroPay users or phone numbers. -> `PERMISSION_DENIED`.
+14. **Free-Money P2P Credit**: Sender updates recipient's `walletBalanceInr` directly without an atomic matching `/p2pTransfers/{id}` and exact self-debit. -> `PERMISSION_DENIED`.
+15. **Withdrawal Terminal Tampering**: Regular user attempts to create a `withdrawalRequests` doc with `status: 'accepted'` or update an already rejected withdrawal. -> `PERMISSION_DENIED`.
+

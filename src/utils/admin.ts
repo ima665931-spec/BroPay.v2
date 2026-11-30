@@ -50,6 +50,29 @@ export interface AdminOrderRequest {
   rejectionReason?: string;
 }
 
+export interface AdminWithdrawalRequest {
+  id: string;
+  referenceId: string;
+  transactionId?: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userPhone: string;
+  userIp: string;
+  userLocation: string;
+  amount: number;
+  paymentMethodId: string;
+  methodKind: 'upi' | 'bank' | 'card';
+  methodLabel: string;
+  methodIdentifier: string;
+  methodProvider: string;
+  status: AdminOrderDecisionStatus;
+  submittedAt: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
+  storageCollection?: 'withdrawalRequests' | 'orderRequests';
+}
+
 export interface AdminAuditEntry {
   id: string;
   actor: string;
@@ -157,10 +180,13 @@ export function validateNewPoolUpi(params: {
 export function computeAdminStats(params: {
   users: AdminUserRecord[];
   orders: AdminOrderRequest[];
+  withdrawals?: AdminWithdrawalRequest[];
   pool: PoolUpiAccount[];
 }) {
   const pendingOrders = params.orders.filter((o) => o.status === 'pending').length;
   const acceptedOrders = params.orders.filter((o) => o.status === 'accepted').length;
+  const pendingWithdrawals = (params.withdrawals ?? []).filter((w) => w.status === 'pending').length;
+  const acceptedWithdrawals = (params.withdrawals ?? []).filter((w) => w.status === 'accepted').length;
   const acceptedVolumeInr = params.orders
     .filter((o) => o.status === 'accepted')
     .reduce((sum, o) => sum + o.order.totalPayableInr, 0);
@@ -174,6 +200,8 @@ export function computeAdminStats(params: {
   return {
     pendingOrders,
     acceptedOrders,
+    pendingWithdrawals,
+    acceptedWithdrawals,
     acceptedVolumeInr: Math.round(acceptedVolumeInr * 100) / 100,
     feeRevenueInr: Math.round(feeRevenueInr * 100) / 100,
     activeUsers,

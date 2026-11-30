@@ -4,19 +4,21 @@ import {
   ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
-  Bot,
-  CheckCircle2,
-  Coins,
   Eye,
   EyeOff,
   Gift,
-  Hourglass,
   Send,
   TrendingUp,
   Users,
 } from 'lucide-react';
 import heroEarnDailyImg from '../assets/images/hero_earn_daily_banner_1795954187280.jpg';
 import heroUsdtDiscountImg from '../assets/images/hero_usdt_discount_banner_1795954188182.jpg';
+import {
+  BindBotRewardIcon,
+  FirstBuyRewardIcon,
+  PendingHourglassIcon,
+  SuccessTickIcon,
+} from '../components/BroPayStatusIcons';
 import { TransactionRow } from '../components/TransactionRow';
 import type { WalletActionKind } from '../components/WalletModals';
 import type {
@@ -109,7 +111,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       id: 'add-money',
       label: 'Add Money',
       icon: ArrowDownLeft,
-      onClick: () => onOpenWalletAction('deposit'),
+      onClick: () => onNavigateTab('order'),
       highlight: true,
     },
     {
@@ -392,12 +394,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </p>
                 <p className="text-[10px] text-neutral-600 leading-tight mt-0.5 truncate">In Transaction</p>
               </div>
-              <div className="w-7 h-7 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
-                <Hourglass className="w-3.5 h-3.5 text-amber-700" />
-              </div>
+              <PendingHourglassIcon className="w-8 h-8 shrink-0" />
             </div>
 
-            <div className="px-2.5 py-2 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2">
+            <div className="px-2.5 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p
                   className="text-lg font-extrabold font-mono text-neutral-950 tabular-nums leading-none"
@@ -407,9 +407,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </p>
                 <p className="text-[10px] text-neutral-600 leading-tight mt-0.5 truncate">Success</p>
               </div>
-              <div className="w-7 h-7 rounded-lg bg-sky-100 border border-sky-200 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
-              </div>
+              <SuccessTickIcon className="w-8 h-8 shrink-0" />
             </div>
           </div>
         </section>
@@ -424,21 +422,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </p>
                 <p className="text-[10px] text-neutral-600 leading-tight mt-0.5 truncate">In Transaction</p>
               </div>
-              <div className="w-7 h-7 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
-                <Hourglass className="w-3.5 h-3.5 text-amber-700" />
-              </div>
+              <PendingHourglassIcon className="w-8 h-8 shrink-0" />
             </div>
 
-            <div className="px-2.5 py-2 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2">
+            <div className="px-2.5 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-lg font-extrabold font-mono text-neutral-950 tabular-nums leading-none">
                   {todayCounts.sellSuccess}
                 </p>
                 <p className="text-[10px] text-neutral-600 leading-tight mt-0.5 truncate">Success</p>
               </div>
-              <div className="w-7 h-7 rounded-lg bg-sky-100 border border-sky-200 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
-              </div>
+              <SuccessTickIcon className="w-8 h-8 shrink-0" />
             </div>
           </div>
         </section>
@@ -509,9 +503,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="divide-y divide-neutral-100">
             <div className="pb-1.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-orange-500 text-white flex items-center justify-center shrink-0">
-                  <Coins className="w-3.5 h-3.5" />
-                </div>
+                <FirstBuyRewardIcon className="w-8 h-8 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-neutral-950 leading-tight truncate">First Buy Reward</p>
                   <p className="text-[10px] text-neutral-500 leading-tight truncate">
@@ -530,9 +522,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               className="w-full pt-1.5 flex items-center justify-between gap-2 text-left hover:opacity-85 transition-opacity"
             >
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
-                  <Bot className="w-3.5 h-3.5" />
-                </div>
+                <BindBotRewardIcon className="w-8 h-8 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-neutral-950 leading-tight truncate">Bind Bot Reward</p>
                   <p className="text-[10px] text-neutral-500 leading-tight truncate">

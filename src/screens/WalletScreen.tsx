@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   Building2,
   CheckCircle2,
@@ -17,6 +18,7 @@ import { PromoShowcaseBanner } from '../components/PromoShowcaseBanner';
 import { TransactionRow } from '../components/TransactionRow';
 import { UpiAppIcon } from '../components/UpiAppIcons';
 import type { WalletActionKind } from '../components/WalletModals';
+import type { AdminWithdrawalRequest } from '../utils/admin';
 import type { UpiAppId } from '../utils/upiCheckout';
 import type {
   PaymentMethod,
@@ -28,12 +30,14 @@ import {
   type LinkedUpiAccount,
 } from '../utils/bropaySections';
 import { filterTransactions, formatCurrency } from '../utils/finance';
+import { computeMultipleOfTenAmount } from '../utils/withdrawal';
 
 interface WalletScreenProps {
   walletBalance: number;
   maskBalances: boolean;
   transactions: Transaction[];
   paymentMethods: PaymentMethod[];
+  withdrawalRequests: AdminWithdrawalRequest[];
   linkedUpiAccounts: LinkedUpiAccount[];
   initialSubTab?: 'wallet' | 'upi';
   onAddLinkedUpi: (input: {
@@ -46,7 +50,6 @@ interface WalletScreenProps {
   onOpenWalletAction: (kind: WalletActionKind) => void;
   onOpenReferrals: () => void;
   onSelectTransaction: (txn: Transaction) => void;
-  onSetPrimaryMethod: (id: string) => void;
 }
 
 const FILTERS: { id: TransactionFilter; label: string }[] = [
@@ -76,6 +79,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   maskBalances,
   transactions,
   paymentMethods,
+  withdrawalRequests,
   linkedUpiAccounts,
   initialSubTab = 'wallet',
   onAddLinkedUpi,
@@ -84,7 +88,6 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   onOpenWalletAction,
   onOpenReferrals,
   onSelectTransaction,
-  onSetPrimaryMethod,
 }) => {
   const [subTab, setSubTab] = useState<'wallet' | 'upi'>(initialSubTab);
   const [filter, setFilter] = useState<TransactionFilter>('all');
@@ -101,6 +104,21 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   const filteredTxns = useMemo(
     () => filterTransactions(transactions, filter, searchQuery),
     [transactions, filter, searchQuery]
+  );
+
+  const primaryMethod = useMemo(
+    () => paymentMethods.find((pm) => pm.isPrimary) ?? paymentMethods[0] ?? null,
+    [paymentMethods]
+  );
+
+  const activePendingWithdrawal = useMemo(
+    () => withdrawalRequests.find((w) => w.status === 'pending') ?? null,
+    [withdrawalRequests]
+  );
+
+  const withdrawableMultipleTen = useMemo(
+    () => computeMultipleOfTenAmount(walletBalance),
+    [walletBalance]
   );
 
   const renderMethodIcon = (kind: PaymentMethod['kind']) => {
@@ -312,6 +330,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenWalletAction('deposit')}
+                  data-testid="wallet-add-money-btn"
                   className="min-h-[42px] px-2.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-xs flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
                 >
                   <ArrowDownLeft className="w-3.5 h-3.5" />
@@ -337,57 +356,112 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
             </section>
 
             <section
-              aria-label="Linked Payment Methods"
-              className="lg:col-span-7 p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs"
+              aria-label="Withdrawal & Payout Overview"
+              className="lg:col-span-7 p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs flex flex-col justify-between space-y-3"
             >
-              <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-neutral-950">Payment Methods</h2>
+                  <h2 className="text-sm font-bold text-neutral-950">
+                    Payout Tool &amp; Withdrawal Flow
+                  </h2>
                   <p className="text-[11px] text-neutral-500">
-                    Tap a method to set as default for deposits &amp; payouts
+                    Manage payout methods &amp; toggle instant sell requests from Withdrawal
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onOpenWalletAction('add-method')}
-                  className="min-h-[34px] px-3 rounded-xl bg-amber-50 border border-amber-300 hover:border-amber-500 text-xs font-semibold text-amber-700 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                  className="min-h-[34px] px-3 rounded-xl bg-amber-50 border border-amber-300 hover:border-amber-500 text-xs font-semibold text-amber-700 inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add New</span>
+                  <span>Add Method</span>
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {paymentMethods.map((pm) => (
-                  <button
-                    key={pm.id}
-                    type="button"
-                    onClick={() => onSetPrimaryMethod(pm.id)}
-                    className={`p-3 rounded-xl text-left transition-colors border ${
-                      pm.isPrimary
-                        ? 'bg-amber-50/70 border-amber-400'
-                        : 'bg-neutral-50 border-neutral-200 hover:border-neutral-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <div className="w-7 h-7 rounded-lg bg-white border border-neutral-200 flex items-center justify-center">
-                        {renderMethodIcon(pm.kind)}
-                      </div>
-                      <span
-                        className={`text-[10px] font-semibold ${
-                          pm.isPrimary ? 'text-amber-700' : 'text-neutral-500'
-                        }`}
-                      >
-                        {pm.isPrimary ? 'Primary' : 'Tap to set primary'}
-                      </span>
+              {activePendingWithdrawal ? (
+                <div
+                  data-testid="wallet-active-payout-indicator"
+                  className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-300 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="relative flex h-2.5 w-2.5 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-80" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-emerald-800 truncate">
+                        Working ON · {activePendingWithdrawal.methodLabel} (
+                        {activePendingWithdrawal.methodIdentifier})
+                      </p>
+                      <p className="text-[11px] text-emerald-700 truncate">
+                        {formatCurrency(activePendingWithdrawal.amount, maskBalances)} payout auto-processing
+                      </p>
                     </div>
-                    <p className="text-xs sm:text-sm font-bold text-neutral-950 truncate">{pm.label}</p>
-                    <p className="text-[11px] text-neutral-500 truncate mt-0.5">
-                      {pm.identifier} · {pm.provider}
+                  </div>
+                  <span className="text-[10px] font-mono font-bold text-emerald-700 shrink-0">
+                    {activePendingWithdrawal.referenceId}
+                  </span>
+                </div>
+              ) : primaryMethod ? (
+                <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-300/80 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-white border border-neutral-200 flex items-center justify-center shrink-0">
+                      {renderMethodIcon(primaryMethod.kind)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700">
+                        Active Primary Tool ({paymentMethods.length} saved)
+                      </p>
+                      <p className="text-xs sm:text-sm font-bold text-neutral-950 truncate">
+                        {primaryMethod.label} · {primaryMethod.identifier}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-[10px] text-neutral-500">Eligible (×10)</p>
+                    <p className="text-xs font-extrabold font-mono text-amber-700 tabular-nums">
+                      {formatCurrency(withdrawableMultipleTen, maskBalances)}
                     </p>
-                  </button>
-                ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-neutral-50 border border-dashed border-neutral-300 flex items-center justify-between gap-3">
+                  <p className="text-xs text-neutral-600">
+                    No bank or UPI payout method saved yet. Add one to enable withdrawals.
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2 text-[11px]">
+                <div className="p-2 rounded-lg bg-neutral-50 border border-neutral-200">
+                  <span className="font-bold text-amber-700">1. Primary</span>
+                  <p className="text-neutral-500 mt-0.5 leading-tight">
+                    Select Bank account
+                  </p>
+                </div>
+                <div className="p-2 rounded-lg bg-neutral-50 border border-neutral-200">
+                  <span className="font-bold text-amber-700">2. Toggle ON</span>
+                  <p className="text-neutral-500 mt-0.5 leading-tight">
+                    Auto-sends ×10 ₹ amount
+                  </p>
+                </div>
+                <div className="p-2 rounded-lg bg-neutral-50 border border-neutral-200">
+                  <span className="font-bold text-amber-700">3. Settled</span>
+                  <p className="text-neutral-500 mt-0.5 leading-tight">
+                    Green light until settled
+                  </p>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => onOpenWalletAction('withdraw')}
+                data-testid="wallet-open-withdrawal-btn"
+                className="w-full min-h-[42px] px-4 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Open Withdrawal &amp; Toggle Payout</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#FFD600]" />
+              </button>
             </section>
           </div>
 

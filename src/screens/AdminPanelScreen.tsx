@@ -32,20 +32,27 @@ import {
   type AdminOrderDecisionStatus,
   type AdminOrderRequest,
   type AdminUserRecord,
+  type AdminWithdrawalRequest,
   type UserAccountStatus,
 } from '../utils/admin';
 import { formatCurrency } from '../utils/finance';
 import { PLATFORM_FEE_PCT } from '../utils/orders';
 import type { PoolUpiAccount } from '../utils/upiCheckout';
 
-type AdminTab = 'orders' | 'users' | 'pool' | 'audit';
+type AdminTab = 'orders' | 'withdrawals' | 'users' | 'pool' | 'audit';
 
 interface AdminPanelScreenProps {
   users: AdminUserRecord[];
   orders: AdminOrderRequest[];
+  withdrawals: AdminWithdrawalRequest[];
   pool: PoolUpiAccount[];
   auditLog: AdminAuditEntry[];
   onOrderDecision: (
+    requestId: string,
+    decision: 'accepted' | 'rejected',
+    rejectionReason?: string
+  ) => void;
+  onWithdrawalDecision: (
     requestId: string,
     decision: 'accepted' | 'rejected',
     rejectionReason?: string
@@ -76,9 +83,11 @@ interface AdminPanelScreenProps {
 export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   users,
   orders,
+  withdrawals,
   pool,
   auditLog,
   onOrderDecision,
+  onWithdrawalDecision,
   onUpdateUser,
   onAdjustUserWallet,
   onAdjustUserUsdt,
@@ -89,12 +98,18 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('orders');
   const [orderFilter, setOrderFilter] = useState<'all' | AdminOrderDecisionStatus>('all');
+  const [withdrawFilter, setWithdrawFilter] = useState<'all' | AdminOrderDecisionStatus>('all');
   const [userSearch, setUserSearch] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState<'all' | UserAccountStatus>('all');
 
   // Modals
   const [rejectTarget, setRejectTarget] = useState<AdminOrderRequest | null>(null);
   const [rejectReason, setRejectReason] = useState('UTR not matched in bank statement');
+  const [withdrawRejectTarget, setWithdrawRejectTarget] =
+    useState<AdminWithdrawalRequest | null>(null);
+  const [withdrawRejectReason, setWithdrawRejectReason] = useState(
+    'Payout failed: Primary bank / UPI verification mismatch'
+  );
   const [receiptModalOrder, setReceiptModalOrder] = useState<AdminOrderRequest | null>(null);
 
   const [managedUserId, setManagedUserId] = useState<string | null>(null);
@@ -126,14 +141,19 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   const [poolFormError, setPoolFormError] = useState('');
 
   const stats = useMemo(
-    () => computeAdminStats({ users, orders, pool }),
-    [users, orders, pool]
+    () => computeAdminStats({ users, orders, withdrawals, pool }),
+    [users, orders, withdrawals, pool]
   );
 
   const filteredOrders = useMemo(() => {
     if (orderFilter === 'all') return orders;
     return orders.filter((o) => o.status === orderFilter);
   }, [orders, orderFilter]);
+
+  const filteredWithdrawals = useMemo(() => {
+    if (withdrawFilter === 'all') return withdrawals;
+    return withdrawals.filter((w) => w.status === withdrawFilter);
+  }, [withdrawals, withdrawFilter]);
 
   const filteredUsers = useMemo(
     () => filterAdminUsers(users, userSearch, userStatusFilter),
@@ -309,6 +329,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       >
         {[
           { id: 'orders' as const, label: `Order Requests (${stats.pendingOrders} Pending)`, icon: CheckCircle2 },
+          { id: 'withdrawals' as const, label: `Withdrawals (${stats.pendingWithdrawals} Pending)`, icon: Wallet },
           { id: 'users' as const, label: `Users & Wallets (${users.length})`, icon: Users },
           { id: 'pool' as const, label: `UPI Pool (${pool.length})`, icon: Server },
           { id: 'audit' as const, label: `Audit Log (${auditLog.length})`, icon: History },
@@ -512,6 +533,171 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           >
                             <CheckCircle2 className="w-4 h-4" />
                             <span>Accept Order</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-neutral-500">
+                          Reviewed {req.reviewedAt ?? 'Just now'}
+                        </p>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 1B: WITHDRAWAL APPROVAL QUEUE */}
+      {activeTab === 'withdrawals' && (
+        <section aria-label="Withdrawal payout requests" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['all', 'pending', 'accepted', 'rejected'] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setWithdrawFilter(status)}
+                  className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold capitalize ${
+                    withdrawFilter === status
+                      ? 'bg-[#FFD600] text-[#0A0A0A]'
+                      : 'bg-white border border-neutral-200 text-neutral-600 hover:text-neutral-950'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-neutral-500">
+              Verify user primary payout details before marking Success or Failed
+            </p>
+          </div>
+
+          {filteredWithdrawals.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-white border border-neutral-200 shadow-xs text-center">
+              <p className="text-sm font-bold text-neutral-950">No withdrawal requests in this queue</p>
+              <p className="text-xs text-neutral-500 mt-1">
+                Requests triggered from the Withdrawal Primary toggle will appear here automatically.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredWithdrawals.map((req) => {
+                const isPending = req.status === 'pending';
+                const statusColor =
+                  req.status === 'pending'
+                    ? 'text-amber-700'
+                    : req.status === 'accepted'
+                    ? 'text-emerald-600'
+                    : 'text-red-600';
+
+                return (
+                  <article
+                    key={req.id}
+                    data-testid={`admin-withdraw-card-${req.referenceId}`}
+                    className="p-3.5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className={`font-extrabold uppercase ${statusColor}`}>
+                            {req.status === 'accepted'
+                              ? 'success'
+                              : req.status === 'rejected'
+                              ? 'failed'
+                              : 'pending'}
+                          </span>
+                          <span className="text-neutral-300">·</span>
+                          <span className="font-mono font-bold text-neutral-950">
+                            Ref {req.referenceId}
+                          </span>
+                          <span className="text-neutral-300">·</span>
+                          <span className="text-neutral-500">{req.submittedAt}</span>
+                        </div>
+                        <h2 className="text-sm sm:text-base font-bold text-neutral-950">
+                          Withdrawal Payout · {req.methodLabel}
+                        </h2>
+                      </div>
+
+                      <div className="text-left sm:text-right">
+                        <p className="text-lg font-extrabold font-mono text-amber-700 tabular-nums">
+                          {formatCurrency(req.amount)}
+                        </p>
+                        <p className="text-[11px] text-neutral-500 uppercase font-semibold">
+                          Primary {req.methodKind}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
+                      <div className="space-y-1 min-w-0">
+                        <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
+                          Member &amp; Network Info
+                        </p>
+                        <p className="font-bold text-neutral-950 truncate">
+                          {req.userName} ({req.userPhone || 'No phone'})
+                        </p>
+                        <p className="text-neutral-500 truncate">{req.userEmail}</p>
+                        <p className="font-mono text-neutral-700 flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span>{req.userIp}</span>
+                          <span className="text-neutral-400">·</span>
+                          <span className="text-emerald-600 truncate">{req.userLocation}</span>
+                        </p>
+                      </div>
+
+                      <div className="space-y-1 min-w-0">
+                        <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
+                          Selected Primary Method Details
+                        </p>
+                        <p className="font-bold text-neutral-950 truncate">
+                          {req.methodLabel} ({req.methodProvider})
+                        </p>
+                        <p className="font-mono font-bold text-amber-700 truncate">
+                          {req.methodIdentifier}
+                        </p>
+                        {req.rejectionReason && (
+                          <p className="text-red-600">Reason: {req.rejectionReason}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const found = users.find((u) => u.id === req.userId);
+                          if (found) openManageUser(found);
+                        }}
+                        className="min-h-[38px] px-3 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-800 inline-flex items-center gap-1.5"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Manage Member Profile</span>
+                      </button>
+
+                      {isPending ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWithdrawRejectTarget(req);
+                              setWithdrawRejectReason('Payout failed: Bank / UPI verification declined');
+                            }}
+                            aria-label={`Fail withdrawal ${req.referenceId}`}
+                            className="min-h-[40px] px-4 rounded-xl bg-red-50 border border-red-200 hover:bg-red-100 text-red-700 text-xs font-bold inline-flex items-center gap-1.5"
+                          >
+                            <XCircle className="w-4 h-4" />
+                            <span>Mark Failed</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onWithdrawalDecision(req.id, 'accepted')}
+                            aria-label={`Approve withdrawal ${req.referenceId}`}
+                            className="min-h-[40px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1.5"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>Mark Success</span>
                           </button>
                         </div>
                       ) : (
@@ -1287,6 +1473,62 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 className="min-h-[42px] px-4 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-bold"
               >
                 Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: REJECT WITHDRAWAL REASON */}
+      {withdrawRejectTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reject-withdraw-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white border border-red-200 shadow-2xl p-5 space-y-4">
+            <h2 id="reject-withdraw-title" className="text-lg font-bold text-neutral-950">
+              Fail Withdrawal {withdrawRejectTarget.referenceId}
+            </h2>
+            <p className="text-xs text-neutral-500">
+              Method: <span className="font-semibold text-neutral-950">{withdrawRejectTarget.methodLabel}</span> ({withdrawRejectTarget.methodIdentifier}) · Amount:{' '}
+              {formatCurrency(withdrawRejectTarget.amount)}
+            </p>
+            <div>
+              <label htmlFor="reject-withdraw-reason-input" className="block text-xs font-semibold text-neutral-700 mb-1">
+                Failure Reason (Shown to User)
+              </label>
+              <input
+                id="reject-withdraw-reason-input"
+                type="text"
+                value={withdrawRejectReason}
+                onChange={(e) => setWithdrawRejectReason(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-red-400 text-xs text-neutral-950 outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setWithdrawRejectTarget(null)}
+                className="min-h-[42px] px-4 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-semibold text-neutral-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = withdrawRejectTarget;
+                  setWithdrawRejectTarget(null);
+                  onWithdrawalDecision(
+                    target.id,
+                    'rejected',
+                    withdrawRejectReason.trim() || 'Payout failed by Admin'
+                  );
+                }}
+                className="min-h-[42px] px-4 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-bold"
+              >
+                Confirm Failure &amp; Refund
               </button>
             </div>
           </div>

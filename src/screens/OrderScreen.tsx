@@ -242,7 +242,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   const handleCatchOrder = (order: LiveOrder) => {
     if (isTradingRestricted) {
       setRestrictionNotice(
-        'Order checkout is disabled while your account or wallet is restricted by Admin.'
+        'Order checkout is temporarily paused while automated compliance review is active on your wallet.'
       );
       return;
     }
@@ -253,7 +253,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   const openOrderModal = (plan: InvestmentPlan, suggestedAmount?: number) => {
     if (isTradingRestricted) {
       setRestrictionNotice(
-        'Your account or wallet is currently restricted by Admin. Contact compliance to resume trading.'
+        'Your account or wallet is currently under automated restriction. Contact support to resume trading.'
       );
       return;
     }
@@ -350,7 +350,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   const handleUsdtUpiCheckout = () => {
     if (isTradingRestricted) {
       setRestrictionNotice(
-        'Order checkout is disabled while your account or wallet is restricted by Admin.'
+        'Order checkout is temporarily paused while automated compliance review is active on your wallet.'
       );
       return;
     }
@@ -488,19 +488,19 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
           </div>
         </div>
 
-        {/* Sub-workspace navigation & controls (compact single-scroll strip) */}
+        {/* Sub-workspace navigation & live wallet/reward summary */}
         <div className="px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar border-t border-neutral-200 bg-white">
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setWorkspaceTab('plans')}
+              onClick={() => setWorkspaceTab('inr')}
               className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                workspaceTab === 'plans'
+                workspaceTab === 'inr' || workspaceTab === 'usdt'
                   ? 'bg-[#FFD600] text-[#0A0A0A] shadow-xs'
                   : 'bg-neutral-50 text-neutral-700 border border-neutral-200 hover:text-neutral-950'
               }`}
             >
-              Plans &amp; Calculator
+              Order Book
             </button>
             <button
               type="button"
@@ -513,14 +513,12 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             >
               Alerts ({priceAlerts.length})
             </button>
-            <button
-              type="button"
-              onClick={() => openOrderModal(plans[0])}
-              className="min-h-[30px] px-2.5 rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-[11px] font-semibold text-neutral-950 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3 h-3 text-amber-600" />
-              <span>Place INR Order</span>
-            </button>
+            <div className="min-h-[30px] px-2.5 rounded-lg bg-neutral-50 border border-neutral-200 text-[11px] font-semibold text-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+              <span className="text-neutral-500">Wallet:</span>
+              <span className="font-mono font-bold text-neutral-950 tabular-nums">
+                {formatCurrency(walletBalance)}
+              </span>
+            </div>
           </div>
 
           <button
@@ -540,14 +538,14 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
           className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
         >
           {restrictionNotice ||
-            'Trading and UPI order checkouts are paused because your wallet or account is restricted by Admin.'}
+            'Trading and UPI order checkouts are temporarily paused due to an active automated wallet restriction.'}
         </div>
       )}
 
       {/* VIEW 1: INR ORDER BOOK */}
       {workspaceTab === 'inr' && (
         <div className="space-y-2.5">
-          {/* Controls bar: From Low To High + Live Feed + All | Small | Medium | Large */}
+          {/* Controls bar: From Low To High + All | Small | Medium | Large */}
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5">
               <button
@@ -564,20 +562,6 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 <span>
                   {sortDirection === 'low-to-high' ? 'From Low To High' : 'From High To Low'}
                 </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStreamPaused((p) => !p)}
-                data-testid="order-stream-pause-toggle"
-                className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs whitespace-nowrap ${
-                  streamPaused
-                    ? 'bg-amber-50 border-amber-300 text-amber-800'
-                    : 'bg-white border-neutral-200 text-neutral-700 hover:text-neutral-950'
-                }`}
-              >
-                {streamPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-                <span>{streamPaused ? 'Resume Feed' : 'Live Feed'}</span>
               </button>
             </div>
 
@@ -704,11 +688,11 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             eyebrow={`INR & USDT Order Desk · ${PLATFORM_FEE_PCT}% Platform Fee`}
             highlightBadge="Exact Pre-Filled QR"
             title={`Earn ${PLATFORM_FEE_PCT}% on every order + ₹50 first buy bonus`}
-            subtitle="Tap Buy Now on any INR or USDT order to pick your UPI app, pay via pool QR, and submit your 12-digit UTR & receipt."
+            subtitle="Tap Buy Now on any INR or USDT order to pick your UPI app, pay via QR, and submit your 12-digit UTR & receipt for auto-credit."
             ctaLabel="Switch to USDT (₹3 Off)"
             onAction={() => setWorkspaceTab('usdt')}
-            secondaryLabel="Place INR Order"
-            onSecondaryAction={() => openOrderModal(plans[0])}
+            secondaryLabel="Price Alerts"
+            onSecondaryAction={() => setWorkspaceTab('alerts')}
             imageSrc="/src/assets/images/banner_order_velocity_1795453638167.jpg"
             imageAlt="Ascending obsidian and gold institutional trading bars"
           />

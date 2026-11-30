@@ -69,7 +69,7 @@ service cloud.firestore {
         'walletFrozen', 'walletBalanceInr', 'usdtBalance', 'ipAddress',
         'locationLabel', 'ispName', 'deviceInfo', 'lastActive', 'joinedDate',
         'riskTier', 'firstBuyClaimed', 'botBound', 'channelJoined',
-        'redeemedPoints', 'createdAt', 'updatedAt'
+        'redeemedPoints', 'lastP2pRef', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.id) &&
       data.id == userId &&
@@ -97,6 +97,7 @@ service cloud.firestore {
       data.botBound is bool &&
       data.channelJoined is bool &&
       data.redeemedPoints is number && data.redeemedPoints >= 0 && data.redeemedPoints <= 10000000 &&
+      (!('lastP2pRef' in data) || isValidId(data.lastP2pRef)) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -347,6 +348,90 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidWithdrawalRequest(data, requestId) {
+      return data.keys().hasAll([
+        'id', 'referenceId', 'transactionId', 'userId', 'userName', 'userEmail',
+        'userPhone', 'userIp', 'userLocation', 'amount', 'paymentMethodId',
+        'methodKind', 'methodLabel', 'methodIdentifier', 'methodProvider',
+        'status', 'submittedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'referenceId', 'transactionId', 'userId', 'userName', 'userEmail',
+        'userPhone', 'userIp', 'userLocation', 'amount', 'paymentMethodId',
+        'methodKind', 'methodLabel', 'methodIdentifier', 'methodProvider',
+        'status', 'submittedAt', 'reviewedAt', 'rejectionReason',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == requestId &&
+      isNonEmptyStr(data.referenceId, 64) &&
+      isValidId(data.transactionId) &&
+      isValidId(data.userId) &&
+      isNonEmptyStr(data.userName, 120) &&
+      isNonEmptyStr(data.userEmail, 160) &&
+      isBoundedStr(data.userPhone, 32) &&
+      isBoundedStr(data.userIp, 64) &&
+      isBoundedStr(data.userLocation, 160) &&
+      data.amount is number && data.amount > 0 && data.amount <= 100000 &&
+      isValidId(data.paymentMethodId) &&
+      data.methodKind in ['upi', 'bank', 'card'] &&
+      isNonEmptyStr(data.methodLabel, 80) &&
+      isNonEmptyStr(data.methodIdentifier, 120) &&
+      isNonEmptyStr(data.methodProvider, 80) &&
+      data.status in ['pending', 'accepted', 'rejected'] &&
+      isBoundedStr(data.submittedAt, 64) &&
+      (!('reviewedAt' in data) || isBoundedStr(data.reviewedAt, 64)) &&
+      (!('rejectionReason' in data) || isBoundedStr(data.rejectionReason, 300)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidRecipientLookup(data, lookupId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'displayName', 'initials', 'handleLabel',
+        'matchType', 'active', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'displayName', 'initials', 'handleLabel',
+        'matchType', 'active', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == lookupId &&
+      isValidId(data.userId) &&
+      isNonEmptyStr(data.displayName, 120) &&
+      isNonEmptyStr(data.initials, 4) &&
+      isNonEmptyStr(data.handleLabel, 120) &&
+      data.matchType in ['upi', 'phone'] &&
+      data.active is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidP2PTransfer(data, transferId) {
+      return data.keys().hasAll([
+        'id', 'referenceId', 'senderId', 'senderName', 'senderHandle',
+        'recipientId', 'recipientName', 'recipientHandle', 'amount',
+        'status', 'timestamp', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'referenceId', 'senderId', 'senderName', 'senderHandle',
+        'recipientId', 'recipientName', 'recipientHandle', 'amount',
+        'note', 'status', 'timestamp', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == transferId &&
+      isNonEmptyStr(data.referenceId, 64) &&
+      isValidId(data.senderId) &&
+      isNonEmptyStr(data.senderName, 120) &&
+      isNonEmptyStr(data.senderHandle, 120) &&
+      isValidId(data.recipientId) &&
+      isNonEmptyStr(data.recipientName, 120) &&
+      isNonEmptyStr(data.recipientHandle, 120) &&
+      data.amount is number && data.amount > 0 && data.amount <= 100000 &&
+      (!('note' in data) || isBoundedStr(data.note, 300)) &&
+      data.status == 'completed' &&
+      isBoundedStr(data.timestamp, 64) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     function isValidPoolUpi(data, poolId) {
       return data.keys().hasAll([
         'id', 'vpa', 'payeeName', 'bankName', 'poolCode', 'active',
@@ -427,7 +512,7 @@ service cloud.firestore {
                 'ipAddress', 'locationLabel', 'ispName', 'deviceInfo',
                 'lastActive', 'updatedAt'
               ]) ||
-              // Action: Self-service wallet/trade execution when wallet is not frozen
+              // Action: Self-service wallet/trade/withdrawal execution when wallet is not frozen
               (
                 existing().walletFrozen == false &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
@@ -436,6 +521,30 @@ service cloud.firestore {
                 ])
               )
             )
+          ) ||
+          // Action: Incoming verified P2P transfer credit atomically tied to /p2pTransfers/{lastP2pRef}
+          (
+            isVerifiedUser() &&
+            request.auth.uid != userId &&
+            existing().accountStatus == 'active' &&
+            existing().walletFrozen == false &&
+            incoming().email == existing().email &&
+            incoming().accountStatus == existing().accountStatus &&
+            incoming().walletFrozen == existing().walletFrozen &&
+            incoming().riskTier == existing().riskTier &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['walletBalanceInr', 'lastP2pRef', 'updatedAt']) &&
+            ('lastP2pRef' in incoming()) &&
+            isValidId(incoming().lastP2pRef) &&
+            (!('lastP2pRef' in existing()) || incoming().lastP2pRef != existing().lastP2pRef) &&
+            !exists(/databases/$(database)/documents/users/$(userId)/transactions/$(incoming().lastP2pRef)) &&
+            existsAfter(/databases/$(database)/documents/users/$(userId)/transactions/$(incoming().lastP2pRef)) &&
+            !exists(/databases/$(database)/documents/p2pTransfers/$(incoming().lastP2pRef)) &&
+            existsAfter(/databases/$(database)/documents/p2pTransfers/$(incoming().lastP2pRef)) &&
+            getAfter(/databases/$(database)/documents/p2pTransfers/$(incoming().lastP2pRef)).data.senderId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/p2pTransfers/$(incoming().lastP2pRef)).data.recipientId == userId &&
+            getAfter(/databases/$(database)/documents/p2pTransfers/$(incoming().lastP2pRef)).data.amount > 0 &&
+            incoming().walletBalanceInr >= existing().walletBalanceInr + getAfter(/databases/$(database)/documents/p2pTransfers/$(incoming().lastP2pRef)).data.amount - 0.01 &&
+            incoming().walletBalanceInr <= existing().walletBalanceInr + getAfter(/databases/$(database)/documents/p2pTransfers/$(incoming().lastP2pRef)).data.amount + 0.01
           )
         );
 
@@ -449,7 +558,21 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time && (
             isAdmin() ||
-            (isOwner(userId) && isUnfrozenActiveUser(userId))
+            (isOwner(userId) && isUnfrozenActiveUser(userId)) ||
+            (
+              isVerifiedUser() &&
+              request.auth.uid != userId &&
+              isUnfrozenActiveUser(userId) &&
+              incoming().type == 'deposit' &&
+              incoming().status == 'completed' &&
+              incoming().amount > 0 &&
+              !exists(/databases/$(database)/documents/p2pTransfers/$(txnId)) &&
+              existsAfter(/databases/$(database)/documents/p2pTransfers/$(txnId)) &&
+              getAfter(/databases/$(database)/documents/p2pTransfers/$(txnId)).data.senderId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/p2pTransfers/$(txnId)).data.recipientId == userId &&
+              incoming().amount >= getAfter(/databases/$(database)/documents/p2pTransfers/$(txnId)).data.amount - 0.01 &&
+              incoming().amount <= getAfter(/databases/$(database)/documents/p2pTransfers/$(txnId)).data.amount + 0.01
+            )
           );
         allow update: if isValidId(userId) && isValidId(txnId) &&
           isValidTransaction(incoming(), userId, txnId) &&
@@ -575,8 +698,18 @@ service cloud.firestore {
         allow create: if isValidId(userId) && isValidId(notifId) &&
           isValidNotification(incoming(), userId, notifId) &&
           incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time &&
-          (isAdmin() || (isOwner(userId) && isActiveUserAccount(userId)));
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (isOwner(userId) && isActiveUserAccount(userId)) ||
+            (
+              isVerifiedUser() &&
+              request.auth.uid != userId &&
+              isActiveUserAccount(userId) &&
+              existsAfter(/databases/$(database)/documents/p2pTransfers/$(notifId)) &&
+              getAfter(/databases/$(database)/documents/p2pTransfers/$(notifId)).data.senderId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/p2pTransfers/$(notifId)).data.recipientId == userId
+            )
+          );
         allow update: if isValidId(userId) && isValidId(notifId) &&
           isValidNotification(incoming(), userId, notifId) &&
           incoming().id == existing().id &&
@@ -664,6 +797,80 @@ service cloud.firestore {
           'status', 'reviewedAt', 'rejectionReason', 'updatedAt'
         ]);
       allow delete: if false;
+    }
+
+    match /withdrawalRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(requestId) &&
+        isVerifiedUser() &&
+        isValidWithdrawalRequest(incoming(), requestId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isUnfrozenActiveUser(request.auth.uid) &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/transactions/$(incoming().transactionId));
+      allow update: if isValidId(requestId) &&
+        isAdmin() &&
+        isValidWithdrawalRequest(incoming(), requestId) &&
+        existing().status == 'pending' &&
+        incoming().status in ['accepted', 'rejected'] &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().transactionId == existing().transactionId &&
+        incoming().amount == existing().amount &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'reviewedAt', 'rejectionReason', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /recipientLookups/{lookupId} {
+      allow get: if isValidId(lookupId) && isVerifiedUser();
+      allow list: if isAdmin();
+      allow create: if isValidId(lookupId) &&
+        isVerifiedUser() &&
+        isValidRecipientLookup(incoming(), lookupId) &&
+        (isAdmin() || incoming().userId == request.auth.uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(lookupId) &&
+        isVerifiedUser() &&
+        isValidRecipientLookup(incoming(), lookupId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (existing().userId == request.auth.uid && incoming().userId == existing().userId));
+      allow delete: if isValidId(lookupId) && (
+        isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid)
+      );
+    }
+
+    match /p2pTransfers/{transferId} {
+      allow get: if isValidId(transferId) && (
+        isAdmin() || (isVerifiedUser() && (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid)
+      );
+      allow create: if isValidId(transferId) &&
+        isVerifiedUser() &&
+        isValidP2PTransfer(incoming(), transferId) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().recipientId != request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isUnfrozenActiveUser(request.auth.uid) &&
+        exists(/databases/$(database)/documents/users/$(incoming().recipientId)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.walletBalanceInr >= incoming().amount &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.walletBalanceInr <= get(/databases/$(database)/documents/users/$(request.auth.uid)).data.walletBalanceInr - incoming().amount + 0.01 &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.walletBalanceInr >= get(/databases/$(database)/documents/users/$(request.auth.uid)).data.walletBalanceInr - incoming().amount - 0.01;
+      allow update, delete: if false;
     }
 
     match /upiPool/{poolId} {
