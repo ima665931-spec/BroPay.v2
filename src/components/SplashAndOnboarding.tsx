@@ -1,15 +1,19 @@
 import React, { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   AlertCircle,
   ArrowRight,
   ChevronLeft,
+  Download,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
 import { ONBOARDING_SLIDES } from '../data/catalog';
 import type { AuthStage } from '../types/bropay';
+import { PUBLIC_APK_DOWNLOAD_URL } from '../utils/appUpdate';
 import { BroPayLogo } from './BroPayLogo';
 
 interface SplashAndOnboardingProps {
@@ -89,6 +93,8 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
     );
   }
 
+  const isWebBrowser = !Capacitor.isNativePlatform();
+
   if (stage === 'onboarding') {
     const currentSlide = ONBOARDING_SLIDES[slideIndex];
     const SlideIcon = SLIDE_ICONS[slideIndex] ?? Wallet;
@@ -97,15 +103,28 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
     return (
       <div className="min-h-screen bg-[#F7F8FA] text-neutral-950">
         <div className="min-h-screen flex flex-col justify-between px-6 py-8 max-w-2xl mx-auto">
-          <header className="flex items-center justify-between gap-4">
+          <header className="flex items-center justify-between gap-3">
             <BroPayLogo size="sm" />
-            <button
-              type="button"
-              onClick={() => onStageChange('auth')}
-              className="text-sm font-medium text-neutral-500 hover:text-amber-700 transition-colors min-h-[44px] px-3 whitespace-nowrap"
-            >
-              Skip
-            </button>
+            <div className="flex items-center gap-2">
+              {isWebBrowser && (
+                <a
+                  href={PUBLIC_APK_DOWNLOAD_URL}
+                  download="BroPay-Android.apk"
+                  data-testid="onboarding-download-apk-link"
+                  className="min-h-[38px] px-3 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-xs font-bold text-amber-800 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Get APK</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => onStageChange('auth')}
+                className="text-sm font-medium text-neutral-500 hover:text-amber-700 transition-colors min-h-[44px] px-3 whitespace-nowrap"
+              >
+                Skip
+              </button>
+            </div>
           </header>
 
           <main className="my-auto py-8 flex flex-col items-start">
@@ -302,6 +321,37 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
               <span className="text-amber-700 font-semibold">256-Bit Encrypted</span>
             </div>
           </div>
+
+          {isWebBrowser && (
+            <div
+              data-testid="auth-apk-download-card"
+              className="mt-4 p-4 rounded-2xl bg-white border border-amber-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                  <Smartphone className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-neutral-950">
+                    Prefer the BroPay Android App?
+                  </p>
+                  <p className="text-[11px] text-neutral-500 mt-0.5 leading-relaxed">
+                    Direct APK download · Supports Google Sign-In &amp; in-place future updates.
+                  </p>
+                </div>
+              </div>
+
+              <a
+                href={PUBLIC_APK_DOWNLOAD_URL}
+                download="BroPay-Android.apk"
+                data-testid="auth-download-apk-btn"
+                className="min-h-[42px] px-4 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-[#FFD600] text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 whitespace-nowrap transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download APK</span>
+              </a>
+            </div>
+          )}
         </main>
 
         <footer className="text-xs text-neutral-500">

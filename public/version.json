@@ -1,0 +1,9 @@
+{
+  "version": "1.0.1",
+  "webBuildId": "1.0.1-dev",
+  "builtAt": "2026-12-01T00:00:00.000Z",
+  "apkVersion": "1.0.1",
+  "minApkBuild": 1,
+  "apkDownloadUrl": "https://github.com/ima665931-spec/BroPay.v2/releases/latest/download/BroPay-Android.apk",
+  "releaseNotes": "Includes native Chrome Custom Tabs Google Sign-In, 1-second live order desk refresh, and seamless in-place APK updates."
+}

@@ -42,6 +42,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { BiometricLockGate } from './components/BiometricLockGate';
 import { BroPayLogo } from './components/BroPayLogo';
 import { CompleteProfileModal } from './components/CompleteProfileModal';
@@ -129,6 +130,12 @@ import {
   sanitizeOrderFeedConfig,
   type LiveOrder,
 } from './utils/orders';
+import {
+  PUBLIC_APK_DOWNLOAD_URL,
+  checkForAppUpdates,
+  getCurrentWebVersion,
+  type AppUpdateCheckResult,
+} from './utils/appUpdate';
 import {
   buildNativeAuthBridgeUrl,
   createNativeAuthState,
@@ -453,6 +460,17 @@ export default function App() {
   const [lastRetryAction, setLastRetryAction] = useState<(() => void) | null>(
     null
   );
+  const [appUpdateInfo, setAppUpdateInfo] = useState<AppUpdateCheckResult | null>(
+    null
+  );
+  const [checkingAppUpdate, setCheckingAppUpdate] = useState(false);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+  const [updateCheckFeedback, setUpdateCheckFeedback] = useState<string | null>(
+    null
+  );
+  const [appVersionLabel, setAppVersionLabel] = useState<string>(
+    () => `v${getCurrentWebVersion()}`
+  );
 
   const poolSeededRef = useRef(false);
   const orderStatusesRef = useRef<Record<string, string> | null>(null);
@@ -688,6 +706,120 @@ export default function App() {
       void browserListenerPromise.then((h) => h.remove()).catch(() => {});
     };
   }, []);
+
+  const runAppUpdateCheck = useCallback(
+    async (options?: { forceRefresh?: boolean; showFeedback?: boolean }) => {
+      if (isNativeAuthBridge) return;
+      setCheckingAppUpdate(true);
+      if (options?.showFeedback) {
+        setUpdateCheckFeedback(null);
+      }
+      try {
+        const isNative = Capacitor.isNativePlatform();
+        let installedBuild = 0;
+        let installedVersion = getCurrentWebVersion();
+
+        if (isNative) {
+          try {
+            const info = await CapacitorApp.getInfo();
+            installedBuild = parseInt(info.build, 10) || 1;
+            installedVersion = info.version || installedVersion;
+            setAppVersionLabel(`v${installedVersion} (Build #${installedBuild})`);
+          } catch {
+            installedBuild = 1;
+          }
+        } else {
+          setAppVersionLabel(`v${installedVersion}`);
+        }
+
+        const result = await checkForAppUpdates({
+          isNative,
+          installedBuild,
+          installedVersion,
+          forceRefresh: options?.forceRefresh,
+        });
+        setAppUpdateInfo(result);
+
+        if (result.webUpdateAvailable || result.apkUpdate.hasUpdate) {
+          setUpdateBannerDismissed(false);
+        }
+
+        if (options?.showFeedback) {
+          if (isNative && result.apkUpdate.hasUpdate) {
+            setUpdateCheckFeedback(
+              `Update ready: v${result.apkUpdate.latestVersion} (Build #${result.apkUpdate.latestBuild})`
+            );
+          } else if (!isNative && result.webUpdateAvailable) {
+            setUpdateCheckFeedback(
+              `New Web version v${result.remoteManifest?.version ?? 'Latest'} ready — refresh to update.`
+            );
+          } else {
+            setUpdateCheckFeedback('You are running the latest version.');
+          }
+        }
+      } catch {
+        if (options?.showFeedback) {
+          setUpdateCheckFeedback('Unable to check updates right now. Try again shortly.');
+        }
+      } finally {
+        setCheckingAppUpdate(false);
+      }
+    },
+    [isNativeAuthBridge]
+  );
+
+  const handleDownloadApk = useCallback((url: string) => {
+    const targetUrl = url || PUBLIC_APK_DOWNLOAD_URL;
+    if (Capacitor.isNativePlatform()) {
+      void Browser.open({ url: targetUrl }).catch(() => {
+        window.location.assign(targetUrl);
+      });
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.href = targetUrl;
+    anchor.download = 'BroPay-Android.apk';
+    anchor.rel = 'noopener noreferrer';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  }, []);
+
+  const handleRefreshWeb = useCallback(() => {
+    window.location.reload();
+  }, []);
+
+  useEffect(() => {
+    if (isNativeAuthBridge) return;
+    void runAppUpdateCheck();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void runAppUpdateCheck();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) {
+          void runAppUpdateCheck();
+        }
+      })
+        .then((handle) => {
+          appStateHandle = handle;
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (appStateHandle) {
+        void appStateHandle.remove().catch(() => {});
+      }
+    };
+  }, [isNativeAuthBridge, runAppUpdateCheck]);
 
   // Listen to real Firebase Authentication state
   useEffect(() => {
@@ -4653,16 +4785,27 @@ export default function App() {
 
   if (authStage !== 'app' || !firebaseUser) {
     return (
-      <SplashAndOnboarding
-        stage={authStage === 'app' ? 'auth' : authStage}
-        onStageChange={(next) => {
-          if (next === 'app') return;
-          setAuthStage(next);
-        }}
-        onGoogleLogin={handleGoogleLogin}
-        authNotice={bannedAuthNotice}
-        onDismissNotice={() => setBannedAuthNotice(null)}
-      />
+      <>
+        {appUpdateInfo?.apkUpdate.forceUpdate && (
+          <AppUpdateBanner
+            updateInfo={appUpdateInfo}
+            dismissed={false}
+            onDismiss={() => {}}
+            onRefreshWeb={handleRefreshWeb}
+            onDownloadApk={handleDownloadApk}
+          />
+        )}
+        <SplashAndOnboarding
+          stage={authStage === 'app' ? 'auth' : authStage}
+          onStageChange={(next) => {
+            if (next === 'app') return;
+            setAuthStage(next);
+          }}
+          onGoogleLogin={handleGoogleLogin}
+          authNotice={bannedAuthNotice}
+          onDismissNotice={() => setBannedAuthNotice(null)}
+        />
+      </>
     );
   }
 
@@ -4861,6 +5004,14 @@ export default function App() {
         </header>
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-6 py-4 pb-20 lg:pb-8">
+          <AppUpdateBanner
+            updateInfo={appUpdateInfo}
+            dismissed={updateBannerDismissed}
+            onDismiss={() => setUpdateBannerDismissed(true)}
+            onRefreshWeb={handleRefreshWeb}
+            onDownloadApk={handleDownloadApk}
+          />
+
           {activeAlertBanner && (
             <div
               role="status"
@@ -4922,6 +5073,11 @@ export default function App() {
               onDeletePoolUpi={handleDeletePoolUpi}
               onSendNotification={handleAdminSendNotification}
               onSaveOrderFeedConfig={handleAdminSaveOrderFeedConfig}
+              appUpdateInfo={appUpdateInfo}
+              checkingAppUpdate={checkingAppUpdate}
+              onRefreshAppUpdate={() =>
+                runAppUpdateCheck({ forceRefresh: true, showFeedback: true })
+              }
               onExitAdmin={() => setIsAdminView(false)}
             />
           ) : primaryAdminUser?.accountStatus === 'banned' ? (
@@ -5067,6 +5223,15 @@ export default function App() {
                   biometricMethod={biometricMethod}
                   rewardHistory={rewardHistory}
                   transactions={transactions}
+                  appVersionLabel={appVersionLabel}
+                  isNativeApp={Capacitor.isNativePlatform()}
+                  appUpdateInfo={appUpdateInfo}
+                  checkingAppUpdate={checkingAppUpdate}
+                  updateCheckFeedback={updateCheckFeedback}
+                  onCheckForUpdates={() => {
+                    void runAppUpdateCheck({ forceRefresh: true, showFeedback: true });
+                  }}
+                  onDownloadApk={handleDownloadApk}
                   onChangeBiometricMethod={handleChangeBiometricMethod}
                   onLockVaultNow={handleLockVaultNow}
                   onUpdateSetting={handleToggleSetting}

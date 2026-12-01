@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ArrowDownLeft,
   ArrowUpRight,
+  Download,
   Fingerprint,
   Headphones,
   HelpCircle,
@@ -12,6 +13,7 @@ import {
   Lock,
   LogOut,
   Receipt,
+  RefreshCw,
   ScanFace,
   ShieldCheck,
   Smartphone,
@@ -24,6 +26,10 @@ import type {
   Transaction,
   UserProfile,
 } from '../types/bropay';
+import {
+  PUBLIC_APK_DOWNLOAD_URL,
+  type AppUpdateCheckResult,
+} from '../utils/appUpdate';
 import type { BiometricMethod } from '../utils/biometric';
 import type { RewardHistoryEntry } from '../utils/bropaySections';
 import { formatCurrency } from '../utils/finance';
@@ -42,6 +48,13 @@ interface ProfileScreenProps {
   biometricMethod: BiometricMethod;
   rewardHistory: RewardHistoryEntry[];
   transactions: Transaction[];
+  appVersionLabel?: string;
+  isNativeApp?: boolean;
+  appUpdateInfo?: AppUpdateCheckResult | null;
+  checkingAppUpdate?: boolean;
+  updateCheckFeedback?: string | null;
+  onCheckForUpdates?: () => void;
+  onDownloadApk?: (url: string) => void;
   onChangeBiometricMethod: (method: BiometricMethod) => void;
   onLockVaultNow: () => void;
   onUpdateSetting: (key: keyof AppSettings) => void;
@@ -62,6 +75,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   biometricMethod,
   rewardHistory,
   transactions,
+  appVersionLabel = 'v1.0.1',
+  isNativeApp = false,
+  appUpdateInfo,
+  checkingAppUpdate = false,
+  updateCheckFeedback,
+  onCheckForUpdates,
+  onDownloadApk,
   onChangeBiometricMethod,
   onLockVaultNow,
   onUpdateSetting,
@@ -483,6 +503,73 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </div>
         </section>
       </div>
+
+      {/* App Version, APK Download & Updates Card */}
+      <section
+        aria-label="App Version and Updates"
+        data-testid="profile-app-updates-card"
+        className="p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs flex flex-wrap items-center justify-between gap-3"
+      >
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-sm font-bold text-neutral-950">
+            BroPay {isNativeApp ? 'Android APK' : 'Web App'} · {appVersionLabel}
+          </p>
+          <p className="text-xs text-neutral-500">
+            {updateCheckFeedback ||
+              (appUpdateInfo?.apkUpdate.hasUpdate && isNativeApp
+                ? `Update ready: v${appUpdateInfo.apkUpdate.latestVersion} (Build #${appUpdateInfo.apkUpdate.latestBuild})`
+                : appUpdateInfo?.webUpdateAvailable && !isNativeApp
+                ? 'New Web update available — tap Check Updates or refresh.'
+                : 'Automatic update checks enabled for Web & Android APK.')}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onCheckForUpdates && (
+            <button
+              type="button"
+              onClick={onCheckForUpdates}
+              disabled={checkingAppUpdate}
+              data-testid="profile-check-updates-btn"
+              className="min-h-[38px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-bold text-neutral-950 inline-flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-amber-600 ${checkingAppUpdate ? 'animate-spin' : ''}`}
+              />
+              <span>{checkingAppUpdate ? 'Checking...' : 'Check Updates'}</span>
+            </button>
+          )}
+
+          {!isNativeApp ? (
+            <a
+              href={appUpdateInfo?.apkUpdate.downloadUrl || PUBLIC_APK_DOWNLOAD_URL}
+              download="BroPay-Android.apk"
+              data-testid="profile-download-apk-btn"
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download APK</span>
+            </a>
+          ) : (
+            appUpdateInfo?.apkUpdate.hasUpdate &&
+            onDownloadApk && (
+              <button
+                type="button"
+                onClick={() =>
+                  onDownloadApk(
+                    appUpdateInfo.apkUpdate.downloadUrl || PUBLIC_APK_DOWNLOAD_URL
+                  )
+                }
+                data-testid="profile-install-apk-update-btn"
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Update APK</span>
+              </button>
+            )
+          )}
+        </div>
+      </section>
 
       {/* LogOut Button */}
       <div className="pt-1">

@@ -7,6 +7,9 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android-apk:
     name: Build BroPay Android APK
@@ -69,17 +72,36 @@ jobs:
             npm install --legacy-peer-deps --no-audit --no-fund
           fi
 
+      - name: Read BroPay app version
+        id: appmeta
+        run: |
+          APP_VERSION=$(node -p "require('./package.json').version || '1.0.1'")
+          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
       - name: Build production web bundle
         run: npm run build
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Verify consistent APK signing keystore
+        run: |
+          if [ -f android/app/bropay-debug.p12 ]; then
+            keytool -list -keystore android/app/bropay-debug.p12 -storetype PKCS12 -storepass android >/dev/null
+            echo "Verified android/app/bropay-debug.p12 for in-place APK upgrades."
+          else
+            echo "Warning: bropay-debug.p12 not found, falling back to default debug keystore."
+          fi
+
       - name: Grant execute permission for Gradle
         run: chmod +x android/gradlew
 
-      - name: Build Android APK (Debug / Direct Install)
-        run: ./android/gradlew -p android assembleDebug --no-daemon
+      - name: Build Android APK (Signed & Versioned for In-Place Updates)
+        run: |
+          ./android/gradlew -p android assembleDebug --no-daemon \
+            -PversionCode="${{ steps.appmeta.outputs.build }}" \
+            -PversionName="${{ steps.appmeta.outputs.version }}"
 
       - name: Copy APK to friendly filename
         run: |
@@ -92,3 +114,24 @@ jobs:
           name: BroPay-Android-APK
           path: release-apk/BroPay-Android.apk
           retention-days: 30
+
+      - name: Publish public APK to GitHub Releases (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="latest"
+          TITLE="BroPay Android v${{ steps.appmeta.outputs.version }} (Build #${{ steps.appmeta.outputs.build }})"
+          NOTES=$(printf "BroPay Android APK\n\n- Version: v%s\n- Build #%s\n- Direct Download: https://github.com/%s/releases/latest/download/BroPay-Android.apk\n- Supports in-place updates directly over your existing BroPay APK without losing login or data." \
+            "${{ steps.appmeta.outputs.version }}" \
+            "${{ steps.appmeta.outputs.build }}" \
+            "${{ github.repository }}")
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-apk/BroPay-Android.apk --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" release-apk/BroPay-Android.apk \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --latest
+          fi

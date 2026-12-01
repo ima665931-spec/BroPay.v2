@@ -2,20 +2,27 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
   Bell,
+  Check,
   CheckCircle2,
   Coins,
+  Copy,
+  Download,
+  ExternalLink,
   Eye,
   Globe,
   History,
   Lock,
   MapPin,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Server,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
   Trash2,
   TrendingUp,
   Unlock,
@@ -40,6 +47,15 @@ import {
   type AdminWithdrawalRequest,
   type UserAccountStatus,
 } from '../utils/admin';
+import {
+  GITHUB_RELEASES_PAGE_URL,
+  PUBLIC_APK_DOWNLOAD_URL,
+  PUBLIC_WEB_APP_URL,
+  buildShareInviteMessage,
+  formatApkSizeMb,
+  getCurrentWebVersion,
+  type AppUpdateCheckResult,
+} from '../utils/appUpdate';
 import { formatCurrency } from '../utils/finance';
 import {
   DEFAULT_ORDER_FEED_CONFIG,
@@ -60,6 +76,7 @@ type AdminTab =
   | 'notifications'
   | 'orderFeed'
   | 'pool'
+  | 'appDistribution'
   | 'audit';
 
 interface AdminPanelScreenProps {
@@ -107,6 +124,9 @@ interface AdminPanelScreenProps {
     message: string;
   }) => Promise<void> | void;
   onSaveOrderFeedConfig?: (config: OrderFeedConfig) => Promise<void> | void;
+  appUpdateInfo?: AppUpdateCheckResult | null;
+  checkingAppUpdate?: boolean;
+  onRefreshAppUpdate?: () => Promise<void> | void;
   onExitAdmin: () => void;
 }
 
@@ -127,9 +147,25 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   onDeletePoolUpi,
   onSendNotification,
   onSaveOrderFeedConfig,
+  appUpdateInfo,
+  checkingAppUpdate = false,
+  onRefreshAppUpdate,
   onExitAdmin,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('orders');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopyText = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 2200);
+    } catch {
+      // Fallback ignored if clipboard permission unavailable
+    }
+  };
   const [orderFilter, setOrderFilter] = useState<'all' | AdminOrderDecisionStatus>('all');
   const [withdrawFilter, setWithdrawFilter] = useState<'all' | AdminOrderDecisionStatus>('all');
   const [userSearch, setUserSearch] = useState('');
@@ -547,6 +583,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
           { id: 'notifications' as const, label: 'Notifications', icon: Bell },
           { id: 'orderFeed' as const, label: 'Order Feed', icon: TrendingUp },
           { id: 'pool' as const, label: `UPI Pool (${pool.length})`, icon: Server },
+          { id: 'appDistribution' as const, label: 'App & APK', icon: Smartphone },
           { id: 'audit' as const, label: `Audit Log (${auditLog.length})`, icon: History },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -1701,7 +1738,193 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
         </section>
       )}
 
-      {/* TAB 4: AUDIT LOG */}
+      {/* TAB 7: APP & APK DISTRIBUTION */}
+      {activeTab === 'appDistribution' && (
+        <section
+          aria-label="App and APK distribution"
+          data-testid="admin-app-distribution-section"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-4"
+        >
+          <div className="lg:col-span-7 p-5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-neutral-950">
+                  Public User Links (Web &amp; Direct Android APK)
+                </h2>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Share the Web link or direct APK download link with users — no GitHub login needed.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleCopyText('shareMsg', buildShareInviteMessage())}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+              >
+                {copiedKey === 'shareMsg' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Invite Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Copy Share Invite</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-neutral-950">
+                    1. Web App Link (Shows &ldquo;Download APK&rdquo; button automatically)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyText('webUrl', PUBLIC_WEB_APP_URL)}
+                    className="min-h-[32px] px-2.5 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 text-[11px] font-bold text-neutral-800 inline-flex items-center gap-1"
+                  >
+                    {copiedKey === 'webUrl' ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-600" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Copy URL</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="font-mono text-xs text-amber-800 break-all">
+                  {PUBLIC_WEB_APP_URL}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-neutral-950">
+                    2. Direct Public APK Download URL (Always points to latest release)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText('apkUrl', PUBLIC_APK_DOWNLOAD_URL)}
+                      className="min-h-[32px] px-2.5 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 text-[11px] font-bold text-neutral-800 inline-flex items-center gap-1"
+                    >
+                      {copiedKey === 'apkUrl' ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-600" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy APK Link</span>
+                        </>
+                      )}
+                    </button>
+                    <a
+                      href={PUBLIC_APK_DOWNLOAD_URL}
+                      download="BroPay-Android.apk"
+                      className="min-h-[32px] px-2.5 rounded-lg bg-neutral-950 text-[#FFD600] text-[11px] font-bold inline-flex items-center gap-1"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>Download</span>
+                    </a>
+                  </div>
+                </div>
+                <p className="font-mono text-xs text-neutral-800 break-all">
+                  {PUBLIC_APK_DOWNLOAD_URL}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-1.5 text-xs text-neutral-600">
+              <p className="font-bold text-neutral-950">
+                How Future Updates Work Automatically
+              </p>
+              <p>
+                • <strong>Web App</strong>: Pushing to <span className="font-mono">main</span> redeploys Vercel with a new <span className="font-mono">/version.json</span>. Open browser tabs show an instant &ldquo;Update Now&rdquo; refresh bar.
+              </p>
+              <p>
+                • <strong>Android APK</strong>: GitHub Actions auto-increments <span className="font-mono">versionCode</span>, signs every APK with the same fixed keystore (<span className="font-mono">bropay-debug.p12</span>), and updates the public <span className="font-mono">latest</span> Release. Old APKs detect the higher build and install updates right on top without losing login or balance.
+              </p>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 p-5 rounded-2xl bg-white border border-amber-300/80 shadow-xs space-y-4 h-fit">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-neutral-950">
+                  Live Release Status
+                </h2>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Checks Vercel manifest &amp; GitHub public release
+                </p>
+              </div>
+              {onRefreshAppUpdate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void onRefreshAppUpdate();
+                  }}
+                  disabled={checkingAppUpdate}
+                  className="min-h-[36px] px-3 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-bold text-neutral-950 inline-flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 text-amber-600 ${checkingAppUpdate ? 'animate-spin' : ''}`}
+                  />
+                  <span>{checkingAppUpdate ? 'Checking' : 'Refresh'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 text-xs">
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <span className="text-neutral-500">Current Web Version</span>
+                <span className="font-mono font-bold text-neutral-950">
+                  v{getCurrentWebVersion()}
+                </span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <span className="text-neutral-500">Live GitHub APK Build</span>
+                <span className="font-mono font-bold text-amber-700">
+                  {appUpdateInfo?.githubRelease?.buildNumber
+                    ? `v${appUpdateInfo.githubRelease.version} (Build #${appUpdateInfo.githubRelease.buildNumber})`
+                    : 'Awaiting first Release run'}
+                </span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <span className="text-neutral-500">APK Size</span>
+                <span className="font-mono font-semibold text-neutral-950">
+                  {formatApkSizeMb(appUpdateInfo?.githubRelease?.sizeBytes) ?? '—'}
+                </span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <span className="text-neutral-500">In-Place Upgrade Key</span>
+                <span className="font-mono font-semibold text-emerald-700">
+                  bropay-debug.p12
+                </span>
+              </div>
+            </div>
+
+            <a
+              href={GITHUB_RELEASES_PAGE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[42px] px-4 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-[#FFD600] text-xs font-bold inline-flex items-center justify-center gap-2"
+            >
+              <span>View GitHub Public Release Page</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 8: AUDIT LOG */}
       {activeTab === 'audit' && (
         <section aria-label="Admin audit log" className="rounded-2xl bg-white border border-neutral-200 shadow-xs divide-y divide-neutral-200">
           {auditLog.length === 0 ? (
