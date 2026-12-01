@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import {
+  GoogleAuthProvider,
   getRedirectResult,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
@@ -43,6 +46,7 @@ import { BiometricLockGate } from './components/BiometricLockGate';
 import { BroPayLogo } from './components/BroPayLogo';
 import { CompleteProfileModal } from './components/CompleteProfileModal';
 import { ExpoBlueprintModal } from './components/ExpoBlueprintModal';
+import { NativeAuthBridge } from './components/NativeAuthBridge';
 import type { CaughtOrderCompletionPayload } from './components/OrderBuyCheckoutModal';
 import { SellRewardsModal } from './components/SellRewardsModal';
 import {
@@ -125,6 +129,11 @@ import {
   sanitizeOrderFeedConfig,
   type LiveOrder,
 } from './utils/orders';
+import {
+  buildNativeAuthBridgeUrl,
+  createNativeAuthState,
+  parseNativeAuthCallbackUrl,
+} from './utils/nativeAuth';
 import {
   INVITE_BONUS_POINTS,
   JOIN_COMPLETION_BONUS_POINTS,
@@ -325,6 +334,9 @@ export default function App() {
       : null;
   const forceLockParam = searchParams?.get('lock') === '1';
   const initialAdminParam = searchParams?.get('admin') === '1';
+  const isNativeAuthBridge =
+    !Capacitor.isNativePlatform() && searchParams?.get('native_auth') === '1';
+  const nativeAuthBridgeState = searchParams?.get('state') || '';
 
   const readStoredBiometricLock = (): boolean => {
     try {
@@ -449,6 +461,11 @@ export default function App() {
   const ordersHydratedRef = useRef<boolean>(false);
   const queuedStatusPopupRef = useRef<StatusResult | null>(null);
   const isAdminViewRef = useRef(false);
+  const pendingNativeAuthRef = useRef<{
+    state: string;
+    resolve: () => void;
+    reject: (err: Error) => void;
+  } | null>(null);
 
   useEffect(() => {
     isAdminViewRef.current = isAdminView;
@@ -556,8 +573,125 @@ export default function App() {
     queuedStatusPopupRef.current = null;
   }, []);
 
+  // Handle Android deep-link callback from Chrome Custom Tabs Google Sign-In
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let active = true;
+    let cancelTimer: number | null = null;
+
+    const handleDeepLinkUrl = async (rawUrl: string) => {
+      const payload = parseNativeAuthCallbackUrl(rawUrl);
+      if (!payload || !active) return;
+
+      if (cancelTimer !== null) {
+        window.clearTimeout(cancelTimer);
+        cancelTimer = null;
+      }
+
+      const pending = pendingNativeAuthRef.current;
+      pendingNativeAuthRef.current = null;
+      void Browser.close().catch(() => {});
+
+      let expectedState = pending?.state || '';
+      if (!expectedState) {
+        try {
+          expectedState =
+            window.localStorage.getItem('bropay_pending_native_auth_state') || '';
+        } catch {
+          expectedState = '';
+        }
+      }
+      try {
+        window.localStorage.removeItem('bropay_pending_native_auth_state');
+      } catch {
+        // ignore
+      }
+
+      if (expectedState && payload.state && payload.state !== expectedState) {
+        pending?.reject(
+          new Error('Google sign-in session state mismatch. Please retry.')
+        );
+        return;
+      }
+
+      if (payload.error) {
+        pending?.reject(
+          new Error(
+            payload.error === 'cancelled'
+              ? 'Google sign-in was cancelled.'
+              : payload.error
+          )
+        );
+        return;
+      }
+
+      if (!payload.idToken && !payload.accessToken) {
+        pending?.reject(
+          new Error('Google credential tokens missing from callback. Please retry.')
+        );
+        return;
+      }
+
+      try {
+        const credential = GoogleAuthProvider.credential(
+          payload.idToken ?? null,
+          payload.accessToken ?? null
+        );
+        const cred = await signInWithCredential(auth, credential);
+        if (!cred.user.emailVerified) {
+          await signOut(auth);
+          throw new Error('Your Google account email must be verified to sign in.');
+        }
+        setActiveTab('home');
+        setIsVaultUnlocked(true);
+        pending?.resolve();
+      } catch (err) {
+        pending?.reject(new Error(mapFirebaseAuthError(err)));
+      }
+    };
+
+    const urlListenerPromise = CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      void handleDeepLinkUrl(url);
+    });
+
+    const browserListenerPromise = Browser.addListener('browserFinished', () => {
+      if (!pendingNativeAuthRef.current) return;
+      cancelTimer = window.setTimeout(() => {
+        const pending = pendingNativeAuthRef.current;
+        if (!pending) return;
+        pendingNativeAuthRef.current = null;
+        try {
+          window.localStorage.removeItem('bropay_pending_native_auth_state');
+        } catch {
+          // ignore
+        }
+        pending.reject(
+          new Error('Google sign-in was cancelled before completing.')
+        );
+      }, 700);
+    });
+
+    void CapacitorApp.getLaunchUrl()
+      .then((launch) => {
+        if (launch?.url) {
+          void handleDeepLinkUrl(launch.url);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      if (cancelTimer !== null) {
+        window.clearTimeout(cancelTimer);
+      }
+      void urlListenerPromise.then((h) => h.remove()).catch(() => {});
+      void browserListenerPromise.then((h) => h.remove()).catch(() => {});
+    };
+  }, []);
+
   // Listen to real Firebase Authentication state
   useEffect(() => {
+    if (isNativeAuthBridge) return;
     void getRedirectResult(auth).catch(() => {
       // Ignore redirect cancellation or stale state
     });
@@ -1471,7 +1605,30 @@ export default function App() {
     setBannedAuthNotice(null);
     try {
       if (Capacitor.isNativePlatform()) {
-        await signInWithRedirect(auth, googleProvider);
+        const state = createNativeAuthState();
+        try {
+          window.localStorage.setItem('bropay_pending_native_auth_state', state);
+        } catch {
+          // ignore storage error
+        }
+        const bridgeUrl = buildNativeAuthBridgeUrl({
+          origin: import.meta.env.VITE_PUBLIC_AUTH_ORIGIN,
+          state,
+        });
+        await new Promise<void>((resolve, reject) => {
+          pendingNativeAuthRef.current = { state, resolve, reject };
+          void Browser.open({
+            url: bridgeUrl,
+            presentationStyle: 'popover',
+          }).catch((openErr) => {
+            pendingNativeAuthRef.current = null;
+            reject(
+              openErr instanceof Error
+                ? openErr
+                : new Error('Unable to open Chrome browser for Google Sign-In.')
+            );
+          });
+        });
         return;
       }
       const cred = await signInWithPopup(auth, googleProvider);
@@ -4479,6 +4636,10 @@ export default function App() {
       handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/notifications`);
     }
   };
+
+  if (isNativeAuthBridge) {
+    return <NativeAuthBridge initialState={nativeAuthBridgeState} />;
+  }
 
   if (!authReady) {
     return (
