@@ -63,10 +63,6 @@ import {
   sanitizeOrderFeedConfig,
   type OrderFeedConfig,
 } from '../utils/orders';
-import {
-  DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
-  DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
-} from '../utils/withdrawal';
 import type { PoolUpiAccount } from '../utils/upiCheckout';
 
 type AdminTab =
@@ -193,12 +189,9 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   const [editPhone, setEditPhone] = useState('');
   const [editUpiId, setEditUpiId] = useState('');
   const [editRisk, setEditRisk] = useState<AdminUserRecord['riskTier']>('Standard');
-  const [editDailyCountLimit, setEditDailyCountLimit] = useState(
-    String(DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT)
-  );
-  const [editDailyAmountLimit, setEditDailyAmountLimit] = useState(
-    String(DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT)
-  );
+  const [editDailyCountLimit, setEditDailyCountLimit] = useState('');
+  const [editDailyAmountLimit, setEditDailyAmountLimit] = useState('');
+  const [editWithdrawalRuleNote, setEditWithdrawalRuleNote] = useState('');
   const [moderationReason, setModerationReason] = useState('');
 
   // Wallet adjustment form state
@@ -286,11 +279,16 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     setEditUpiId(u.upiId);
     setEditRisk(u.riskTier);
     setEditDailyCountLimit(
-      String(u.dailyWithdrawalCountLimit ?? DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT)
+      u.dailyWithdrawalCountLimit && u.dailyWithdrawalCountLimit > 0
+        ? String(u.dailyWithdrawalCountLimit)
+        : ''
     );
     setEditDailyAmountLimit(
-      String(u.dailyWithdrawalAmountLimit ?? DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT)
+      u.dailyWithdrawalAmountLimit && u.dailyWithdrawalAmountLimit > 0
+        ? String(u.dailyWithdrawalAmountLimit)
+        : ''
     );
+    setEditWithdrawalRuleNote(u.withdrawalRuleNote ?? '');
     setModerationReason(u.statusReason ?? '');
     setWalletAmountStr('5000');
     setWalletAdjustError('');
@@ -305,20 +303,17 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       .slice(0, 2)
       .map((p) => p[0]?.toUpperCase() ?? '')
       .join('');
-    const parsedCount = Math.min(
-      100,
-      Math.max(
-        1,
-        Math.round(Number(editDailyCountLimit) || DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT)
-      )
-    );
-    const parsedAmt = Math.min(
-      10000000,
-      Math.max(
-        100,
-        Math.round(Number(editDailyAmountLimit) || DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT)
-      )
-    );
+    const rawCount = Number(editDailyCountLimit);
+    const parsedCount =
+      editDailyCountLimit.trim() && Number.isFinite(rawCount) && rawCount > 0
+        ? Math.min(100, Math.max(1, Math.round(rawCount)))
+        : undefined;
+    const rawAmt = Number(editDailyAmountLimit);
+    const parsedAmt =
+      editDailyAmountLimit.trim() && Number.isFinite(rawAmt) && rawAmt > 0
+        ? Math.min(10000000, Math.max(100, Math.round(rawAmt)))
+        : undefined;
+    const cleanRuleNote = editWithdrawalRuleNote.trim() || undefined;
     onUpdateUser(
       managedUser.id,
       {
@@ -330,8 +325,11 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
         riskTier: editRisk,
         dailyWithdrawalCountLimit: parsedCount,
         dailyWithdrawalAmountLimit: parsedAmt,
+        withdrawalRuleNote: cleanRuleNote,
       },
-      `Updated profile & daily payout limits (${parsedCount}/day, ₹${parsedAmt.toLocaleString('en-IN')})`
+      parsedCount || parsedAmt || cleanRuleNote
+        ? `Updated profile & withdrawal constraints (${parsedCount ? `${parsedCount}/day` : 'Unlimited count'}, ${parsedAmt ? `₹${parsedAmt.toLocaleString('en-IN')}` : 'Unlimited volume'})`
+        : 'Updated profile (Unlimited withdrawals active)'
     );
   };
 
@@ -1114,8 +1112,17 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                         <p className="text-[11px] font-mono font-semibold text-amber-700 tabular-nums truncate">
                           {u.usdtBalance.toFixed(2)} USDT · {u.riskTier}
                         </p>
-                        <p className="text-[10px] font-mono text-neutral-500 tabular-nums truncate">
-                          Limit: {u.dailyWithdrawalCountLimit ?? DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT}/day · ₹{(u.dailyWithdrawalAmountLimit ?? DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT).toLocaleString('en-IN')}
+                        <p className="text-[11px] font-mono text-neutral-500 tabular-nums truncate">
+                          Payout:{' '}
+                          {u.dailyWithdrawalCountLimit || u.dailyWithdrawalAmountLimit || u.withdrawalRuleNote
+                            ? [
+                                u.dailyWithdrawalCountLimit ? `${u.dailyWithdrawalCountLimit}/day` : null,
+                                u.dailyWithdrawalAmountLimit ? `₹${u.dailyWithdrawalAmountLimit.toLocaleString('en-IN')}` : null,
+                                u.withdrawalRuleNote ? 'Rule' : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')
+                            : 'Unlimited'}
                         </p>
                       </div>
 
@@ -2219,13 +2226,14 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 </div>
                 <div>
                   <label htmlFor="admin-edit-count-limit" className="block text-neutral-600 mb-1">
-                    Daily Withdrawal Count Limit
+                    Daily Withdrawal Count Limit (Blank = Unlimited)
                   </label>
                   <input
                     id="admin-edit-count-limit"
                     type="number"
                     min={1}
                     max={100}
+                    placeholder="Unlimited"
                     value={editDailyCountLimit}
                     onChange={(e) => setEditDailyCountLimit(e.target.value)}
                     data-testid="admin-edit-daily-count-input"
@@ -2234,7 +2242,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 </div>
                 <div>
                   <label htmlFor="admin-edit-amount-limit" className="block text-neutral-600 mb-1">
-                    Daily Withdrawal Limit (INR)
+                    Daily Withdrawal Limit INR (Blank = Unlimited)
                   </label>
                   <input
                     id="admin-edit-amount-limit"
@@ -2242,10 +2250,26 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     min={100}
                     max={10000000}
                     step={500}
+                    placeholder="Unlimited"
                     value={editDailyAmountLimit}
                     onChange={(e) => setEditDailyAmountLimit(e.target.value)}
                     data-testid="admin-edit-daily-amount-input"
                     className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 font-mono text-neutral-950 outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="admin-edit-rule-note" className="block text-neutral-600 mb-1">
+                    Withdrawal Rule Note (Shown only in user&rsquo;s Withdrawal window)
+                  </label>
+                  <input
+                    id="admin-edit-rule-note"
+                    type="text"
+                    maxLength={240}
+                    placeholder="Optional payout rule or notice (leave blank for none)"
+                    value={editWithdrawalRuleNote}
+                    onChange={(e) => setEditWithdrawalRuleNote(e.target.value)}
+                    data-testid="admin-edit-withdrawal-rule-input"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-neutral-950 outline-none"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -2263,12 +2287,25 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 </div>
               </div>
 
-              <button
-                type="submit"
-                className="min-h-[42px] px-5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
-              >
-                Save Profile &amp; Limits
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
+                >
+                  Save Profile &amp; Limits
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditDailyCountLimit('');
+                    setEditDailyAmountLimit('');
+                    setEditWithdrawalRuleNote('');
+                  }}
+                  className="min-h-[42px] px-4 rounded-xl bg-white border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-700"
+                >
+                  Reset to Unlimited
+                </button>
+              </div>
             </form>
           </div>
         </div>

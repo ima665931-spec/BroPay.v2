@@ -6,7 +6,9 @@ import {
   Bell,
   BellRing,
   CheckCircle2,
+  Clock,
   Coins,
+  Flame,
   Pause,
   Play,
   Plus,
@@ -62,6 +64,14 @@ import {
   type OrderFeedConfig,
 } from '../utils/orders';
 import { NEWBIE_FIRST_ORDER_BONUS_INR } from '../utils/referrals';
+import {
+  BOOSTED_ORDER_COMMISSION_PCT,
+  NEW_USER_BOOST_EXTRA_PCT,
+  NEW_USER_BOOST_MIN_ORDER_INR,
+  computeBoostedOrderCommission,
+  formatCountdownHms,
+  getWelcomeOfferRemaining,
+} from '../utils/rewardsPromo';
 import type { PoolUpiAccount } from '../utils/upiCheckout';
 
 interface OrderScreenProps {
@@ -71,6 +81,8 @@ interface OrderScreenProps {
   walletBalance: number;
   usdtBalance: number;
   firstBuyClaimed?: boolean;
+  welcomeOfferExpiresAt?: number;
+  todayCompletedOrders?: number;
   upiPool?: PoolUpiAccount[];
   orderFeedConfig?: OrderFeedConfig;
   accountStatus?: UserAccountStatus;
@@ -129,6 +141,8 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   walletBalance,
   usdtBalance,
   firstBuyClaimed = false,
+  welcomeOfferExpiresAt,
+  todayCompletedOrders = 0,
   upiPool,
   orderFeedConfig,
   accountStatus = 'active',
@@ -149,6 +163,20 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
     [orderFeedConfig]
   );
   const [workspaceTab, setWorkspaceTab] = useState<OrderWorkspaceTab>('inr');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!welcomeOfferExpiresAt || welcomeOfferExpiresAt <= Date.now()) return;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [welcomeOfferExpiresAt]);
+
+  const welcomeOffer = useMemo(
+    () => getWelcomeOfferRemaining(welcomeOfferExpiresAt, nowMs),
+    [welcomeOfferExpiresAt, nowMs]
+  );
   const buildCombinedOrders = (cfg: OrderFeedConfig): LiveOrder[] => [
     ...createInitialLiveOrders(
       plans,
@@ -717,19 +745,43 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       {(isTradingRestricted || restrictionNotice) && (
         <div
           role="alert"
-          className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+          className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
         >
           {restrictionNotice ||
             'Trading and UPI order checkouts are temporarily paused due to an active automated wallet restriction.'}
         </div>
       )}
 
+      {welcomeOffer.active && (workspaceTab === 'inr' || workspaceTab === 'usdt') && (
+        <section
+          aria-label="Active 48-Hour Conversion Boost"
+          data-testid="order-boost-banner"
+          className="px-4 py-3 rounded-2xl bg-gradient-to-r from-[#161618] via-[#1F1C10] to-[#0A0A0A] text-white border border-amber-400/50 flex flex-wrap items-center justify-between gap-2.5"
+        >
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#FFD600]">
+              <Flame className="w-4 h-4 shrink-0" />
+              <span>
+                48h Boost: {BOOSTED_ORDER_COMMISSION_PCT.toFixed(1)}% Commission (+{NEW_USER_BOOST_EXTRA_PCT.toFixed(1)}% Extra)
+              </span>
+            </div>
+            <p className="text-xs text-neutral-300">
+              Tap any order ₹{NEW_USER_BOOST_MIN_ORDER_INR.toLocaleString('en-IN')}+ below to lock in boosted returns · {todayCompletedOrders} completed today
+            </p>
+          </div>
+          <div className="px-3 py-1.5 rounded-xl bg-[#FFD600]/15 border border-[#FFD600]/40 font-mono text-xs font-extrabold text-[#FFD600] tabular-nums inline-flex items-center gap-1.5 shrink-0">
+            <Clock className="w-3.5 h-3.5" />
+            <span>{formatCountdownHms(welcomeOffer.remainingMs)}</span>
+          </div>
+        </section>
+      )}
+
       {/* VIEW 1: INR ORDER BOOK */}
       {workspaceTab === 'inr' && (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {/* Controls bar: From Low To High + All | Small | Medium | Large */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -738,23 +790,23 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   )
                 }
                 data-testid="inr-sort-toggle"
-                className="min-h-[30px] px-2.5 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 shadow-xs text-[11px] font-semibold text-neutral-950 inline-flex items-center gap-1 whitespace-nowrap"
+                className="min-h-[34px] px-3 rounded-xl bg-white border border-neutral-200 hover:border-amber-400 shadow-xs text-xs font-semibold text-neutral-950 inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                <ArrowDownUp className="w-3 h-3 text-amber-600" />
+                <ArrowDownUp className="w-3.5 h-3.5 text-amber-600" />
                 <span>
                   {sortDirection === 'low-to-high' ? 'From Low To High' : 'From High To Low'}
                 </span>
               </button>
             </div>
 
-            <div className="flex items-center gap-1" role="group" aria-label="Order size tiers">
+            <div className="flex items-center gap-1.5" role="group" aria-label="Order size tiers">
               {SIZE_TIERS.map((tier) => (
                 <button
                   key={tier.id}
                   type="button"
                   onClick={() => setSizeTier(tier.id)}
                   data-testid={`tier-btn-${tier.id}`}
-                  className={`min-h-[28px] px-2 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  className={`min-h-[32px] px-2.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
                     sizeTier === tier.id
                       ? 'bg-[#FFD600] text-[#0A0A0A]'
                       : 'bg-white text-neutral-600 border border-neutral-200 hover:text-neutral-950'
@@ -766,28 +818,34 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             </div>
           </div>
 
-          {/* Stable Interactive Order Cards (compact 2-row grid so 4-5 orders fit comfortably in viewport) */}
+          {/* Stable Interactive Order Cards */}
           <section
             aria-label="Live INR Order Book"
             data-testid="live-order-feed"
-            className="space-y-1.5"
+            className="space-y-2.5"
           >
             {inrOrders.length === 0 ? (
-              <div className="p-5 rounded-xl bg-white border border-neutral-200 shadow-xs text-center space-y-2">
+              <div className="p-6 rounded-2xl bg-white border border-neutral-200 shadow-xs text-center space-y-2.5">
                 <p className="text-sm font-semibold text-neutral-950">No orders in this tier right now</p>
                 <button
                   type="button"
                   onClick={() => setSizeTier('all')}
-                  className="min-h-[34px] px-4 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
+                  className="min-h-[38px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
                 >
                   Show All Orders
                 </button>
               </div>
             ) : (
               inrOrders.map((order) => {
+                const boostQuote = computeBoostedOrderCommission({
+                  amountInr: order.amount,
+                  welcomeOfferExpiresAt,
+                  nowMs,
+                });
                 const rewardCalc = computeOrderRewardAndQuota(
                   order.amount,
-                  !firstBuyClaimed
+                  !firstBuyClaimed,
+                  boostQuote.commissionPct
                 );
 
                 return (
@@ -796,50 +854,60 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                     data-testid="live-order-row"
                     data-order-id={order.id}
                     data-order-type={order.orderType}
-                    className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-white border border-neutral-200 hover:border-amber-400 shadow-xs transition-colors overflow-hidden"
+                    data-boosted={boostQuote.boostApplied ? 'true' : 'false'}
+                    className={`px-4 py-3 rounded-2xl border shadow-xs transition-colors overflow-hidden ${
+                      boostQuote.boostApplied
+                        ? 'bg-amber-50/30 border-amber-400 hover:border-amber-500'
+                        : 'bg-white border-neutral-200 hover:border-amber-400'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2 min-w-0">
                       <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <div className="w-6 h-6 rounded-full bg-[#FFD600] text-[#0A0A0A] font-extrabold text-[11px] flex items-center justify-center shrink-0">
+                        <div className="w-7 h-7 rounded-full bg-[#FFD600] text-[#0A0A0A] font-extrabold text-xs flex items-center justify-center shrink-0">
                           ₹
                         </div>
-                        <p className="text-[15px] sm:text-base font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none whitespace-nowrap truncate min-w-0">
+                        <p className="text-base sm:text-lg font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none whitespace-nowrap truncate min-w-0">
                           {order.amount.toLocaleString('en-IN', {
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2,
                           })}{' '}
-                          <span className="text-[10px] font-bold text-neutral-500">INR</span>
+                          <span className="text-xs font-bold text-neutral-500">INR</span>
                         </p>
-                        <span className="text-[10px] font-semibold text-emerald-600 leading-none whitespace-nowrap shrink-0">
+                        <span className="text-xs font-semibold text-emerald-600 leading-none whitespace-nowrap shrink-0">
                           · UPI
                         </span>
+                        {boostQuote.boostApplied && (
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-extrabold whitespace-nowrap shrink-0">
+                            +{NEW_USER_BOOST_EXTRA_PCT.toFixed(1)}% Boost
+                          </span>
+                        )}
                       </div>
 
-                      <span className="text-[10px] font-mono text-neutral-500 tabular-nums leading-none whitespace-nowrap shrink-0">
+                      <span className="text-xs font-mono text-neutral-500 tabular-nums leading-none whitespace-nowrap shrink-0">
                         {order.orderCode} · {order.ageSeconds === 0 ? 'Live' : `${order.ageSeconds}s`}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 pt-1.5 mt-1.5 border-t border-neutral-100">
+                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-3 pt-2.5 mt-2.5 border-t border-neutral-100">
                       <div className="min-w-0">
-                        <p className="text-[10px] text-neutral-500 leading-none truncate">
-                          Reward · {ORDER_COMMISSION_PCT}%
+                        <p className="text-xs text-neutral-500 leading-tight truncate">
+                          Reward · {boostQuote.commissionPct.toFixed(1)}%
                           {!firstBuyClaimed && (
                             <span className="font-semibold text-orange-600">
                               {' '}+₹{NEWBIE_FIRST_ORDER_BONUS_INR}
                             </span>
                           )}
                         </p>
-                        <p className="text-xs sm:text-[13px] font-bold font-mono text-neutral-950 tabular-nums leading-tight mt-0.5 truncate">
+                        <p className="text-sm font-bold font-mono text-neutral-950 tabular-nums leading-tight mt-0.5 truncate">
                           ₹{rewardCalc.rewardInr.toFixed(2)}
                         </p>
                       </div>
 
                       <div className="min-w-0">
-                        <p className="text-[10px] text-neutral-500 leading-none truncate">
+                        <p className="text-xs text-neutral-500 leading-tight truncate">
                           Quota · {order.shortName || order.planName}
                         </p>
-                        <p className="text-xs sm:text-[13px] font-bold font-mono text-amber-700 tabular-nums leading-tight mt-0.5 truncate">
+                        <p className="text-sm font-bold font-mono text-amber-700 tabular-nums leading-tight mt-0.5 truncate">
                           +₹{rewardCalc.quotaTotalInr.toFixed(2)}
                         </p>
                       </div>
@@ -859,7 +927,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                           handleCatchOrder(order);
                         }}
                         aria-label={`Buy Now ${order.orderCode}`}
-                        className="relative z-10 min-h-[34px] px-3 sm:px-3.5 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] active:scale-[0.98] text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap transition-transform cursor-pointer shrink-0"
+                        className="relative z-10 min-h-[38px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] active:scale-[0.98] text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap transition-transform cursor-pointer shrink-0"
                       >
                         Buy Now
                       </button>
@@ -1526,6 +1594,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
           order={caughtOrder}
           upiPool={upiPool}
           pointDiscountEnabled={safeFeedConfig.pointDiscountEnabled}
+          welcomeOfferExpiresAt={welcomeOfferExpiresAt}
           onClose={() => setCaughtOrder(null)}
           onCompleteOrder={(payload) => {
             setCaughtOrder(null);

@@ -26,6 +26,7 @@ export interface AdminUserRecord {
   riskTier: 'Standard' | 'VIP' | 'Watchlist';
   dailyWithdrawalCountLimit?: number;
   dailyWithdrawalAmountLimit?: number;
+  withdrawalRuleNote?: string;
   referredByUserId?: string;
   referredByCode?: string;
   referralFirstOrderRewarded?: boolean;

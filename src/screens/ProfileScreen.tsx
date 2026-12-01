@@ -16,7 +16,6 @@ import {
   RefreshCw,
   ScanFace,
   ShieldCheck,
-  Smartphone,
   Wallet,
   X,
 } from 'lucide-react';
@@ -33,10 +32,8 @@ import {
 import type { BiometricMethod } from '../utils/biometric';
 import type { RewardHistoryEntry } from '../utils/bropaySections';
 import { formatCurrency } from '../utils/finance';
-import {
-  DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
-  DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
-} from '../utils/withdrawal';
+import { enrollWebAuthnPasskey } from '../utils/nativeBiometric';
+import { getCustomVaultPin, setCustomVaultPin } from '../utils/rewardsPromo';
 
 type MyOrdersSheetKind = 'balance' | 'earn' | 'buy' | 'sell' | null;
 
@@ -61,7 +58,6 @@ interface ProfileScreenProps {
   onOpenServiceModal: () => void;
   onOpenOrderCheck: () => void;
   onOpenAdminPanel: () => void;
-  onOpenExpoGuide: () => void;
   onOpenHistory?: () => void;
   onSelectTransaction?: (txn: Transaction) => void;
   onLogout: () => void;
@@ -88,13 +84,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onOpenServiceModal,
   onOpenOrderCheck,
   onOpenAdminPanel,
-  onOpenExpoGuide,
   onOpenHistory,
   onSelectTransaction,
   onLogout,
 }) => {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [recordsSheet, setRecordsSheet] = useState<MyOrdersSheetKind>(null);
+  const [pinDraft, setPinDraft] = useState('');
+  const [securityFeedback, setSecurityFeedback] = useState<string | null>(null);
+  const [enrollingBiometric, setEnrollingBiometric] = useState(false);
 
   const memberUid = useMemo(() => {
     const clean = user.id.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
@@ -326,56 +324,45 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       {/* Account Details Card */}
       <section
         aria-label="User Information"
-        className="p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs"
+        className="p-4 sm:p-5 rounded-2xl bg-white border border-amber-300/80 shadow-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#FFD600] text-[#0A0A0A] font-extrabold text-base flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-[#FFD600] text-[#0A0A0A] font-extrabold text-base flex items-center justify-center shrink-0">
               {user.initials}
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-bold text-neutral-950 truncate">{user.name}</h2>
-              <p className="text-[11px] font-medium text-amber-700 mt-0.5">
+              <p className="text-xs font-medium text-amber-700 mt-0.5">
                 Signed in via {user.authProvider} · Member since {user.memberSince}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenExpoGuide}
-            className="min-h-[36px] px-3 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-950 inline-flex items-center gap-1.5"
-          >
-            <Smartphone className="w-3.5 h-3.5 text-amber-600" />
-            <span>Expo APK &amp; Logo Guide</span>
-          </button>
+          <span className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">
+            Verified Account
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3 mt-3 border-t border-neutral-200 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3.5 mt-3.5 border-t border-neutral-200 text-xs">
           <div className="min-w-0">
-            <p className="text-[11px] text-neutral-500">BroPay UPI Handle</p>
+            <p className="text-xs text-neutral-500">BroPay UPI Handle</p>
             <p className="font-mono font-semibold text-neutral-950 mt-0.5 truncate">
               {user.upiId}
             </p>
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] text-neutral-500">Registered Phone</p>
+            <p className="text-xs text-neutral-500">Registered Phone</p>
             <p className="font-mono font-semibold text-neutral-950 mt-0.5 truncate">
               {user.phone || 'Not linked'}
             </p>
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] text-neutral-500">Daily Withdrawal Limit</p>
-            <p className="font-mono font-semibold text-amber-700 mt-0.5 tabular-nums truncate">
-              ₹
-              {(
-                user.dailyWithdrawalAmountLimit ??
-                DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT
-              ).toLocaleString('en-IN')}{' '}
-              ·{' '}
-              {user.dailyWithdrawalCountLimit ??
-                DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT}
-              /day
+            <p className="text-xs text-neutral-500">Sell &amp; Payout Access</p>
+            <p className="font-semibold text-emerald-700 mt-0.5 truncate">
+              {user.dailyWithdrawalCountLimit || user.dailyWithdrawalAmountLimit || user.withdrawalRuleNote
+                ? 'See Withdrawal Tab'
+                : 'Unlimited'}
             </p>
           </div>
         </div>
@@ -419,45 +406,105 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </div>
 
                   {row.key === 'biometricLock' && enabled && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-neutral-100 border border-neutral-200">
-                        <button
-                          type="button"
-                          onClick={() => onChangeBiometricMethod('face')}
-                          aria-pressed={biometricMethod === 'face'}
-                          className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                            biometricMethod === 'face'
-                              ? 'bg-[#FFD600] text-[#0A0A0A]'
-                              : 'text-neutral-600 hover:text-neutral-950'
-                          }`}
-                        >
-                          <ScanFace className="w-3.5 h-3.5" />
-                          <span>Face ID</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onChangeBiometricMethod('fingerprint')}
-                          aria-pressed={biometricMethod === 'fingerprint'}
-                          className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                            biometricMethod === 'fingerprint'
-                              ? 'bg-[#FFD600] text-[#0A0A0A]'
-                              : 'text-neutral-600 hover:text-neutral-950'
-                          }`}
-                        >
-                          <Fingerprint className="w-3.5 h-3.5" />
-                          <span>Fingerprint</span>
-                        </button>
+                    <div className="space-y-2.5 pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-neutral-100 border border-neutral-200">
+                          <button
+                            type="button"
+                            onClick={() => onChangeBiometricMethod('face')}
+                            aria-pressed={biometricMethod === 'face'}
+                            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                              biometricMethod === 'face'
+                                ? 'bg-[#FFD600] text-[#0A0A0A]'
+                                : 'text-neutral-600 hover:text-neutral-950'
+                            }`}
+                          >
+                            <ScanFace className="w-3.5 h-3.5" />
+                            <span>Face Unlock</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onChangeBiometricMethod('fingerprint')}
+                            aria-pressed={biometricMethod === 'fingerprint'}
+                            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                              biometricMethod === 'fingerprint'
+                                ? 'bg-[#FFD600] text-[#0A0A0A]'
+                                : 'text-neutral-600 hover:text-neutral-950'
+                            }`}
+                          >
+                            <Fingerprint className="w-3.5 h-3.5" />
+                            <span>Fingerprint</span>
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={enrollingBiometric}
+                            onClick={async () => {
+                              setEnrollingBiometric(true);
+                              setSecurityFeedback(null);
+                              const res = await enrollWebAuthnPasskey(user.id, user.name);
+                              setEnrollingBiometric(false);
+                              setSecurityFeedback(
+                                res.ok
+                                  ? 'Device Face Unlock / Fingerprint passkey verified & active!'
+                                  : res.error || 'Could not enable hardware biometrics.'
+                              );
+                            }}
+                            className="min-h-[36px] px-3 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-bold text-neutral-800 inline-flex items-center gap-1.5"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>{enrollingBiometric ? 'Testing...' : 'Verify Sensor'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={onLockVaultNow}
+                            data-testid="lock-vault-btn"
+                            className="min-h-[36px] px-3 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-xs font-bold text-amber-700 inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                            <span>Lock Vault Now</span>
+                          </button>
+                        </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={onLockVaultNow}
-                        data-testid="lock-vault-btn"
-                        className="min-h-[36px] px-3 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-xs font-bold text-amber-700 inline-flex items-center gap-1.5 transition-colors"
+                      {/* Custom 4-digit backup Vault PIN updater */}
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const ok = setCustomVaultPin(pinDraft);
+                          if (!ok) {
+                            setSecurityFeedback('Please enter an exact 4-digit numeric Vault PIN.');
+                            return;
+                          }
+                          setPinDraft('');
+                          setSecurityFeedback('Custom 4-digit backup Vault PIN updated.');
+                        }}
+                        className="flex items-center gap-2"
                       >
-                        <Lock className="w-3.5 h-3.5" />
-                        <span>Lock Vault Now</span>
-                      </button>
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={pinDraft}
+                          onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                          placeholder={`Change 4-digit PIN (set: ${getCustomVaultPin().replace(/./g, '•')})`}
+                          aria-label="Set custom 4-digit backup Vault PIN"
+                          className="flex-1 min-h-[38px] px-3 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xs font-mono text-neutral-950 outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="min-h-[38px] px-3.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold shrink-0"
+                        >
+                          Save PIN
+                        </button>
+                      </form>
+
+                      {securityFeedback && (
+                        <p className="text-xs font-semibold text-amber-800">{securityFeedback}</p>
+                      )}
                     </div>
                   )}
                 </div>

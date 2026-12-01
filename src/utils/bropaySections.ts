@@ -20,6 +20,8 @@ export interface RewardHistoryEntry {
   title: string;
   category:
     | 'First Buy'
+    | 'Daily Check-In'
+    | 'Order Milestone'
     | 'Bind Bot'
     | 'Trading Reward'
     | 'Sell Reward'
@@ -102,13 +104,14 @@ export function filterAndSortInrOrders(
 
 export function computeOrderRewardAndQuota(
   amountInr: number,
-  firstBuyEligible = true
+  firstBuyEligible = true,
+  commissionPct = ORDER_COMMISSION_PCT
 ): {
   rewardInr: number;
   firstBuyBonusInr: number;
   quotaTotalInr: number;
 } {
-  const rewardInr = Math.round(amountInr * (ORDER_COMMISSION_PCT / 100) * 100) / 100;
+  const rewardInr = Math.round(amountInr * (commissionPct / 100) * 100) / 100;
   const firstBuyBonusInr = firstBuyEligible ? NEWBIE_FIRST_ORDER_BONUS_INR : 0;
   const quotaTotalInr = Math.round((amountInr + rewardInr + firstBuyBonusInr) * 100) / 100;
   return { rewardInr, firstBuyBonusInr, quotaTotalInr };

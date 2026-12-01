@@ -36,7 +36,6 @@ import {
   Home,
   Lock,
   ShieldCheck,
-  Smartphone,
   User,
   Users,
   Wallet,
@@ -46,9 +45,10 @@ import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { BiometricLockGate } from './components/BiometricLockGate';
 import { BroPayLogo } from './components/BroPayLogo';
 import { CompleteProfileModal } from './components/CompleteProfileModal';
-import { ExpoBlueprintModal } from './components/ExpoBlueprintModal';
+import { FloatingTelegramSupport } from './components/FloatingTelegramSupport';
 import { NativeAuthBridge } from './components/NativeAuthBridge';
 import type { CaughtOrderCompletionPayload } from './components/OrderBuyCheckoutModal';
+import { PullToRefresh } from './components/PullToRefresh';
 import { SellRewardsModal } from './components/SellRewardsModal';
 import {
   OrderCheckModal,
@@ -121,9 +121,10 @@ import {
   type AdminUserRecord,
   type AdminWithdrawalRequest,
 } from './utils/admin';
-import type {
-  LinkedUpiAccount,
-  RewardHistoryEntry,
+import {
+  computeTodayOrderCounts,
+  type LinkedUpiAccount,
+  type RewardHistoryEntry,
 } from './utils/bropaySections';
 import {
   DEFAULT_ORDER_FEED_CONFIG,
@@ -148,11 +149,22 @@ import {
   NEWBIE_FIRST_ORDER_BONUS_INR,
   REFERRAL_BUY_COMMISSION_RATE,
   REFERRAL_FIRST_ORDER_FLAT_INR,
+  clearPendingReferralCode,
   computeReferralOrderCommission,
   computeReferralSummary,
+  extractReferralCodeFromUrl,
   generateReferralCode,
+  getPendingReferralCode,
   normalizeReferralCodeInput,
+  savePendingReferralCode,
 } from './utils/referrals';
+import {
+  NEW_USER_BOOST_WINDOW_MS,
+  ORDER_MILESTONES,
+  computeBoostedOrderCommission,
+  evaluateDailyCheckIn,
+  evaluateOrderMilestones,
+} from './utils/rewardsPromo';
 import {
   buildUserLookupEntries,
   parseRecipientQuery,
@@ -160,8 +172,6 @@ import {
   type VerifiedBroPayRecipient,
 } from './utils/transfer';
 import {
-  DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
-  DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
   checkWithdrawalEligibility,
   computeTodayWithdrawalUsage,
 } from './utils/withdrawal';
@@ -284,6 +294,8 @@ function sanitizeOrderForFirestore(order: LiveOrder): Record<string, unknown> {
     side: order.side,
     amount: order.amount,
     platformFeeInr: 0,
+    pointDiscountInr: order.pointDiscountInr,
+    commissionInr: order.commissionInr,
     totalPayableInr: order.totalPayableInr,
     usdtQty: order.usdtQty,
     usdtMarketRateInr: order.usdtMarketRateInr,
@@ -431,10 +443,17 @@ export default function App() {
     autoReinvestDividends: false,
   });
 
-  // BroPay sections state (Rewards, Linked UPI, Service Bot)
+  // BroPay sections state (Rewards, Linked UPI, Referral link capture)
   const [firstBuyClaimed, setFirstBuyClaimed] = useState<boolean>(false);
-  const [botBound, setBotBound] = useState<boolean>(false);
-  const [channelJoined, setChannelJoined] = useState<boolean>(false);
+  const [pendingReferralCode, setPendingReferralCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const fromUrl = extractReferralCodeFromUrl(window.location.href);
+    if (fromUrl) {
+      savePendingReferralCode(fromUrl);
+      return fromUrl;
+    }
+    return getPendingReferralCode() ?? '';
+  });
   const [linkedUpiAccounts, setLinkedUpiAccounts] = useState<LinkedUpiAccount[]>([]);
   const [rewardHistory, setRewardHistory] = useState<RewardHistoryEntry[]>([]);
 
@@ -452,7 +471,6 @@ export default function App() {
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [expoGuideOpen, setExpoGuideOpen] = useState(false);
   const [sellRewardsOpen, setSellRewardsOpen] = useState(false);
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
   const [orderCheckOpen, setOrderCheckOpen] = useState(false);
@@ -551,6 +569,11 @@ export default function App() {
     );
   }, [adminWithdrawals, firebaseUser]);
 
+  const todayOrderCounts = useMemo(
+    () => computeTodayOrderCounts(transactions),
+    [transactions]
+  );
+
   const resetUserScopedState = useCallback(() => {
     setIsAdmin(false);
     setIsAdminView(false);
@@ -576,8 +599,6 @@ export default function App() {
     setReferrals([]);
     setRedeemedPoints(0);
     setFirstBuyClaimed(false);
-    setBotBound(false);
-    setChannelJoined(false);
     setLinkedUpiAccounts([]);
     setRewardHistory([]);
     setSelectedPlanId(null);
@@ -591,13 +612,18 @@ export default function App() {
     queuedStatusPopupRef.current = null;
   }, []);
 
-  // Handle Android deep-link callback from Chrome Custom Tabs Google Sign-In
+  // Handle Android deep-link callback from Chrome Custom Tabs Google Sign-In & referral links
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     let active = true;
     let cancelTimer: number | null = null;
 
     const handleDeepLinkUrl = async (rawUrl: string) => {
+      const refFromDeepLink = extractReferralCodeFromUrl(rawUrl);
+      if (refFromDeepLink && active) {
+        savePendingReferralCode(refFromDeepLink);
+        setPendingReferralCode(refFromDeepLink);
+      }
       const payload = parseNativeAuthCallbackUrl(rawUrl);
       if (!payload || !active) return;
 
@@ -895,6 +921,7 @@ export default function App() {
         if (!existingSnap.exists()) {
           const memberSince = formatMemberSinceLabel();
           const joinedDate = formatTodayDateLabel();
+          const welcomeOfferExpiresAt = Date.now() + NEW_USER_BOOST_WINDOW_MS;
           await setDoc(
             userRef,
             stripUndefined({
@@ -922,13 +949,29 @@ export default function App() {
               botBound: false,
               channelJoined: false,
               redeemedPoints: 0,
-              dailyWithdrawalCountLimit: DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
-              dailyWithdrawalAmountLimit: DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
+              welcomeOfferExpiresAt,
               referralFirstOrderRewarded: false,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             })
           );
+          try {
+            const welcomeNotifId = makeDocId('notif');
+            await setDoc(doc(db, 'users', nextUser.uid, 'notifications', welcomeNotifId), {
+              id: welcomeNotifId,
+              userId: nextUser.uid,
+              title: '48h Welcome Boost Active (+1.3% Extra)',
+              message:
+                'Orders ₹4,600+ earn 5.0% boosted commission + ₹30 First Order Bonus + ₹2 Daily Check-In!',
+              timeAgo: formatTimeNowLabel(),
+              category: 'promo',
+              read: false,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } catch {
+            // Non-blocking welcome notification
+          }
         } else {
           const existingData = existingSnap.data();
           if (existingData?.accountStatus === 'banned') {
@@ -959,6 +1002,10 @@ export default function App() {
                 ispName: sessionIsp,
                 deviceInfo,
                 lastActive,
+                welcomeOfferExpiresAt:
+                  existingData.welcomeOfferExpiresAt === undefined
+                    ? Date.now() + NEW_USER_BOOST_WINDOW_MS
+                    : undefined,
                 updatedAt: serverTimestamp(),
               })
             );
@@ -1065,13 +1112,13 @@ export default function App() {
             return;
           }
           const dailyCount =
-            d.dailyWithdrawalCountLimit !== undefined
+            d.dailyWithdrawalCountLimit !== undefined && Number(d.dailyWithdrawalCountLimit) > 0
               ? Number(d.dailyWithdrawalCountLimit)
-              : DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT;
+              : undefined;
           const dailyAmount =
-            d.dailyWithdrawalAmountLimit !== undefined
+            d.dailyWithdrawalAmountLimit !== undefined && Number(d.dailyWithdrawalAmountLimit) > 0
               ? Number(d.dailyWithdrawalAmountLimit)
-              : DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT;
+              : undefined;
 
           setUser({
             id: d.id,
@@ -1085,6 +1132,19 @@ export default function App() {
             authProvider: 'Google',
             dailyWithdrawalCountLimit: dailyCount,
             dailyWithdrawalAmountLimit: dailyAmount,
+            withdrawalRuleNote: d.withdrawalRuleNote,
+            welcomeOfferExpiresAt:
+              typeof d.welcomeOfferExpiresAt === 'number'
+                ? d.welcomeOfferExpiresAt
+                : undefined,
+            dailyCheckInDate: d.dailyCheckInDate,
+            dailyCheckInStreak:
+              typeof d.dailyCheckInStreak === 'number' ? d.dailyCheckInStreak : undefined,
+            claimedOrderMilestonesDate: d.claimedOrderMilestonesDate,
+            claimedOrderMilestonesCount:
+              typeof d.claimedOrderMilestonesCount === 'number'
+                ? d.claimedOrderMilestonesCount
+                : undefined,
             referredByCode: d.referredByCode,
             referredByUserId: d.referredByUserId,
             referralFirstOrderRewarded: Boolean(d.referralFirstOrderRewarded),
@@ -1092,8 +1152,6 @@ export default function App() {
           setWalletBalance(Number(d.walletBalanceInr ?? 0));
           setUsdtBalance(Number(d.usdtBalance ?? 0));
           setFirstBuyClaimed(Boolean(d.firstBuyClaimed));
-          setBotBound(Boolean(d.botBound));
-          setChannelJoined(Boolean(d.channelJoined));
           setRedeemedPoints(Number(d.redeemedPoints ?? 0));
           setPrimaryAdminUser({
             id: d.id,
@@ -1117,6 +1175,7 @@ export default function App() {
             riskTier: d.riskTier ?? 'Standard',
             dailyWithdrawalCountLimit: dailyCount,
             dailyWithdrawalAmountLimit: dailyAmount,
+            withdrawalRuleNote: d.withdrawalRuleNote,
             referredByUserId: d.referredByUserId,
             referredByCode: d.referredByCode,
             referralFirstOrderRewarded: Boolean(d.referralFirstOrderRewarded),
@@ -1600,13 +1659,14 @@ export default function App() {
                 joinedDate: d.joinedDate ?? '',
                 riskTier: d.riskTier ?? 'Standard',
                 dailyWithdrawalCountLimit:
-                  d.dailyWithdrawalCountLimit !== undefined
+                  d.dailyWithdrawalCountLimit !== undefined && Number(d.dailyWithdrawalCountLimit) > 0
                     ? Number(d.dailyWithdrawalCountLimit)
-                    : DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
+                    : undefined,
                 dailyWithdrawalAmountLimit:
-                  d.dailyWithdrawalAmountLimit !== undefined
+                  d.dailyWithdrawalAmountLimit !== undefined && Number(d.dailyWithdrawalAmountLimit) > 0
                     ? Number(d.dailyWithdrawalAmountLimit)
-                    : DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
+                    : undefined,
+                withdrawalRuleNote: d.withdrawalRuleNote,
                 referredByUserId: d.referredByUserId,
                 referredByCode: d.referredByCode,
                 referralFirstOrderRewarded: Boolean(d.referralFirstOrderRewarded),
@@ -1899,6 +1959,8 @@ export default function App() {
           });
         }
       }
+      clearPendingReferralCode();
+      setPendingReferralCode('');
       return null;
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
@@ -2444,10 +2506,8 @@ export default function App() {
     const hasPending = adminWithdrawals.some(
       (w) => w.userId === uid && w.status === 'pending'
     );
-    const dailyCountLimit =
-      user.dailyWithdrawalCountLimit ?? DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT;
-    const dailyAmountLimit =
-      user.dailyWithdrawalAmountLimit ?? DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT;
+    const dailyCountLimit = user.dailyWithdrawalCountLimit;
+    const dailyAmountLimit = user.dailyWithdrawalAmountLimit;
 
     const check = checkWithdrawalEligibility({
       walletBalance,
@@ -2840,7 +2900,14 @@ export default function App() {
     const timestamp = formatTimeNowLabel();
     const orderCode = `ORD-${ref.slice(-4)}`;
     const pointDiscount = Math.max(0, Math.round((baseAmount - totalPayableInr) * 100) / 100);
-    const commissionInr = Math.round(baseAmount * 0.037 * 100) / 100;
+    const boostCalc = computeBoostedOrderCommission({
+      amountInr: baseAmount,
+      welcomeOfferExpiresAt: user.welcomeOfferExpiresAt,
+    });
+    const commissionInr = boostCalc.totalCommissionInr;
+    const commissionLabel = boostCalc.boostApplied
+      ? `${boostCalc.commissionPct.toFixed(1)}% Boosted Commission`
+      : `${boostCalc.commissionPct.toFixed(1)}% Order Commission`;
     const newbieBonus = firstBuyClaimed ? 0 : NEWBIE_FIRST_ORDER_BONUS_INR;
     const nextBalance = Math.max(
       0,
@@ -2917,7 +2984,7 @@ export default function App() {
         paymentMethod: 'BroPay Wallet',
         note: `Order ₹${baseAmount.toLocaleString('en-IN')} · 0% Fee${
           pointDiscount > 0 ? ` · Point -₹${pointDiscount.toFixed(2)}` : ''
-        } · +3.7% Commission ₹${commissionInr.toFixed(2)}`,
+        } · +${boostCalc.commissionPct.toFixed(1)}% Commission ₹${commissionInr.toFixed(2)}`,
         orderCode,
         feeInr: 0,
         categoryTag: 'Buy Order',
@@ -2931,7 +2998,7 @@ export default function App() {
         batch.set(doc(db, 'users', uid, 'rewards', trdRewId), {
           id: trdRewId,
           userId: uid,
-          title: `3.7% Order Commission (${orderCode})`,
+          title: `${commissionLabel} (${orderCode})`,
           category: 'Trading Reward',
           amountInr: commissionInr,
           timestamp: `Today · ${timestamp}`,
@@ -2942,7 +3009,7 @@ export default function App() {
           id: trdTxnId,
           userId: uid,
           referenceId: generateTxnRef(),
-          title: `3.7% Order Commission (${orderCode})`,
+          title: `${commissionLabel} (${orderCode})`,
           subtitle: `Instant profit credit on ${plan.shortName}`,
           type: 'returns',
           amount: commissionInr,
@@ -3074,8 +3141,8 @@ export default function App() {
         title: `Invested in ${plan.shortName}`,
         message:
           newbieBonus > 0
-            ? `₹${baseAmount.toLocaleString('en-IN')} allocated (+₹${commissionInr.toFixed(2)} commission + ₹${NEWBIE_FIRST_ORDER_BONUS_INR} Newbie Bonus credited!).`
-            : `₹${baseAmount.toLocaleString('en-IN')} allocated (+₹${commissionInr.toFixed(2)} 3.7% commission credited).`,
+            ? `₹${baseAmount.toLocaleString('en-IN')} allocated (+₹${commissionInr.toFixed(2)} ${boostCalc.commissionPct.toFixed(1)}% commission + ₹${NEWBIE_FIRST_ORDER_BONUS_INR} Newbie Bonus credited!).`
+            : `₹${baseAmount.toLocaleString('en-IN')} allocated (+₹${commissionInr.toFixed(2)} ${boostCalc.commissionPct.toFixed(1)}% commission credited).`,
         timeAgo: timestamp,
         category: 'investment',
         read: false,
@@ -3089,7 +3156,7 @@ export default function App() {
         success: true,
         actionType: 'invest',
         title: 'INR Order Confirmed',
-        subtitle: `${plan.name} (+3.7% commission ₹${commissionInr.toFixed(2)})`,
+        subtitle: `${plan.name} (+${boostCalc.commissionPct.toFixed(1)}% commission ₹${commissionInr.toFixed(2)})`,
         amount: totalPayableInr,
         referenceId: ref,
         timestamp,
@@ -3118,7 +3185,14 @@ export default function App() {
       0,
       Math.round((input.subtotalInr - input.totalPayableInr) * 100) / 100
     );
-    const commissionInr = Math.round(input.subtotalInr * 0.037 * 100) / 100;
+    const boostCalc = computeBoostedOrderCommission({
+      amountInr: input.subtotalInr,
+      welcomeOfferExpiresAt: user.welcomeOfferExpiresAt,
+    });
+    const commissionInr = boostCalc.totalCommissionInr;
+    const commissionLabel = boostCalc.boostApplied
+      ? `${boostCalc.commissionPct.toFixed(1)}% Boosted Commission`
+      : `${boostCalc.commissionPct.toFixed(1)}% Order Commission`;
     const newbieBonus = firstBuyClaimed ? 0 : NEWBIE_FIRST_ORDER_BONUS_INR;
     const nextBalance = Math.max(
       0,
@@ -3199,7 +3273,7 @@ export default function App() {
         paymentMethod: 'BroPay Wallet (INR)',
         note: `Market ₹${input.marketRateInr.toFixed(2)} · 0% Fee${
           pointDiscount > 0 ? ` · Point -₹${pointDiscount.toFixed(2)}` : ''
-        } · +3.7% Commission ₹${commissionInr.toFixed(2)}`,
+        } · +${boostCalc.commissionPct.toFixed(1)}% Commission ₹${commissionInr.toFixed(2)}`,
         orderCode,
         feeInr: 0,
         categoryTag: 'USDT Buy Order',
@@ -3213,7 +3287,7 @@ export default function App() {
         batch.set(doc(db, 'users', uid, 'rewards', trdRewId), {
           id: trdRewId,
           userId: uid,
-          title: `3.7% Order Commission (${orderCode})`,
+          title: `${commissionLabel} (${orderCode})`,
           category: 'Trading Reward',
           amountInr: commissionInr,
           timestamp: `Today · ${timestamp}`,
@@ -3224,7 +3298,7 @@ export default function App() {
           id: trdTxnId,
           userId: uid,
           referenceId: generateTxnRef(),
-          title: `3.7% Order Commission (${orderCode})`,
+          title: `${commissionLabel} (${orderCode})`,
           subtitle: `Instant profit credit on ${input.usdtQty} USDT buy`,
           type: 'returns',
           amount: commissionInr,
@@ -3356,8 +3430,8 @@ export default function App() {
         title: `Bought ${input.usdtQty} USDT`,
         message:
           newbieBonus > 0
-            ? `Paid ₹${input.totalPayableInr.toLocaleString('en-IN')} INR (+₹${commissionInr.toFixed(2)} commission + ₹${NEWBIE_FIRST_ORDER_BONUS_INR} Newbie Bonus credited!).`
-            : `Paid ₹${input.totalPayableInr.toLocaleString('en-IN')} INR (₹${input.buyRateInr.toFixed(2)}/USDT · +₹${commissionInr.toFixed(2)} 3.7% commission).`,
+            ? `Paid ₹${input.totalPayableInr.toLocaleString('en-IN')} INR (+₹${commissionInr.toFixed(2)} ${boostCalc.commissionPct.toFixed(1)}% commission + ₹${NEWBIE_FIRST_ORDER_BONUS_INR} Newbie Bonus credited!).`
+            : `Paid ₹${input.totalPayableInr.toLocaleString('en-IN')} INR (₹${input.buyRateInr.toFixed(2)}/USDT · +₹${commissionInr.toFixed(2)} ${boostCalc.commissionPct.toFixed(1)}% commission).`,
         timeAgo: timestamp,
         category: 'investment',
         read: false,
@@ -3593,7 +3667,17 @@ export default function App() {
         const currentUsdt = Number(targetUserData?.usdtBalance ?? 0);
         const alreadyClaimedFirstBuy = Boolean(targetUserData?.firstBuyClaimed);
 
-        const tradingReward = Math.round(target.order.amount * 0.037 * 100) / 100;
+        const boostCalc = computeBoostedOrderCommission({
+          amountInr: target.order.amount,
+          welcomeOfferExpiresAt:
+            typeof targetUserData?.welcomeOfferExpiresAt === 'number'
+              ? targetUserData.welcomeOfferExpiresAt
+              : undefined,
+        });
+        const tradingReward = boostCalc.totalCommissionInr;
+        const rewardTitle = boostCalc.boostApplied
+          ? `${boostCalc.commissionPct.toFixed(1)}% Boosted Reward (${target.order.orderCode})`
+          : `${boostCalc.commissionPct.toFixed(1)}% Order Reward (${target.order.orderCode})`;
         const firstBuyBonus = alreadyClaimedFirstBuy ? 0 : NEWBIE_FIRST_ORDER_BONUS_INR;
         const totalBonusCredit = Math.round((tradingReward + firstBuyBonus) * 100) / 100;
 
@@ -3745,7 +3829,7 @@ export default function App() {
           batch.set(doc(db, 'users', target.userId, 'rewards', trdRewId), {
             id: trdRewId,
             userId: target.userId,
-            title: `3.7% Order Reward (${target.order.orderCode})`,
+            title: rewardTitle,
             category: 'Trading Reward',
             amountInr: tradingReward,
             timestamp: `Today · ${timestamp}`,
@@ -3756,7 +3840,7 @@ export default function App() {
             id: trdTxnId,
             userId: target.userId,
             referenceId: generateTxnRef(),
-            title: `3.7% Order Reward (${target.order.orderCode})`,
+            title: rewardTitle,
             subtitle: `Automated profit credit · UTR ${target.utr}`,
             type: 'returns',
             amount: tradingReward,
@@ -3855,7 +3939,7 @@ export default function App() {
           id: notifId,
           userId: target.userId,
           title: `Order Approved (${target.order.orderCode})`,
-          message: `UTR ${target.utr} verified automatically. Asset credited.`,
+          message: `UTR ${target.utr} verified automatically. +₹${tradingReward.toFixed(2)} (${boostCalc.commissionPct.toFixed(1)}%${boostCalc.boostApplied ? ' Boosted' : ''}) credited.`,
           timeAgo: timestamp,
           category: 'investment',
           read: false,
@@ -4052,7 +4136,12 @@ export default function App() {
     for (const [key, value] of Object.entries(updates)) {
       if (key === 'isPrimarySessionUser') continue;
       if (value === undefined) {
-        if (key === 'statusReason') {
+        if (
+          key === 'statusReason' ||
+          key === 'dailyWithdrawalCountLimit' ||
+          key === 'dailyWithdrawalAmountLimit' ||
+          key === 'withdrawalRuleNote'
+        ) {
           firestoreUpdates[key] = deleteField();
         }
       } else {
@@ -4547,27 +4636,35 @@ export default function App() {
     }
   };
 
-  const handleBindBot = async () => {
-    if (!firebaseUser || botBound) return;
+  const handleClaimDailyCheckIn = async () => {
+    if (!firebaseUser) return;
     const uid = firebaseUser.uid;
+    const evalRes = evaluateDailyCheckIn({
+      lastCheckInDate: user.dailyCheckInDate,
+      currentStreak: user.dailyCheckInStreak,
+    });
+    if (!evalRes.canClaimToday) return;
+
+    const ref = generateTxnRef();
     const timestamp = formatTimeNowLabel();
-    const rewId = makeDocId('rew-bot');
-    const txnId = makeDocId('txn-bot');
+    const rewId = makeDocId('rew-chk');
+    const txnId = makeDocId('txn-chk');
     const notifId = makeDocId('notif');
 
     try {
       const batch = writeBatch(db);
       batch.update(doc(db, 'users', uid), {
-        botBound: true,
-        walletBalanceInr: Math.round((walletBalance + 50) * 100) / 100,
+        walletBalanceInr: increment(evalRes.rewardInr),
+        dailyCheckInDate: evalRes.todayKey,
+        dailyCheckInStreak: evalRes.nextStreak,
         updatedAt: serverTimestamp(),
       });
       batch.set(doc(db, 'users', uid, 'rewards', rewId), {
         id: rewId,
         userId: uid,
-        title: 'BroPay Robot Binding Reward',
-        category: 'Bind Bot',
-        amountInr: 50,
+        title: `Daily Check-In Bonus (Day ${evalRes.nextStreak})`,
+        category: 'Daily Check-In',
+        amountInr: evalRes.rewardInr,
         timestamp: `Today · ${timestamp}`,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -4575,24 +4672,24 @@ export default function App() {
       batch.set(doc(db, 'users', uid, 'transactions', txnId), {
         id: txnId,
         userId: uid,
-        referenceId: generateTxnRef(),
-        title: 'BroPay Robot Bound',
-        subtitle: 'Bind Bot Platform Reward',
+        referenceId: ref,
+        title: `Daily Check-In · Day ${evalRes.nextStreak}`,
+        subtitle: 'BroPay Daily Streak Reward',
         type: 'returns',
-        amount: 50,
+        amount: evalRes.rewardInr,
         status: 'completed',
         timestamp,
         dateLabel: 'Today',
         paymentMethod: 'BroPay Rewards',
-        categoryTag: 'Bind Bot Bonus',
+        categoryTag: 'Daily Check-In',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
       batch.set(doc(db, 'users', uid, 'notifications', notifId), {
         id: notifId,
         userId: uid,
-        title: 'BroPay Robot Bound (+₹50)',
-        message: '₹50 Bind Bot Reward credited directly to your BroPay balance.',
+        title: `Daily Check-In Claimed (+₹${evalRes.rewardInr})`,
+        message: `Day ${evalRes.nextStreak} reward credited directly to your wallet balance.`,
         timeAgo: timestamp,
         category: 'promo',
         read: false,
@@ -4600,26 +4697,105 @@ export default function App() {
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
+
+      setStatusResult({
+        success: true,
+        status: 'success',
+        actionType: 'deposit',
+        title: 'Daily Check-In Claimed',
+        subtitle: `Day ${evalRes.nextStreak} streak cash credited`,
+        amount: evalRes.rewardInr,
+        referenceId: ref,
+        timestamp,
+        paymentMethod: 'BroPay Daily Rewards',
+      });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
     }
   };
 
-  const handleJoinChannel = async () => {
-    if (!firebaseUser || channelJoined) return;
+  const handleClaimOrderMilestone = async (targetCount: number) => {
+    if (!firebaseUser) return;
     const uid = firebaseUser.uid;
+    const milestone = ORDER_MILESTONES.find((m) => m.count === targetCount);
+    if (!milestone) return;
+
+    const milestoneEval = evaluateOrderMilestones({
+      todayCompletedOrders: todayOrderCounts.buySuccess,
+      claimedDate: user.claimedOrderMilestonesDate,
+      claimedCount: user.claimedOrderMilestonesCount,
+    });
+    const isClaimable = milestoneEval.claimableMilestones.some(
+      (m) => m.count === targetCount
+    );
+    if (!isClaimable) return;
+
+    const ref = generateTxnRef();
+    const timestamp = formatTimeNowLabel();
+    const rewId = makeDocId('rew-mil');
+    const txnId = makeDocId('txn-mil');
+    const notifId = makeDocId('notif');
+
     try {
-      await updateDoc(doc(db, 'users', uid), {
-        channelJoined: true,
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'users', uid), {
+        walletBalanceInr: increment(milestone.bonusInr),
+        claimedOrderMilestonesDate: milestoneEval.todayKey,
+        claimedOrderMilestonesCount: targetCount,
         updatedAt: serverTimestamp(),
       });
-      await addNotification(
-        'Joined BroPay Official Channel',
-        'Live market alerts, USDT rate drops, and payout notices enabled.',
-        'promo'
-      );
+      batch.set(doc(db, 'users', uid, 'rewards', rewId), {
+        id: rewId,
+        userId: uid,
+        title: `${milestone.label} Milestone Bonus`,
+        category: 'Order Milestone',
+        amountInr: milestone.bonusInr,
+        timestamp: `Today · ${timestamp}`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'users', uid, 'transactions', txnId), {
+        id: txnId,
+        userId: uid,
+        referenceId: ref,
+        title: `${milestone.label} Bonus`,
+        subtitle: `Completed ${targetCount} orders today`,
+        type: 'returns',
+        amount: milestone.bonusInr,
+        status: 'completed',
+        timestamp,
+        dateLabel: 'Today',
+        paymentMethod: 'BroPay Rewards',
+        categoryTag: 'Order Milestone',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'users', uid, 'notifications', notifId), {
+        id: notifId,
+        userId: uid,
+        title: `Milestone Bonus +₹${milestone.bonusInr} Credited`,
+        message: `Completed ${milestone.label} today! +₹${milestone.bonusInr} added to your wallet.`,
+        timeAgo: timestamp,
+        category: 'promo',
+        read: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+
+      setStatusResult({
+        success: true,
+        status: 'success',
+        actionType: 'deposit',
+        title: `${milestone.label} Unlocked`,
+        subtitle: `Completed ${targetCount} orders today`,
+        amount: milestone.bonusInr,
+        referenceId: ref,
+        timestamp,
+        paymentMethod: 'BroPay Milestone Rewards',
+      });
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
     }
   };
 
@@ -4893,15 +5069,6 @@ export default function App() {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setExpoGuideOpen(true)}
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-700 hover:text-amber-700 flex items-center gap-2.5 transition-colors"
-          >
-            <Smartphone className="w-4 h-4 text-amber-600" />
-            <span>Expo Source &amp; APK</span>
-          </button>
-
           <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center gap-3">
             {user.photoURL ? (
               <img
@@ -4980,15 +5147,6 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setExpoGuideOpen(true)}
-              aria-label="Open Expo source and APK build guide"
-              className="lg:hidden min-h-[40px] min-w-[40px] rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-center text-amber-600"
-            >
-              <Smartphone className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
               onClick={() => setNotificationsOpen(true)}
               aria-label={`Open notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
               className="relative min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 flex items-center justify-center gap-1.5 text-neutral-700 hover:text-amber-700 transition-colors"
@@ -5003,7 +5161,8 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-6 py-4 pb-20 lg:pb-8">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 pb-24 lg:pb-10">
+          <PullToRefresh onRefresh={() => runAppUpdateCheck({ forceRefresh: true })}>
           <AppUpdateBanner
             updateInfo={appUpdateInfo}
             dismissed={updateBannerDismissed}
@@ -5095,14 +5254,11 @@ export default function App() {
               withdrawalRequests={adminWithdrawals.filter(
                 (w) => w.userId === firebaseUser.uid
               )}
-              dailyCountLimit={
-                user.dailyWithdrawalCountLimit ?? DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT
-              }
+              dailyCountLimit={user.dailyWithdrawalCountLimit}
               todayCountUsed={todayWithdrawalUsage.count}
-              dailyAmountLimit={
-                user.dailyWithdrawalAmountLimit ?? DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT
-              }
+              dailyAmountLimit={user.dailyWithdrawalAmountLimit}
               todayAmountUsed={todayWithdrawalUsage.amountInr}
+              withdrawalRuleNote={user.withdrawalRuleNote}
               onBack={() => setWithdrawalViewOpen(false)}
               onAddPaymentMethod={() => setWalletModalKind('add-method')}
               onSetPrimaryMethod={(methodId) => {
@@ -5143,9 +5299,13 @@ export default function App() {
                   portfolioSummary={portfolioSummary}
                   recentTransactions={transactions}
                   firstBuyClaimed={firstBuyClaimed}
-                  botBound={botBound}
+                  onClaimDailyCheckIn={() => {
+                    void handleClaimDailyCheckIn();
+                  }}
+                  onClaimOrderMilestone={(targetCount) => {
+                    void handleClaimOrderMilestone(targetCount);
+                  }}
                   onOpenSellRewards={() => setSellRewardsOpen(true)}
-                  onOpenServiceModal={() => setServiceModalOpen(true)}
                   onNavigateTab={handleNavigateTab}
                   onOpenWalletAction={handleOpenWalletAction}
                   onSelectTransaction={(txn) => setSelectedTransaction(txn)}
@@ -5161,6 +5321,8 @@ export default function App() {
                   walletBalance={walletBalance}
                   usdtBalance={usdtBalance}
                   firstBuyClaimed={firstBuyClaimed}
+                  welcomeOfferExpiresAt={user.welcomeOfferExpiresAt}
+                  todayCompletedOrders={todayOrderCounts.buySuccess}
                   upiPool={upiPool}
                   orderFeedConfig={orderFeedConfig}
                   accountStatus={primaryAdminUser?.accountStatus ?? 'active'}
@@ -5240,7 +5402,6 @@ export default function App() {
                   onOpenAdminPanel={() => {
                     if (isAdmin) setIsAdminView(true);
                   }}
-                  onOpenExpoGuide={() => setExpoGuideOpen(true)}
                   onOpenHistory={() => setHistoryViewOpen(true)}
                   onSelectTransaction={(txn) => setSelectedTransaction(txn)}
                   onLogout={() => {
@@ -5250,6 +5411,7 @@ export default function App() {
               )}
             </>
           )}
+          </PullToRefresh>
         </main>
       </div>
 
@@ -5352,10 +5514,6 @@ export default function App() {
         />
       )}
 
-      {expoGuideOpen && (
-        <ExpoBlueprintModal onClose={() => setExpoGuideOpen(false)} />
-      )}
-
       {sellRewardsOpen && (
         <SellRewardsModal
           gpayTodaySoldInr={0}
@@ -5375,14 +5533,6 @@ export default function App() {
 
       {serviceModalOpen && (
         <ServiceBotModal
-          botBound={botBound}
-          channelJoined={channelJoined}
-          onBindBot={() => {
-            void handleBindBot();
-          }}
-          onJoinChannel={() => {
-            void handleJoinChannel();
-          }}
           onContactSupport={(topic) => {
             void handleContactSupport(topic);
           }}
@@ -5403,6 +5553,7 @@ export default function App() {
           <CompleteProfileModal
             userName={user.name}
             userEmail={user.email}
+            initialReferralCode={pendingReferralCode || undefined}
             onVerifyReferralCode={handleVerifyReferralCode}
             onSubmit={handleCompleteProfile}
             onLogout={() => {
@@ -5410,6 +5561,8 @@ export default function App() {
             }}
           />
         )}
+
+      {!isAdminView && <FloatingTelegramSupport />}
     </div>
   );
 }

@@ -18,8 +18,7 @@ import {
 } from '../components/BroPayStatusIcons';
 import {
   checkWithdrawalEligibility,
-  DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
-  DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
+  hasCustomWithdrawalConstraints,
 } from '../utils/withdrawal';
 
 interface WithdrawalScreenProps {
@@ -33,6 +32,7 @@ interface WithdrawalScreenProps {
   todayCountUsed?: number;
   dailyAmountLimit?: number;
   todayAmountUsed?: number;
+  withdrawalRuleNote?: string;
   onBack: () => void;
   onAddPaymentMethod: () => void;
   onSetPrimaryMethod: (methodId: string) => void;
@@ -50,10 +50,11 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
   walletFrozen,
   paymentMethods,
   withdrawalRequests,
-  dailyCountLimit = DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT,
+  dailyCountLimit,
   todayCountUsed = 0,
-  dailyAmountLimit = DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT,
+  dailyAmountLimit,
   todayAmountUsed = 0,
+  withdrawalRuleNote,
   onBack,
   onAddPaymentMethod,
   onSetPrimaryMethod,
@@ -217,13 +218,54 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
               {formatCurrency(walletBalance, maskBalances)}
             </p>
           </div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl shrink-0 whitespace-nowrap">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl shrink-0 whitespace-nowrap">
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
             <span>
-              {todayCountUsed}/{dailyCountLimit} payouts · ₹{todayAmountUsed.toLocaleString('en-IN')}/₹{dailyAmountLimit.toLocaleString('en-IN')}
+              {hasCustomWithdrawalConstraints({
+                dailyCountLimit,
+                dailyAmountLimit,
+                withdrawalRuleNote,
+              })
+                ? [
+                    dailyCountLimit && dailyCountLimit > 0
+                      ? `${todayCountUsed}/${dailyCountLimit} today`
+                      : null,
+                    dailyAmountLimit && dailyAmountLimit > 0
+                      ? `₹${todayAmountUsed.toLocaleString('en-IN')}/₹${dailyAmountLimit.toLocaleString('en-IN')}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'Custom Payout Rules'
+                : 'Unlimited · Zero Fee'}
             </span>
           </div>
         </div>
+
+        {hasCustomWithdrawalConstraints({
+          dailyCountLimit,
+          dailyAmountLimit,
+          withdrawalRuleNote,
+        }) && (
+          <div
+            data-testid="withdrawal-admin-rules-banner"
+            className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1"
+          >
+            <p className="font-bold">Admin Withdrawal Rules Active</p>
+            <p className="leading-relaxed">
+              {[
+                dailyCountLimit && dailyCountLimit > 0
+                  ? `Daily Payout Limit: ${todayCountUsed}/${dailyCountLimit} used today`
+                  : null,
+                dailyAmountLimit && dailyAmountLimit > 0
+                  ? `Daily Volume Limit: ₹${todayAmountUsed.toLocaleString('en-IN')} / ₹${dailyAmountLimit.toLocaleString('en-IN')}`
+                  : null,
+                withdrawalRuleNote?.trim() || null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2.5 border-t border-neutral-200 text-xs">
           <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 min-w-0">

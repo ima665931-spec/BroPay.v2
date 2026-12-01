@@ -70,7 +70,10 @@ service cloud.firestore {
         'locationLabel', 'ispName', 'deviceInfo', 'lastActive', 'joinedDate',
         'riskTier', 'firstBuyClaimed', 'botBound', 'channelJoined',
         'redeemedPoints', 'lastP2pRef', 'dailyWithdrawalCountLimit',
-        'dailyWithdrawalAmountLimit', 'referredByUserId', 'referredByCode',
+        'dailyWithdrawalAmountLimit', 'withdrawalRuleNote',
+        'welcomeOfferExpiresAt', 'dailyCheckInDate', 'dailyCheckInStreak',
+        'claimedOrderMilestonesDate', 'claimedOrderMilestonesCount',
+        'referredByUserId', 'referredByCode',
         'referralFirstOrderRewarded', 'lastReferralRef', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.id) &&
@@ -102,6 +105,12 @@ service cloud.firestore {
       (!('lastP2pRef' in data) || isValidId(data.lastP2pRef)) &&
       (!('dailyWithdrawalCountLimit' in data) || (data.dailyWithdrawalCountLimit is number && data.dailyWithdrawalCountLimit >= 0 && data.dailyWithdrawalCountLimit <= 500)) &&
       (!('dailyWithdrawalAmountLimit' in data) || (data.dailyWithdrawalAmountLimit is number && data.dailyWithdrawalAmountLimit >= 0 && data.dailyWithdrawalAmountLimit <= 10000000)) &&
+      (!('withdrawalRuleNote' in data) || isBoundedStr(data.withdrawalRuleNote, 300)) &&
+      (!('welcomeOfferExpiresAt' in data) || (data.welcomeOfferExpiresAt is number && data.welcomeOfferExpiresAt >= 0 && data.welcomeOfferExpiresAt <= 4102444800000)) &&
+      (!('dailyCheckInDate' in data) || isBoundedStr(data.dailyCheckInDate, 20)) &&
+      (!('dailyCheckInStreak' in data) || (data.dailyCheckInStreak is number && data.dailyCheckInStreak >= 0 && data.dailyCheckInStreak <= 3650)) &&
+      (!('claimedOrderMilestonesDate' in data) || isBoundedStr(data.claimedOrderMilestonesDate, 20)) &&
+      (!('claimedOrderMilestonesCount' in data) || (data.claimedOrderMilestonesCount is number && data.claimedOrderMilestonesCount >= 0 && data.claimedOrderMilestonesCount <= 100)) &&
       (!('referredByUserId' in data) || isValidId(data.referredByUserId)) &&
       (!('referredByCode' in data) || isBoundedStr(data.referredByCode, 40)) &&
       (!('referralFirstOrderRewarded' in data) || data.referralFirstOrderRewarded is bool) &&
@@ -284,7 +293,7 @@ service cloud.firestore {
       isValidId(data.id) && data.id == rewardId &&
       isValidId(data.userId) && data.userId == userId &&
       isNonEmptyStr(data.title, 160) &&
-      data.category in ['First Buy', 'Bind Bot', 'Trading Reward', 'Sell Reward', 'Team Reward', 'Referral Bonus'] &&
+      data.category in ['First Buy', 'Daily Check-In', 'Order Milestone', 'Bind Bot', 'Trading Reward', 'Sell Reward', 'Team Reward', 'Referral Bonus'] &&
       data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 1000000 &&
       isBoundedStr(data.timestamp, 64) &&
       data.createdAt is timestamp &&
@@ -300,7 +309,8 @@ service cloud.firestore {
         ]) &&
         orderMap.keys().hasOnly([
           'id', 'orderCode', 'orderType', 'planId', 'planName', 'shortName',
-          'category', 'side', 'amount', 'platformFeeInr', 'totalPayableInr',
+          'category', 'side', 'amount', 'platformFeeInr', 'pointDiscountInr',
+          'commissionInr', 'totalPayableInr',
           'usdtQty', 'usdtMarketRateInr', 'usdtBuyRateInr', 'roiPct',
           'traderHandle', 'ageSeconds'
         ]) &&
@@ -314,6 +324,8 @@ service cloud.firestore {
         orderMap.side in ['BUY', 'SELL', 'SIP'] &&
         orderMap.amount is number && orderMap.amount > 0 && orderMap.amount <= 10000000 &&
         orderMap.platformFeeInr is number && orderMap.platformFeeInr >= 0 && orderMap.platformFeeInr <= 1000000 &&
+        (!('pointDiscountInr' in orderMap) || (orderMap.pointDiscountInr is number && orderMap.pointDiscountInr >= 0 && orderMap.pointDiscountInr <= 100000)) &&
+        (!('commissionInr' in orderMap) || (orderMap.commissionInr is number && orderMap.commissionInr >= 0 && orderMap.commissionInr <= 1000000)) &&
         orderMap.totalPayableInr is number && orderMap.totalPayableInr > 0 && orderMap.totalPayableInr <= 11000000 &&
         orderMap.roiPct is number && orderMap.roiPct >= 0 && orderMap.roiPct <= 1000 &&
         isNonEmptyStr(orderMap.traderHandle, 80) &&
@@ -384,7 +396,7 @@ service cloud.firestore {
       isBoundedStr(data.userPhone, 32) &&
       isBoundedStr(data.userIp, 64) &&
       isBoundedStr(data.userLocation, 160) &&
-      data.amount is number && data.amount > 0 && data.amount <= 100000 &&
+      data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
       isValidId(data.paymentMethodId) &&
       data.methodKind in ['upi', 'bank', 'card'] &&
       isNonEmptyStr(data.methodLabel, 80) &&
@@ -571,14 +583,19 @@ service cloud.firestore {
             incoming().walletFrozen == existing().walletFrozen &&
             incoming().riskTier == existing().riskTier &&
             (
-              // Action: Update own profile & session network metadata (and one-time referral code attribution)
+              // Action: Update own profile & session network metadata (and one-time referral code / welcome boost)
               (
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'name', 'initials', 'phone', 'upiId', 'photoURL',
                   'ipAddress', 'locationLabel', 'ispName', 'deviceInfo',
-                  'lastActive', 'referredByUserId', 'referredByCode',
+                  'lastActive', 'welcomeOfferExpiresAt',
+                  'referredByUserId', 'referredByCode',
                   'referralFirstOrderRewarded', 'updatedAt'
                 ]) &&
+                (
+                  !('welcomeOfferExpiresAt' in incoming().diff(existing()).affectedKeys()) ||
+                  !('welcomeOfferExpiresAt' in existing())
+                ) &&
                 (
                   (!('referredByUserId' in incoming().diff(existing()).affectedKeys()) &&
                    !('referredByCode' in incoming().diff(existing()).affectedKeys()) &&
@@ -588,14 +605,25 @@ service cloud.firestore {
                    incoming().referredByUserId != userId)
                 )
               ) ||
-              // Action: Self-service wallet/trade/withdrawal execution when wallet is not frozen
+              // Action: Self-service wallet/trade/withdrawal/daily reward execution when wallet is not frozen
               (
                 existing().walletFrozen == false &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'walletBalanceInr', 'usdtBalance', 'firstBuyClaimed',
                   'botBound', 'channelJoined', 'redeemedPoints',
+                  'welcomeOfferExpiresAt', 'dailyCheckInDate', 'dailyCheckInStreak',
+                  'claimedOrderMilestonesDate', 'claimedOrderMilestonesCount',
                   'referralFirstOrderRewarded', 'updatedAt'
-                ])
+                ]) &&
+                (
+                  !('welcomeOfferExpiresAt' in incoming().diff(existing()).affectedKeys()) ||
+                  !('welcomeOfferExpiresAt' in existing())
+                ) &&
+                (
+                  !('dailyCheckInDate' in incoming().diff(existing()).affectedKeys()) ||
+                  !('dailyCheckInDate' in existing()) ||
+                  incoming().dailyCheckInDate != existing().dailyCheckInDate
+                )
               )
             )
           ) ||
@@ -886,7 +914,9 @@ service cloud.firestore {
               isOwner(userId) &&
               isUnfrozenActiveUser(userId) &&
               (incoming().category != 'First Buy' || incoming().amountInr == 30) &&
-              (incoming().category != 'Bind Bot' || incoming().amountInr == 50)
+              (incoming().category != 'Bind Bot' || incoming().amountInr == 50) &&
+              (incoming().category != 'Daily Check-In' || (incoming().amountInr >= 2 && incoming().amountInr <= 10)) &&
+              (incoming().category != 'Order Milestone' || (incoming().amountInr >= 10 && incoming().amountInr <= 200))
             ) ||
             (
               isVerifiedUser() &&

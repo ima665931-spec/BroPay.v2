@@ -251,7 +251,8 @@ export function validateCheckoutSubmission(params: {
 export function buildInstrumentDetails(
   order: LiveOrder,
   selectedUpiApp: string,
-  pointDiscountEnabled?: boolean
+  pointDiscountEnabled?: boolean,
+  commissionPctOverride?: number
 ): OrderInstrumentDetails {
   const isUsdt = order.orderType === 'USDT';
   const codeDigits = order.orderCode.replace(/\D/g, '') || '4091';
@@ -260,9 +261,12 @@ export function buildInstrumentDetails(
     pointDiscountEnabled: usePointDiscount,
     seedKey: order.orderCode || order.id,
   });
+  const effectivePct = commissionPctOverride ?? ORDER_COMMISSION_PCT;
   const commissionInr =
-    order.commissionInr ??
-    Math.round(order.amount * (ORDER_COMMISSION_PCT / 100) * 100) / 100;
+    commissionPctOverride !== undefined
+      ? Math.round(order.amount * (effectivePct / 100) * 100) / 100
+      : order.commissionInr ??
+        Math.round(order.amount * (ORDER_COMMISSION_PCT / 100) * 100) / 100;
   const pointDiscountInr =
     pointDiscountEnabled === undefined
       ? order.pointDiscountInr ?? 0

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   LogOut,
@@ -9,11 +9,12 @@ import {
 } from 'lucide-react';
 import { BroPayLogo } from './BroPayLogo';
 import { extractIndianMobile10, formatIndianMobile } from '../utils/admin';
-import { normalizeReferralCodeInput } from '../utils/referrals';
+import { getPendingReferralCode, normalizeReferralCodeInput } from '../utils/referrals';
 
 interface CompleteProfileModalProps {
   userName: string;
   userEmail: string;
+  initialReferralCode?: string;
   onVerifyReferralCode?: (
     code: string
   ) => Promise<{ valid: boolean; referrerName?: string; message: string }>;
@@ -27,12 +28,15 @@ interface CompleteProfileModalProps {
 export const CompleteProfileModal: React.FC<CompleteProfileModalProps> = ({
   userName,
   userEmail,
+  initialReferralCode,
   onVerifyReferralCode,
   onSubmit,
   onLogout,
 }) => {
   const [phoneDigits, setPhoneDigits] = useState('');
-  const [referralCode, setReferralCode] = useState('');
+  const [referralCode, setReferralCode] = useState(() =>
+    normalizeReferralCodeInput(initialReferralCode || getPendingReferralCode() || '')
+  );
   const [checkingRef, setCheckingRef] = useState(false);
   const [refCheckResult, setRefCheckResult] = useState<{
     valid: boolean;
@@ -43,6 +47,30 @@ export const CompleteProfileModal: React.FC<CompleteProfileModalProps> = ({
 
   const cleanPhone10 = extractIndianMobile10(phoneDigits);
   const cleanCode = normalizeReferralCodeInput(referralCode);
+
+  useEffect(() => {
+    const tracked = normalizeReferralCodeInput(initialReferralCode || getPendingReferralCode() || '');
+    if (tracked && !referralCode) {
+      setReferralCode(tracked);
+    }
+    if (!tracked || !onVerifyReferralCode) return;
+    let active = true;
+    setCheckingRef(true);
+    onVerifyReferralCode(tracked)
+      .then((res) => {
+        if (!active) return;
+        setRefCheckResult({ valid: res.valid, message: res.message });
+      })
+      .catch(() => {
+        // ignore automatic prefill check error
+      })
+      .finally(() => {
+        if (active) setCheckingRef(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialReferralCode]);
 
   const handleCheckReferral = async () => {
     if (!cleanCode) {

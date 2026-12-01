@@ -22,6 +22,7 @@ import {
   NEWBIE_FIRST_ORDER_BONUS_INR,
   REFERRAL_BUY_COMMISSION_RATE,
   REFERRAL_FIRST_ORDER_FLAT_INR,
+  buildReferralLink,
   buildReferralShareText,
   computeReferralSummary,
   validateFriendInviteInput,
@@ -101,6 +102,7 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
@@ -143,15 +145,18 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
     return [...topTwo, youEntry];
   }, [referredCount, sortedLeaderboard]);
 
+  const referralLink = useMemo(
+    () => buildReferralLink(referralCode),
+    [referralCode]
+  );
+
   const shareText = useMemo(
     () => buildReferralShareText(referralCode, user.name),
     [referralCode, user.name]
   );
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
-  const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(
-    typeof window !== 'undefined' ? window.location.origin : 'https://bropay.app'
-  )}&text=${encodeURIComponent(shareText)}`;
+  const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(referralLink)}&text=${encodeURIComponent(shareText)}`;
 
   const handleCopyCode = async () => {
     try {
@@ -164,21 +169,33 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
     window.setTimeout(() => setCopied(false), 1800);
   };
 
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard?.writeText(referralLink);
+    } catch {
+      // Clipboard fallback ignored
+    }
+    setCopiedLink(true);
+    setFeedbackMsg(`Referral invite link copied! Auto-fills code ${referralCode} when friends sign up.`);
+    window.setTimeout(() => setCopiedLink(false), 1800);
+  };
+
   const handleShareInvite = async () => {
     try {
       if (navigator.share) {
         await navigator.share({
           title: 'Join BroPay & Earn Rewards',
           text: shareText,
+          url: referralLink,
         });
-        setFeedbackMsg('Referral invite shared successfully.');
+        setFeedbackMsg('Referral invite link & code shared successfully.');
         return;
       }
       await navigator.clipboard?.writeText(shareText);
     } catch {
       // User dismissed or clipboard fallback
     }
-    setFeedbackMsg(`Share message with code ${referralCode} copied to clipboard.`);
+    setFeedbackMsg(`Invite message with link & code ${referralCode} copied to clipboard.`);
   };
 
   const handleInstagramShare = async () => {
@@ -187,7 +204,7 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
     } catch {
       // ignore
     }
-    setFeedbackMsg('Invite text copied! Paste it in your Instagram DM or Story.');
+    setFeedbackMsg(`Copied link + code ${referralCode}! Paste directly in Instagram DM or Story.`);
   };
 
   const handleInviteSubmit = (e: React.FormEvent) => {
@@ -284,43 +301,76 @@ export const TeamScreen: React.FC<TeamScreenProps> = ({
           </div>
         </section>
 
-        {/* Card 1: Your Referral Code + Share Now */}
+        {/* Card 1: Tracked Referral Link + Your Referral Code + Share Now */}
         <section
-          aria-label="Your Referral Code"
-          className="mx-4 sm:mx-6 mt-3 p-3.5 rounded-2xl bg-white border border-amber-300/80 shadow-xs"
+          aria-label="Your Referral Link and Code"
+          className="mx-4 sm:mx-6 mt-3.5 p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs space-y-3"
         >
-          <p className="text-xs font-bold text-neutral-950 mb-2">
-            Your Referral Code
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            <div className="flex-1 min-h-[42px] px-3.5 rounded-xl border-2 border-dashed border-amber-400 bg-amber-50/60 flex items-center justify-between gap-2.5">
-              <span
-                data-testid="referral-code-value"
-                className="font-mono text-sm sm:text-base font-extrabold tracking-wider text-neutral-950"
-              >
-                {referralCode}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-neutral-950">
+                Your Auto-Track Referral Link
+              </p>
+              <span className="text-xs font-semibold text-emerald-700">
+                Auto-fills code on signup
               </span>
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                aria-label="Copy referral code"
-                data-testid="copy-referral-code-btn"
-                className="min-h-[34px] min-w-[34px] rounded-lg hover:bg-amber-100 text-amber-700 flex items-center justify-center transition-colors"
-              >
-                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleShareInvite}
-              data-testid="share-now-btn"
-              className="min-h-[42px] px-5 rounded-xl bg-gradient-to-r from-[#FFD600] via-[#FFC107] to-orange-400 hover:from-[#FFC107] hover:to-orange-500 text-[#0A0A0A] font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-xs transition-all whitespace-nowrap shrink-0"
-            >
-              <Share2 className="w-4 h-4" />
-              <span>Share Now</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 min-h-[42px] px-3 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between gap-2 min-w-0">
+                <span
+                  data-testid="referral-link-value"
+                  className="font-mono text-xs font-semibold text-neutral-800 truncate min-w-0"
+                >
+                  {referralLink}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  aria-label="Copy referral link"
+                  data-testid="copy-referral-link-btn"
+                  className="min-h-[32px] px-2.5 rounded-lg bg-white border border-neutral-200 hover:border-amber-400 text-xs font-bold text-amber-700 inline-flex items-center gap-1 shrink-0"
+                >
+                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedLink ? 'Copied' : 'Copy Link'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-xs font-bold text-neutral-950">
+              Your Referral Code
+            </p>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <div className="flex-1 min-h-[44px] px-3.5 rounded-xl border-2 border-dashed border-amber-400 bg-amber-50/60 flex items-center justify-between gap-2.5">
+                <span
+                  data-testid="referral-code-value"
+                  className="font-mono text-sm sm:text-base font-extrabold tracking-wider text-neutral-950"
+                >
+                  {referralCode}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  aria-label="Copy referral code"
+                  data-testid="copy-referral-code-btn"
+                  className="min-h-[34px] min-w-[34px] rounded-lg hover:bg-amber-100 text-amber-700 flex items-center justify-center transition-colors"
+                >
+                  {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleShareInvite}
+                data-testid="share-now-btn"
+                className="min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-[#FFD600] via-[#FFC107] to-orange-400 hover:from-[#FFC107] hover:to-orange-500 text-[#0A0A0A] font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-xs transition-all whitespace-nowrap shrink-0"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Share Link &amp; Code</span>
+              </button>
+            </div>
           </div>
         </section>
 

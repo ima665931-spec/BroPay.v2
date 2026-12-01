@@ -32,7 +32,7 @@ export function verifyFallbackPin(
   if (trimmed !== expectedPin) {
     return {
       valid: false,
-      error: 'Incorrect backup PIN. Try 1234 or verify with biometrics.',
+      error: 'Incorrect backup PIN. Please try again or verify with biometrics.',
     };
   }
   return { valid: true };

@@ -32,6 +32,12 @@ export interface UserProfile {
   authProvider: 'Google';
   dailyWithdrawalCountLimit?: number;
   dailyWithdrawalAmountLimit?: number;
+  withdrawalRuleNote?: string;
+  welcomeOfferExpiresAt?: number;
+  dailyCheckInDate?: string;
+  dailyCheckInStreak?: number;
+  claimedOrderMilestonesDate?: string;
+  claimedOrderMilestonesCount?: number;
   referredByCode?: string;
   referredByUserId?: string;
   referralFirstOrderRewarded?: boolean;

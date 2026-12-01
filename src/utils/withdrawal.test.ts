@@ -4,28 +4,37 @@ import {
   checkWithdrawalEligibility,
   computeMultipleOfTenAmount,
   computeTodayWithdrawalUsage,
+  hasCustomWithdrawalConstraints,
 } from './withdrawal';
 
-test('computeMultipleOfTenAmount floors wallet balance to nearest multiple of 10', () => {
+test('computeMultipleOfTenAmount floors wallet balance to nearest multiple of 10 without artificial 1L cap', () => {
   assert.equal(computeMultipleOfTenAmount(569), 560);
   assert.equal(computeMultipleOfTenAmount(5050), 5050);
   assert.equal(computeMultipleOfTenAmount(109.99), 100);
   assert.equal(computeMultipleOfTenAmount(9), 0);
-  assert.equal(computeMultipleOfTenAmount(150000), 100000);
+  assert.equal(computeMultipleOfTenAmount(150000), 150000);
 });
 
-test('checkWithdrawalEligibility passes for eligible balance and computes remaining INR', () => {
+test('checkWithdrawalEligibility allows unlimited counts and amounts when no admin limit is configured', () => {
   const res = checkWithdrawalEligibility({
-    walletBalance: 569,
+    walletBalance: 250569,
     accountStatus: 'active',
     walletFrozen: false,
     hasPrimaryMethod: true,
     hasPendingWithdrawal: false,
+    todayCountUsed: 12,
+    todayAmountUsed: 500000,
   });
 
   assert.equal(res.eligible, true);
-  assert.equal(res.withdrawAmount, 560);
+  assert.equal(res.withdrawAmount, 250560);
   assert.equal(res.remainingBalance, 9);
+  assert.equal(hasCustomWithdrawalConstraints({}), false);
+  assert.equal(hasCustomWithdrawalConstraints({ dailyCountLimit: 3 }), true);
+  assert.equal(
+    hasCustomWithdrawalConstraints({ withdrawalRuleNote: 'Min 24h hold on first payout' }),
+    true
+  );
 });
 
 test('checkWithdrawalEligibility rejects insufficient, frozen, or active pending requests with clear reasons', () => {

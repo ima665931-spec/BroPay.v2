@@ -79,4 +79,9 @@ test('Dirty Dozen security invariants are enforced by firestore.rules', () => {
 
   // 9. Dirty Dozen #12 list queries enforce resource.data.userId == request.auth.uid for non-admins
   assert.ok(rulesText.includes('allow list: if isAdmin() || (isVerifiedUser() && resource.data.userId == request.auth.uid);'));
+
+  // 10. Daily Check-In (₹2-₹10) and Order Milestone (₹10-₹200) caps + one-time welcome boost timer lock
+  assert.ok(rulesText.includes("incoming().category != 'Daily Check-In' || (incoming().amountInr >= 2 && incoming().amountInr <= 10)"));
+  assert.ok(rulesText.includes("incoming().category != 'Order Milestone' || (incoming().amountInr >= 10 && incoming().amountInr <= 200)"));
+  assert.ok(rulesText.includes("!('welcomeOfferExpiresAt' in existing())"));
 });

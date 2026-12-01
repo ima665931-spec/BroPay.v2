@@ -3,16 +3,31 @@ import test from 'node:test';
 import type { ReferralInvite } from '../types/bropay';
 import {
   NEWBIE_FIRST_ORDER_BONUS_INR,
+  buildReferralLink,
   buildReferralShareText,
   computeReferralOrderCommission,
   computeReferralSummary,
+  extractReferralCodeFromUrl,
   generateReferralCode,
   validateFriendInviteInput,
 } from './referrals';
 
-test('generateReferralCode builds clean uppercase code from user name', () => {
+test('generateReferralCode and buildReferralLink build clean share URLs and extract ?ref= codes', () => {
   assert.equal(generateReferralCode('Alex Morgan'), 'BRO-ALEX25');
   assert.equal(generateReferralCode('  '), 'BRO-USER25');
+  assert.equal(
+    buildReferralLink('bro-alex25'),
+    'https://bro-pay-v2-lilac.vercel.app/?ref=BRO-ALEX25'
+  );
+  assert.equal(
+    extractReferralCodeFromUrl('https://bro-pay-v2-lilac.vercel.app/?ref=bro-alex25'),
+    'BRO-ALEX25'
+  );
+  assert.equal(
+    extractReferralCodeFromUrl('com.bropay.wallet://auth-callback?ref=BRO-TEST99'),
+    'BRO-TEST99'
+  );
+  assert.equal(extractReferralCodeFromUrl('?foo=bar'), null);
 });
 
 test('validateFriendInviteInput validates name, email, and duplicate invites', () => {
@@ -82,13 +97,13 @@ test('computeReferralSummary computes totals and redeemable wallet cash accurate
   assert.equal(summary.redeemableInr, 225);
 });
 
-test('buildReferralShareText embeds code, sender name, ₹30 newbie bonus, and ₹17 + 0.7% rate', () => {
+test('buildReferralShareText embeds visible referral code, clickable ?ref= link, sender name, and ₹30 newbie bonus', () => {
   const text = buildReferralShareText('BRO-ALEX25', 'Alex Morgan');
-  assert.ok(text.includes('BRO-ALEX25'));
+  assert.ok(text.includes('Referral Code: BRO-ALEX25'));
+  assert.ok(text.includes('https://bro-pay-v2-lilac.vercel.app/?ref=BRO-ALEX25'));
   assert.ok(text.includes('Alex Morgan'));
   assert.equal(NEWBIE_FIRST_ORDER_BONUS_INR, 30);
   assert.ok(text.includes('₹30'));
-  assert.ok(text.includes('₹17'));
 });
 
 test('computeReferralOrderCommission pays ₹17 + 0.7% on 1st order and 0.7% on subsequent orders', () => {

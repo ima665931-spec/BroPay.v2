@@ -15,6 +15,7 @@ import {
 import { formatCurrency } from '../utils/finance';
 import type { LiveOrder } from '../utils/orders';
 import { ORDER_COMMISSION_PCT } from '../utils/orders';
+import { computeBoostedOrderCommission } from '../utils/rewardsPromo';
 import {
   UPI_APPS,
   UPI_POOL,
@@ -44,6 +45,7 @@ interface OrderBuyCheckoutModalProps {
   order: LiveOrder;
   upiPool?: PoolUpiAccount[];
   pointDiscountEnabled?: boolean;
+  welcomeOfferExpiresAt?: number;
   onClose: () => void;
   onCompleteOrder: (payload: CaughtOrderCompletionPayload) => void;
 }
@@ -52,6 +54,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
   order,
   upiPool,
   pointDiscountEnabled,
+  welcomeOfferExpiresAt,
   onClose,
   onCompleteOrder,
 }) => {
@@ -71,9 +74,26 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
     [order.orderCode, upiPool]
   );
 
+  const boostQuote = useMemo(
+    () =>
+      computeBoostedOrderCommission({
+        amountInr: order.amount,
+        welcomeOfferExpiresAt,
+      }),
+    [order.amount, welcomeOfferExpiresAt]
+  );
+
+  const effectiveCommissionPct = boostQuote.commissionPct;
+
   const instrumentDetails = useMemo(
-    () => buildInstrumentDetails(order, selectedUpi.name, pointDiscountEnabled),
-    [order, selectedUpi.name, pointDiscountEnabled]
+    () =>
+      buildInstrumentDetails(
+        order,
+        selectedUpi.name,
+        pointDiscountEnabled,
+        effectiveCommissionPct
+      ),
+    [order, selectedUpi.name, pointDiscountEnabled, effectiveCommissionPct]
   );
 
   const effectivePayableInr = instrumentDetails.totalPayableInr;
@@ -239,8 +259,13 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
           <div className="space-y-4" data-testid="checkout-step-select-upi">
             <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 overflow-hidden">
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] text-neutral-500">
-                  Order Locked · +{ORDER_COMMISSION_PCT}% Commission ({formatCurrency(instrumentDetails.commissionInr)})
+                <p className="text-xs text-neutral-500">
+                  Order Locked · +{effectiveCommissionPct.toFixed(1)}% Commission ({formatCurrency(instrumentDetails.commissionInr)})
+                  {boostQuote.isBoosted && (
+                    <span className="ml-1.5 inline-block px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[11px]">
+                      +1.3% 48h Boost
+                    </span>
+                  )}
                 </p>
                 <p className="text-sm font-bold text-neutral-950 mt-0.5 truncate">
                   {order.orderType} · {order.orderCode} ({order.traderHandle})
@@ -395,7 +420,10 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                 </div>
               )}
               <div className="flex items-center justify-between gap-2 text-emerald-700">
-                <span>{ORDER_COMMISSION_PCT}% Order Commission (Wallet Credit)</span>
+                <span>
+                  {effectiveCommissionPct.toFixed(1)}% Order Commission (Wallet Credit)
+                  {boostQuote.isBoosted ? ' · Boosted' : ''}
+                </span>
                 <span className="font-mono font-bold tabular-nums">
                   +{formatCurrency(instrumentDetails.commissionInr)}
                 </span>
@@ -408,10 +436,10 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-[11px] text-neutral-600">
+            <div className="flex items-center gap-2 text-xs text-neutral-600">
               <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
-                Escrow lock active. Pay exact INR via QR to unlock +{formatCurrency(instrumentDetails.commissionInr)} ({ORDER_COMMISSION_PCT}% commission) straight into your wallet.
+                Escrow lock active. Pay exact INR via QR to unlock +{formatCurrency(instrumentDetails.commissionInr)} ({effectiveCommissionPct.toFixed(1)}% commission) straight into your wallet.
               </span>
             </div>
 
@@ -519,8 +547,8 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                   >
                     {formatCurrency(effectivePayableInr)}
                   </p>
-                  <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">
-                    +{formatCurrency(instrumentDetails.commissionInr)} ({ORDER_COMMISSION_PCT}% Commission) to Wallet
+                  <p className="text-xs text-emerald-600 font-semibold mt-0.5">
+                    +{formatCurrency(instrumentDetails.commissionInr)} ({effectiveCommissionPct.toFixed(1)}% Commission) to Wallet
                   </p>
                 </div>
 

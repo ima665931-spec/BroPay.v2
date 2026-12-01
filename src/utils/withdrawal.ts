@@ -1,7 +1,7 @@
 export const MIN_WITHDRAWAL_INR = 100;
-export const MAX_WITHDRAWAL_INR = 100000;
-export const DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT = 3;
-export const DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT = 100000;
+export const MAX_WITHDRAWAL_INR = 10000000;
+export const DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT = 0;
+export const DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT = 0;
 
 export interface WithdrawalEligibilityInput {
   walletBalance: number;
@@ -21,6 +21,25 @@ export interface WithdrawalEligibilityResult {
   withdrawAmount: number;
   remainingBalance: number;
   reason?: string;
+}
+
+export function hasCustomWithdrawalConstraints(params: {
+  dailyCountLimit?: number;
+  dailyAmountLimit?: number;
+  withdrawalRuleNote?: string;
+}): boolean {
+  const hasCount =
+    typeof params.dailyCountLimit === 'number' &&
+    Number.isFinite(params.dailyCountLimit) &&
+    params.dailyCountLimit > 0;
+  const hasAmount =
+    typeof params.dailyAmountLimit === 'number' &&
+    Number.isFinite(params.dailyAmountLimit) &&
+    params.dailyAmountLimit > 0;
+  const hasNote =
+    typeof params.withdrawalRuleNote === 'string' &&
+    params.withdrawalRuleNote.trim().length > 0;
+  return hasCount || hasAmount || hasNote;
 }
 
 /**
@@ -68,17 +87,22 @@ export function computeTodayWithdrawalUsage(
 export function checkWithdrawalEligibility(
   input: WithdrawalEligibilityInput
 ): WithdrawalEligibilityResult {
-  const countLimit = Math.max(
-    0,
-    Math.floor(input.dailyCountLimit ?? DEFAULT_DAILY_WITHDRAWAL_COUNT_LIMIT)
-  );
+  const hasCountLimit =
+    typeof input.dailyCountLimit === 'number' &&
+    Number.isFinite(input.dailyCountLimit) &&
+    input.dailyCountLimit > 0;
+  const countLimit = hasCountLimit ? Math.floor(input.dailyCountLimit as number) : Infinity;
   const countUsed = Math.max(0, Math.floor(input.todayCountUsed ?? 0));
-  const amountLimit = Math.max(
-    0,
-    input.dailyAmountLimit ?? DEFAULT_DAILY_WITHDRAWAL_AMOUNT_LIMIT
-  );
+
+  const hasAmountLimit =
+    typeof input.dailyAmountLimit === 'number' &&
+    Number.isFinite(input.dailyAmountLimit) &&
+    input.dailyAmountLimit > 0;
+  const amountLimit = hasAmountLimit ? (input.dailyAmountLimit as number) : Infinity;
   const amountUsed = Math.max(0, input.todayAmountUsed ?? 0);
-  const remainingDailyAllowance = Math.max(0, amountLimit - amountUsed);
+  const remainingDailyAllowance = hasAmountLimit
+    ? Math.max(0, amountLimit - amountUsed)
+    : MAX_WITHDRAWAL_INR;
 
   const withdrawAmount = computeMultipleOfTenAmount(
     input.walletBalance,
@@ -126,7 +150,7 @@ export function checkWithdrawalEligibility(
     };
   }
 
-  if (countUsed >= countLimit) {
+  if (hasCountLimit && countUsed >= countLimit) {
     return {
       eligible: false,
       withdrawAmount: 0,
@@ -135,7 +159,7 @@ export function checkWithdrawalEligibility(
     };
   }
 
-  if (remainingDailyAllowance < MIN_WITHDRAWAL_INR) {
+  if (hasAmountLimit && remainingDailyAllowance < MIN_WITHDRAWAL_INR) {
     return {
       eligible: false,
       withdrawAmount: 0,
