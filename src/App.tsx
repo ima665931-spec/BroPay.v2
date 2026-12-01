@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
@@ -555,6 +558,9 @@ export default function App() {
 
   // Listen to real Firebase Authentication state
   useEffect(() => {
+    void getRedirectResult(auth).catch(() => {
+      // Ignore redirect cancellation or stale state
+    });
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       if (!nextUser) {
         setFirebaseUser(null);
@@ -1464,6 +1470,10 @@ export default function App() {
   const handleGoogleLogin = async () => {
     setBannedAuthNotice(null);
     try {
+      if (Capacitor.isNativePlatform()) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
       const cred = await signInWithPopup(auth, googleProvider);
       if (!cred.user.emailVerified) {
         await signOut(auth);

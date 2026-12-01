@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">BroPay</string>
+    <string name="title_activity_main">BroPay</string>
+    <string name="package_name">com.bropay.wallet</string>
+    <string name="custom_url_scheme">com.bropay.wallet</string>
+</resources>

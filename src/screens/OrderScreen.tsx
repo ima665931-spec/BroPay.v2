@@ -57,6 +57,7 @@ import {
   calculateUsdtBuyQuote,
   createInitialLiveOrders,
   sanitizeOrderFeedConfig,
+  tickLiveOrderFeed,
   type LiveOrder,
   type OrderFeedConfig,
 } from '../utils/orders';
@@ -148,21 +149,38 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
     [orderFeedConfig]
   );
   const [workspaceTab, setWorkspaceTab] = useState<OrderWorkspaceTab>('inr');
-  const [liveOrders, setLiveOrders] = useState<LiveOrder[]>(() =>
-    createInitialLiveOrders(
+  const buildCombinedOrders = (cfg: OrderFeedConfig): LiveOrder[] => [
+    ...createInitialLiveOrders(
       plans,
-      safeFeedConfig.visibleOrderCount || ORDER_WINDOW_SIZE,
-      safeFeedConfig
-    )
+      cfg.visibleOrderCount || ORDER_WINDOW_SIZE,
+      cfg,
+      'INR'
+    ),
+    ...createInitialLiveOrders(
+      plans,
+      Math.max(4, Math.min(cfg.visibleOrderCount || ORDER_WINDOW_SIZE, 10)),
+      cfg,
+      'USDT'
+    ),
+  ];
+
+  const [liveOrders, setLiveOrders] = useState<LiveOrder[]>(() =>
+    buildCombinedOrders(safeFeedConfig)
   );
   const [sortDirection, setSortDirection] = useState<OrderSortDirection>('low-to-high');
   const [sizeTier, setSizeTier] = useState<OrderSizeTier>('all');
 
-  // Freeze stream row replacement while hovering/touching/pausing or inside checkout so Buy Now is 100% clickable
-  const [streamPaused, setStreamPaused] = useState(false);
-  const [isPointerInsideFeed, setIsPointerInsideFeed] = useState(false);
+  // Freeze stream replacement ONLY while a desktop pointer hovers a Buy Now button or checkout modal is open
+  // (never freeze on mobile touch or hovering over the feed container, which caused the feed to stall)
+  const [isBuyBtnHovered, setIsBuyBtnHovered] = useState(false);
   const pendingOrdersRef = useRef<LiveOrder[] | null>(null);
   const freezeRef = useRef(false);
+  const nextSeqRef = useRef(ORDER_WINDOW_SIZE + 25);
+  const feedConfigRef = useRef(safeFeedConfig);
+  feedConfigRef.current = safeFeedConfig;
+  const plansRef = useRef(plans);
+  plansRef.current = plans;
+  const [streamMode, setStreamMode] = useState<'probing' | 'sse' | 'local'>('probing');
 
   const [selectedCategory, setSelectedCategory] = useState<PlanCategory>('All');
   const [activePlan, setActivePlan] = useState<InvestmentPlan | null>(() =>
@@ -182,7 +200,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   // Caught live order UPI QR checkout state
   const [caughtOrder, setCaughtOrder] = useState<LiveOrder | null>(null);
 
-  const isFeedFrozen = streamPaused || isPointerInsideFeed || Boolean(caughtOrder);
+  const isFeedFrozen = isBuyBtnHovered || Boolean(caughtOrder);
   freezeRef.current = isFeedFrozen;
 
   useEffect(() => {
@@ -192,29 +210,130 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
     }
   }, [isFeedFrozen]);
 
-  // Subscribe to backend-driven 1-second order stream via SSE
+  // Immediately re-sync feed count/bounds/point-discount whenever Admin updates orderFeedConfig
+  useEffect(() => {
+    pendingOrdersRef.current = null;
+    setLiveOrders((prev) => {
+      const targetInr = safeFeedConfig.visibleOrderCount || ORDER_WINDOW_SIZE;
+      const targetUsdt = Math.max(4, Math.min(targetInr, 10));
+      const validInr = prev
+        .filter(
+          (o) =>
+            o.orderType === 'INR' &&
+            o.amount >= safeFeedConfig.minOrderAmountInr &&
+            o.amount <= safeFeedConfig.maxOrderAmountInr
+        )
+        .map((o) => applyPointSystemToOrder(o, safeFeedConfig.pointDiscountEnabled));
+      const validUsdt = prev
+        .filter(
+          (o) =>
+            o.orderType === 'USDT' &&
+            o.amount >= safeFeedConfig.minOrderAmountInr &&
+            o.amount <= safeFeedConfig.maxOrderAmountInr
+        )
+        .map((o) => applyPointSystemToOrder(o, safeFeedConfig.pointDiscountEnabled));
+
+      if (validInr.length >= targetInr && validUsdt.length >= targetUsdt) {
+        return [...validInr.slice(0, targetInr), ...validUsdt.slice(0, targetUsdt)];
+      }
+      return [
+        ...createInitialLiveOrders(plansRef.current, targetInr, safeFeedConfig, 'INR'),
+        ...createInitialLiveOrders(plansRef.current, targetUsdt, safeFeedConfig, 'USDT'),
+      ];
+    });
+  }, [
+    safeFeedConfig.visibleOrderCount,
+    safeFeedConfig.minOrderAmountInr,
+    safeFeedConfig.maxOrderAmountInr,
+    safeFeedConfig.pointDiscountEnabled,
+  ]);
+
+  // Probe backend JSON SSE availability once; static builds (Vercel / Android APK) immediately use local 1s tick engine
   useEffect(() => {
     let active = true;
-    fetch('/api/orders/live')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && Array.isArray(data?.orders)) {
-          setLiveOrders(data.orders);
+    const probeBackend = async () => {
+      try {
+        const res = await fetch('/api/orders/live', { cache: 'no-store' });
+        const contentType = res.headers.get('content-type') || '';
+        if (!active) return;
+        if (res.ok && contentType.includes('application/json')) {
+          const data = await res.json();
+          if (active && Array.isArray(data?.orders)) {
+            setLiveOrders(data.orders);
+          }
+          setStreamMode('sse');
+          return;
         }
-      })
-      .catch(() => {
-        // Ignore transient network errors
-      });
+      } catch {
+        // Static deploy / offline / Capacitor APK — fall through to local 1s engine
+      }
+      if (active) {
+        setStreamMode('local');
+      }
+    };
+    void probeBackend();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-    if (typeof window === 'undefined' || typeof window.EventSource !== 'function') {
-      return () => {
-        active = false;
+  // Dual-mode 1-second live order engine: SSE with watchdog fallback when backend exists, or pure client 1s tick on Vercel/APK
+  useEffect(() => {
+    if (streamMode === 'probing') return;
+
+    const runLocalTick = () => {
+      const cfg = feedConfigRef.current;
+      const activePlans = plansRef.current;
+      const targetInr = cfg.visibleOrderCount || ORDER_WINDOW_SIZE;
+      const targetUsdt = Math.max(4, Math.min(targetInr, 10));
+
+      const sourceList = pendingOrdersRef.current ?? null;
+      const applyTick = (baseList: LiveOrder[]) => {
+        const currentInr = baseList.filter((o) => o.orderType === 'INR');
+        const currentUsdt = baseList.filter((o) => o.orderType === 'USDT');
+        const inrTick = tickLiveOrderFeed({
+          currentOrders: currentInr,
+          plans: activePlans,
+          nextSeq: nextSeqRef.current,
+          targetCount: targetInr,
+          config: cfg,
+          forceOrderType: 'INR',
+        });
+        const usdtTick = tickLiveOrderFeed({
+          currentOrders: currentUsdt,
+          plans: activePlans,
+          nextSeq: inrTick.nextSeq,
+          targetCount: targetUsdt,
+          config: cfg,
+          forceOrderType: 'USDT',
+        });
+        nextSeqRef.current = usdtTick.nextSeq;
+        return [...inrTick.orders, ...usdtTick.orders];
       };
+
+      if (freezeRef.current) {
+        setLiveOrders((prev) => {
+          pendingOrdersRef.current = applyTick(sourceList ?? prev);
+          return prev;
+        });
+      } else {
+        setLiveOrders((prev) => applyTick(sourceList ?? prev));
+        pendingOrdersRef.current = null;
+      }
+    };
+
+    if (streamMode === 'local' || typeof window === 'undefined' || typeof window.EventSource !== 'function') {
+      const localTimer = window.setInterval(runLocalTick, 1000);
+      return () => window.clearInterval(localTimer);
     }
 
+    let active = true;
+    let lastSseMessageAt = Date.now();
     const source = new window.EventSource('/api/orders/stream');
+
     source.onmessage = (event) => {
       if (!active) return;
+      lastSseMessageAt = Date.now();
       try {
         const parsed = JSON.parse(event.data);
         if (Array.isArray(parsed?.orders)) {
@@ -229,11 +348,26 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       }
     };
 
+    source.onerror = () => {
+      if (!active) return;
+      source.close();
+      setStreamMode('local');
+    };
+
+    // Watchdog: if SSE pauses or drops for > 2.2s, seamlessly fall back to local 1s tick
+    const watchdog = window.setInterval(() => {
+      if (!active) return;
+      if (Date.now() - lastSseMessageAt > 2200) {
+        runLocalTick();
+      }
+    }, 1000);
+
     return () => {
       active = false;
+      window.clearInterval(watchdog);
       source.close();
     };
-  }, []);
+  }, [streamMode]);
 
   const inrOrders = useMemo(() => {
     const onlyInr = liveOrders
@@ -250,8 +384,9 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
         : createInitialLiveOrders(
             plans,
             safeFeedConfig.visibleOrderCount,
-            safeFeedConfig
-          ).filter((o) => o.orderType === 'INR');
+            safeFeedConfig,
+            'INR'
+          );
     return filterAndSortInrOrders(bounded, sortDirection, sizeTier);
   }, [liveOrders, sortDirection, sizeTier, safeFeedConfig, plans]);
 
@@ -635,9 +770,6 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
           <section
             aria-label="Live INR Order Book"
             data-testid="live-order-feed"
-            onMouseEnter={() => setIsPointerInsideFeed(true)}
-            onMouseLeave={() => setIsPointerInsideFeed(false)}
-            onTouchStart={() => setIsPointerInsideFeed(true)}
             className="space-y-1.5"
           >
             {inrOrders.length === 0 ? (
@@ -715,9 +847,15 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                       <button
                         type="button"
                         data-testid="buy-now-btn"
-                        onPointerDown={() => setIsPointerInsideFeed(true)}
+                        onPointerEnter={(e) => {
+                          if (e.pointerType === 'mouse') setIsBuyBtnHovered(true);
+                        }}
+                        onPointerLeave={() => setIsBuyBtnHovered(false)}
+                        onPointerCancel={() => setIsBuyBtnHovered(false)}
+                        onBlur={() => setIsBuyBtnHovered(false)}
                         onClick={(e) => {
                           e.stopPropagation();
+                          setIsBuyBtnHovered(false);
                           handleCatchOrder(order);
                         }}
                         aria-label={`Buy Now ${order.orderCode}`}
@@ -913,7 +1051,16 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                   <button
                     type="button"
                     data-testid="buy-now-btn"
-                    onClick={() => handleCatchOrder(order)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') setIsBuyBtnHovered(true);
+                    }}
+                    onPointerLeave={() => setIsBuyBtnHovered(false)}
+                    onPointerCancel={() => setIsBuyBtnHovered(false)}
+                    onBlur={() => setIsBuyBtnHovered(false)}
+                    onClick={() => {
+                      setIsBuyBtnHovered(false);
+                      handleCatchOrder(order);
+                    }}
                     className="min-h-[32px] px-3 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap shrink-0"
                   >
                     Buy Now

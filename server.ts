@@ -31,12 +31,21 @@ async function startServer() {
 
   // Backend-managed live 1-second order stream with admin-configurable bounds
   let orderFeedConfig: OrderFeedConfig = { ...DEFAULT_ORDER_FEED_CONFIG };
-  let liveOrders: LiveOrder[] = createInitialLiveOrders(
+  const getUsdtPoolSize = (count: number) => Math.max(4, Math.min(count, 10));
+  let inrLiveOrders: LiveOrder[] = createInitialLiveOrders(
     INVESTMENT_PLANS,
     orderFeedConfig.visibleOrderCount,
-    orderFeedConfig
+    orderFeedConfig,
+    'INR'
   );
-  let nextSeq = ORDER_WINDOW_SIZE + 1;
+  let usdtLiveOrders: LiveOrder[] = createInitialLiveOrders(
+    INVESTMENT_PLANS,
+    getUsdtPoolSize(orderFeedConfig.visibleOrderCount),
+    orderFeedConfig,
+    'USDT'
+  );
+  let liveOrders: LiveOrder[] = [...inrLiveOrders, ...usdtLiveOrders];
+  let nextSeq = ORDER_WINDOW_SIZE + 21;
   const sseClients = new Set<express.Response>();
 
   const broadcastOrders = () => {
@@ -52,15 +61,26 @@ async function startServer() {
   };
 
   setInterval(() => {
-    const result = tickLiveOrderFeed({
-      currentOrders: liveOrders,
+    const inrTick = tickLiveOrderFeed({
+      currentOrders: inrLiveOrders,
       plans: INVESTMENT_PLANS,
       nextSeq,
       targetCount: orderFeedConfig.visibleOrderCount,
       config: orderFeedConfig,
+      forceOrderType: 'INR',
     });
-    liveOrders = result.orders;
-    nextSeq = result.nextSeq;
+    const usdtTick = tickLiveOrderFeed({
+      currentOrders: usdtLiveOrders,
+      plans: INVESTMENT_PLANS,
+      nextSeq: inrTick.nextSeq,
+      targetCount: getUsdtPoolSize(orderFeedConfig.visibleOrderCount),
+      config: orderFeedConfig,
+      forceOrderType: 'USDT',
+    });
+    inrLiveOrders = inrTick.orders;
+    usdtLiveOrders = usdtTick.orders;
+    liveOrders = [...inrLiveOrders, ...usdtLiveOrders];
+    nextSeq = usdtTick.nextSeq;
     broadcastOrders();
   }, 1000);
 
@@ -126,12 +146,20 @@ async function startServer() {
 
   app.post('/api/orders/config', (req, res) => {
     orderFeedConfig = sanitizeOrderFeedConfig(req.body);
-    liveOrders = createInitialLiveOrders(
+    inrLiveOrders = createInitialLiveOrders(
       INVESTMENT_PLANS,
       orderFeedConfig.visibleOrderCount,
-      orderFeedConfig
+      orderFeedConfig,
+      'INR'
     );
-    nextSeq += orderFeedConfig.visibleOrderCount + 1;
+    usdtLiveOrders = createInitialLiveOrders(
+      INVESTMENT_PLANS,
+      getUsdtPoolSize(orderFeedConfig.visibleOrderCount),
+      orderFeedConfig,
+      'USDT'
+    );
+    liveOrders = [...inrLiveOrders, ...usdtLiveOrders];
+    nextSeq += orderFeedConfig.visibleOrderCount + 11;
     broadcastOrders();
     res.json({ config: orderFeedConfig, orders: liveOrders });
   });
@@ -187,10 +215,11 @@ async function startServer() {
         traderHandle: resolvedHandle,
         ageSeconds: 0,
       };
-      liveOrders = [createdOrder, ...liveOrders].slice(
+      usdtLiveOrders = [createdOrder, ...usdtLiveOrders].slice(
         0,
-        orderFeedConfig.visibleOrderCount
+        getUsdtPoolSize(orderFeedConfig.visibleOrderCount)
       );
+      liveOrders = [...inrLiveOrders, ...usdtLiveOrders];
       broadcastOrders();
       res.status(201).json({
         order: createdOrder,
@@ -235,10 +264,11 @@ async function startServer() {
       ageSeconds: 0,
     };
 
-    liveOrders = [createdOrder, ...liveOrders].slice(
+    inrLiveOrders = [createdOrder, ...inrLiveOrders].slice(
       0,
       orderFeedConfig.visibleOrderCount
     );
+    liveOrders = [...inrLiveOrders, ...usdtLiveOrders];
     broadcastOrders();
     res.status(201).json({ order: createdOrder });
   });

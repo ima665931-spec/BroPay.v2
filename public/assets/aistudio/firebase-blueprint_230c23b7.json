@@ -1,0 +1,605 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated BroPay user profile, wallet balances, and network session metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "upiId": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "memberSince": { "type": "string", "maxLength": 40 },
+        "authProvider": { "type": "string", "enum": ["Google"] },
+        "accountStatus": { "type": "string", "enum": ["active", "blocked", "banned"] },
+        "statusReason": { "type": "string", "maxLength": 300 },
+        "walletFrozen": { "type": "boolean" },
+        "walletBalanceInr": { "type": "number" },
+        "usdtBalance": { "type": "number" },
+        "ipAddress": { "type": "string", "maxLength": 64 },
+        "locationLabel": { "type": "string", "maxLength": 160 },
+        "ispName": { "type": "string", "maxLength": 120 },
+        "deviceInfo": { "type": "string", "maxLength": 160 },
+        "lastActive": { "type": "string", "maxLength": 64 },
+        "joinedDate": { "type": "string", "maxLength": 40 },
+        "riskTier": { "type": "string", "enum": ["Standard", "VIP", "Watchlist"] },
+        "firstBuyClaimed": { "type": "boolean" },
+        "botBound": { "type": "boolean" },
+        "channelJoined": { "type": "boolean" },
+        "redeemedPoints": { "type": "number" },
+        "lastP2pRef": { "type": "string", "maxLength": 128 },
+        "dailyWithdrawalCountLimit": { "type": "number" },
+        "dailyWithdrawalAmountLimit": { "type": "number" },
+        "referredByUserId": { "type": "string", "maxLength": 128 },
+        "referredByCode": { "type": "string", "maxLength": 40 },
+        "referralFirstOrderRewarded": { "type": "boolean" },
+        "lastReferralRef": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "initials",
+        "phone",
+        "upiId",
+        "memberSince",
+        "authProvider",
+        "accountStatus",
+        "walletFrozen",
+        "walletBalanceInr",
+        "usdtBalance",
+        "ipAddress",
+        "locationLabel",
+        "ispName",
+        "deviceInfo",
+        "lastActive",
+        "joinedDate",
+        "riskTier",
+        "firstBuyClaimed",
+        "botBound",
+        "channelJoined",
+        "redeemedPoints",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "User wallet and order ledger transaction record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 200 },
+        "type": { "type": "string", "enum": ["deposit", "withdraw", "invest", "transfer", "returns"] },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["completed", "pending", "failed"] },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "dateLabel": { "type": "string", "maxLength": 40 },
+        "paymentMethod": { "type": "string", "maxLength": 120 },
+        "counterparty": { "type": "string", "maxLength": 160 },
+        "note": { "type": "string", "maxLength": 300 },
+        "orderCode": { "type": "string", "maxLength": 40 },
+        "utr": { "type": "string", "maxLength": 16 },
+        "feeInr": { "type": "number" },
+        "categoryTag": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "referenceId",
+        "title",
+        "subtitle",
+        "type",
+        "amount",
+        "status",
+        "timestamp",
+        "dateLabel",
+        "paymentMethod",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Holding": {
+      "title": "Holding",
+      "description": "User active investment or USDT vault holding.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "planName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Fixed Yield", "Digital Gold", "Mutual Funds", "Equity", "USDT"] },
+        "investedAmount": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "roiPct": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "maturityDate": { "type": "string", "maxLength": 64 },
+        "dayChangeAmount": { "type": "number" },
+        "risk": { "type": "string", "enum": ["Low", "Moderate", "High"] },
+        "units": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "planId",
+        "planName",
+        "category",
+        "investedAmount",
+        "currentValue",
+        "roiPct",
+        "startDate",
+        "maturityDate",
+        "dayChangeAmount",
+        "risk",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentMethod": {
+      "title": "PaymentMethod",
+      "description": "Saved user bank/UPI/card funding method.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["upi", "bank", "card"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "identifier": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "isPrimary": { "type": "boolean" },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "kind", "label", "identifier", "isPrimary", "provider", "createdAt", "updatedAt"]
+    },
+    "LinkedUpiAccount": {
+      "title": "LinkedUpiAccount",
+      "description": "User linked UPI payout account for Sell Rewards & withdrawals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "upiId": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "holderName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "provider": { "type": "string", "enum": ["GPay Business", "Paytm Business", "PhonePe", "BHIM UPI"] },
+        "isDefault": { "type": "boolean" },
+        "addedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "upiId", "holderName", "provider", "isDefault", "addedAt", "createdAt", "updatedAt"]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "User-configured ROI or NAV price alert.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "planName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "metric": { "type": "string", "enum": ["roi", "price"] },
+        "direction": { "type": "string", "enum": ["above", "below"] },
+        "threshold": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "triggered", "paused"] },
+        "createdAtLabel": { "type": "string", "maxLength": 64 },
+        "triggeredAt": { "type": "string", "maxLength": 64 },
+        "triggeredValue": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "planId", "planName", "metric", "direction", "threshold", "status", "createdAtLabel", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User in-app notification record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "timeAgo": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["wallet", "investment", "security", "promo"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "message", "timeAgo", "category", "read", "createdAt", "updatedAt"]
+    },
+    "ReferralInvite": {
+      "title": "ReferralInvite",
+      "description": "User referral invite and bonus point record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "friendName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "friendEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["joined", "invited"] },
+        "pointsAwarded": { "type": "number" },
+        "createdAtLabel": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "friendName", "friendEmail", "status", "pointsAwarded", "createdAtLabel", "createdAt", "updatedAt"]
+    },
+    "RewardEntry": {
+      "title": "RewardEntry",
+      "description": "User reward ledger entry (First Buy, Bind Bot, Trading Reward).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["First Buy", "Bind Bot", "Trading Reward", "Sell Reward", "Team Reward", "Referral Bonus"] },
+        "amountInr": { "type": "number" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "category", "amountInr", "timestamp", "createdAt", "updatedAt"]
+    },
+    "OrderRequest": {
+      "title": "OrderRequest",
+      "description": "Submitted UPI QR buy order awaiting Admin UTR and receipt approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceId": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "transactionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "userPhone": { "type": "string", "maxLength": 32 },
+        "userIp": { "type": "string", "maxLength": 64 },
+        "userLocation": { "type": "string", "maxLength": 160 },
+        "order": { "type": "object" },
+        "upiAppName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "poolUpiVpa": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "poolBankName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "utr": { "type": "string", "minLength": 12, "maxLength": 12, "pattern": "^[0-9]{12}$" },
+        "receiptFileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "receiptDataUrl": { "type": "string", "maxLength": 450000 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceId",
+        "transactionId",
+        "userId",
+        "userName",
+        "userEmail",
+        "userPhone",
+        "userIp",
+        "userLocation",
+        "order",
+        "upiAppName",
+        "poolUpiVpa",
+        "poolBankName",
+        "utr",
+        "receiptFileName",
+        "status",
+        "submittedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PoolUpi": {
+      "title": "PoolUpi",
+      "description": "Treasury clearing UPI VPA pool item managed by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vpa": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "payeeName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "bankName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "poolCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "dailyLimitInr": { "type": "number" },
+        "collectedInr": { "type": "number" },
+        "txnCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "vpa",
+        "payeeName",
+        "bankName",
+        "poolCode",
+        "active",
+        "dailyLimitInr",
+        "collectedInr",
+        "txnCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative action log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actor": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "target": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actor", "action", "target", "timestamp", "createdAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Admin privilege assignment document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Primary-method withdrawal payout request awaiting Admin manual acceptance or rejection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceId": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "transactionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "userPhone": { "type": "string", "maxLength": 32 },
+        "userIp": { "type": "string", "maxLength": 64 },
+        "userLocation": { "type": "string", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "paymentMethodId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "methodKind": { "type": "string", "enum": ["upi", "bank", "card"] },
+        "methodLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "methodIdentifier": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "methodProvider": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceId",
+        "transactionId",
+        "userId",
+        "userName",
+        "userEmail",
+        "userPhone",
+        "userIp",
+        "userLocation",
+        "amount",
+        "paymentMethodId",
+        "methodKind",
+        "methodLabel",
+        "methodIdentifier",
+        "methodProvider",
+        "status",
+        "submittedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecipientLookup": {
+      "title": "RecipientLookup",
+      "description": "Non-listable sanitized recipient directory index keyed by normalized @bropay/UPI/phone key.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "handleLabel": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "matchType": { "type": "string", "enum": ["upi", "phone"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "displayName",
+        "initials",
+        "handleLabel",
+        "matchType",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "P2PTransfer": {
+      "title": "P2PTransfer",
+      "description": "Atomic verified peer-to-peer wallet transfer ledger record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceId": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderHandle": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recipientHandle": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["completed"] },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceId",
+        "senderId",
+        "senderName",
+        "senderHandle",
+        "recipientId",
+        "recipientName",
+        "recipientHandle",
+        "amount",
+        "status",
+        "timestamp",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Platform-wide Admin settings such as live order feed count, INR amount range, and Point System toggle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visibleOrderCount": { "type": "number" },
+        "minOrderAmountInr": { "type": "number" },
+        "maxOrderAmountInr": { "type": "number" },
+        "pointDiscountEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "visibleOrderCount", "minOrderAmountInr", "maxOrderAmountInr", "updatedAt"]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Key-value referral code lookup mapping a code to its owner userId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "code", "displayName", "createdAt", "updatedAt"]
+    },
+    "ReferralPayout": {
+      "title": "ReferralPayout",
+      "description": "Atomic referral commission payout created when a referred user completes an order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "buyerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "referrerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderCode": { "type": "string", "maxLength": 40 },
+        "orderAmountInr": { "type": "number" },
+        "flatBonusInr": { "type": "number" },
+        "percentCommissionInr": { "type": "number" },
+        "totalCommissionInr": { "type": "number" },
+        "isFirstOrder": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "referenceId", "buyerId", "buyerName", "referrerId", "orderCode",
+        "orderAmountInr", "flatBonusInr", "percentCommissionInr", "totalCommissionInr",
+        "isFirstOrder", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated and admin-managed user profile and wallet state."
+    },
+    "/users/{userId}/transactions/{txnId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "User transaction ledger subcollection."
+    },
+    "/users/{userId}/holdings/{holdingId}": {
+      "schema": { "$ref": "#/entities/Holding" },
+      "description": "User active holdings subcollection."
+    },
+    "/users/{userId}/paymentMethods/{pmId}": {
+      "schema": { "$ref": "#/entities/PaymentMethod" },
+      "description": "User saved funding payment methods subcollection."
+    },
+    "/users/{userId}/linkedUpiAccounts/{upiId}": {
+      "schema": { "$ref": "#/entities/LinkedUpiAccount" },
+      "description": "User linked UPI payout handles subcollection."
+    },
+    "/users/{userId}/priceAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PriceAlert" },
+      "description": "User configured price and ROI alerts subcollection."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User notification inbox subcollection."
+    },
+    "/users/{userId}/referrals/{refId}": {
+      "schema": { "$ref": "#/entities/ReferralInvite" },
+      "description": "User referral invite history subcollection."
+    },
+    "/users/{userId}/rewards/{rewardId}": {
+      "schema": { "$ref": "#/entities/RewardEntry" },
+      "description": "User reward history subcollection."
+    },
+    "/orderRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/OrderRequest" },
+      "description": "Submitted 12-digit UTR order requests visible to submitting owner and admins."
+    },
+    "/upiPool/{poolId}": {
+      "schema": { "$ref": "#/entities/PoolUpi" },
+      "description": "Active treasury clearing UPI VPAs."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Admin-only audit log entries."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Admin lookup table."
+    },
+    "/withdrawalRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "Submitted primary-method withdrawal payout requests visible to submitting owner and admins."
+    },
+    "/recipientLookups/{lookupId}": {
+      "schema": { "$ref": "#/entities/RecipientLookup" },
+      "description": "Sanitized non-listable key-value index for verifying @bropay/UPI/mobile recipients before transfer."
+    },
+    "/p2pTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/P2PTransfer" },
+      "description": "Atomic verified P2P transfers visible to sender, recipient, and admins."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Admin-managed platform configuration documents."
+    },
+    "/referralCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "Non-listable referral code lookup index."
+    },
+    "/referralPayouts/{payoutId}": {
+      "schema": { "$ref": "#/entities/ReferralPayout" },
+      "description": "Atomic referral commission payout ledger visible to buyer, referrer, and admins."
+    }
+  }
+}
