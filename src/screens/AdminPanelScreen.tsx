@@ -58,13 +58,16 @@ import {
 } from '../utils/appUpdate';
 import { formatCurrency } from '../utils/finance';
 import {
+  ALL_USDT_NETWORKS,
   DEFAULT_ORDER_FEED_CONFIG,
   DEFAULT_USDT_BUY_RATE_INR,
   DEFAULT_USDT_MARKET_PRICE_INR,
   DEFAULT_USDT_SELL_RATE_INR,
   ORDER_COMMISSION_PCT,
+  USDT_NETWORK_OPTIONS,
   sanitizeOrderFeedConfig,
   type OrderFeedConfig,
+  type UsdtNetwork,
 } from '../utils/orders';
 import type { PoolUpiAccount } from '../utils/upiCheckout';
 
@@ -249,6 +252,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   const [feedUsdtSellStr, setFeedUsdtSellStr] = useState(() =>
     String(effectiveFeedConfig.usdtSellRateInr)
   );
+  const [feedUsdtOrdersEnabled, setFeedUsdtOrdersEnabled] = useState<boolean>(
+    effectiveFeedConfig.usdtOrdersEnabled
+  );
+  const [feedUsdtEnabledNetworks, setFeedUsdtEnabledNetworks] = useState<UsdtNetwork[]>(
+    effectiveFeedConfig.usdtEnabledNetworks
+  );
   const [feedSaving, setFeedSaving] = useState(false);
   const [feedFeedback, setFeedFeedback] = useState('');
 
@@ -260,6 +269,8 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     setFeedUsdtMarketStr(String(effectiveFeedConfig.usdtMarketRateInr));
     setFeedUsdtBuyStr(String(effectiveFeedConfig.usdtBuyRateInr));
     setFeedUsdtSellStr(String(effectiveFeedConfig.usdtSellRateInr));
+    setFeedUsdtOrdersEnabled(effectiveFeedConfig.usdtOrdersEnabled);
+    setFeedUsdtEnabledNetworks(effectiveFeedConfig.usdtEnabledNetworks);
   }, [effectiveFeedConfig]);
 
   const stats = useMemo(
@@ -445,8 +456,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     }
   };
 
-  const handleOrderFeedSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveFeedSettings = async (overrides?: {
+    pointDiscountEnabled?: boolean;
+    usdtOrdersEnabled?: boolean;
+    usdtEnabledNetworks?: UsdtNetwork[];
+    successMessage?: string;
+  }) => {
     if (!onSaveOrderFeedConfig) return;
     const countVal = Number(feedCountStr);
     const minVal = Number(feedMinStr);
@@ -480,21 +495,31 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       );
       return;
     }
+    const nextPoint = overrides?.pointDiscountEnabled ?? feedPointDiscountEnabled;
+    const nextUsdtEnabled = overrides?.usdtOrdersEnabled ?? feedUsdtOrdersEnabled;
+    const nextUsdtNets = overrides?.usdtEnabledNetworks ?? feedUsdtEnabledNetworks;
+    if (nextUsdtNets.length === 0) {
+      setFeedFeedback('Select at least one USDT settlement network (TRC20, BEP20, or ERC20).');
+      return;
+    }
     const sanitized = sanitizeOrderFeedConfig({
       visibleOrderCount: countVal,
       minOrderAmountInr: minVal,
       maxOrderAmountInr: maxVal,
-      pointDiscountEnabled: feedPointDiscountEnabled,
+      pointDiscountEnabled: nextPoint,
       usdtMarketRateInr: marketRateVal,
       usdtBuyRateInr: buyRateVal,
       usdtSellRateInr: sellRateVal,
+      usdtOrdersEnabled: nextUsdtEnabled,
+      usdtEnabledNetworks: nextUsdtNets,
     });
     setFeedSaving(true);
     setFeedFeedback('');
     try {
       await onSaveOrderFeedConfig(sanitized);
       setFeedFeedback(
-        `Saved: ${sanitized.visibleOrderCount} orders · ₹${sanitized.minOrderAmountInr.toLocaleString('en-IN')}–₹${sanitized.maxOrderAmountInr.toLocaleString('en-IN')} · USDT Buy ₹${sanitized.usdtBuyRateInr} / Sell ₹${sanitized.usdtSellRateInr} · Point System ${sanitized.pointDiscountEnabled ? 'ON' : 'OFF'}.`
+        overrides?.successMessage ??
+          `Saved: ${sanitized.visibleOrderCount} orders · USDT Buy ₹${sanitized.usdtBuyRateInr.toFixed(2)} / Sell ₹${sanitized.usdtSellRateInr.toFixed(2)} (${sanitized.usdtOrdersEnabled ? `ON · ${sanitized.usdtEnabledNetworks.join('/')}` : 'PAUSED'}) · Point System ${sanitized.pointDiscountEnabled ? 'ON' : 'OFF'}.`
       );
     } catch {
       setFeedFeedback('Could not update live order & USDT rate settings.');
@@ -503,55 +528,46 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     }
   };
 
+  const handleOrderFeedSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await saveFeedSettings();
+  };
+
   const handleTogglePointSystem = async () => {
     if (!onSaveOrderFeedConfig || feedSaving) return;
     const nextEnabled = !feedPointDiscountEnabled;
     setFeedPointDiscountEnabled(nextEnabled);
-    const countVal = Number(feedCountStr);
-    const minVal = Number(feedMinStr);
-    const maxVal = Number(feedMaxStr);
-    const marketRateVal = Number(feedUsdtMarketStr);
-    const buyRateVal = Number(feedUsdtBuyStr);
-    const sellRateVal = Number(feedUsdtSellStr);
-    const sanitized = sanitizeOrderFeedConfig({
-      visibleOrderCount:
-        Number.isFinite(countVal) && countVal >= 1
-          ? countVal
-          : effectiveFeedConfig.visibleOrderCount,
-      minOrderAmountInr:
-        Number.isFinite(minVal) && minVal >= 100
-          ? minVal
-          : effectiveFeedConfig.minOrderAmountInr,
-      maxOrderAmountInr:
-        Number.isFinite(maxVal) && maxVal >= (Number.isFinite(minVal) ? minVal : 100)
-          ? maxVal
-          : effectiveFeedConfig.maxOrderAmountInr,
+    await saveFeedSettings({
       pointDiscountEnabled: nextEnabled,
-      usdtMarketRateInr: Number.isFinite(marketRateVal)
-        ? marketRateVal
-        : effectiveFeedConfig.usdtMarketRateInr,
-      usdtBuyRateInr: Number.isFinite(buyRateVal)
-        ? buyRateVal
-        : effectiveFeedConfig.usdtBuyRateInr,
-      usdtSellRateInr: Number.isFinite(sellRateVal)
-        ? sellRateVal
-        : effectiveFeedConfig.usdtSellRateInr,
+      successMessage: nextEnabled
+        ? 'Point System turned ON: ₹0.01–₹0.10 reward applied on paying screens app-wide.'
+        : 'Point System turned OFF: exact order amount shown on paying screens.',
     });
-    setFeedSaving(true);
-    setFeedFeedback('');
-    try {
-      await onSaveOrderFeedConfig(sanitized);
-      setFeedFeedback(
-        nextEnabled
-          ? 'Point System turned ON: ₹0.01–₹0.10 reward applied on paying screens app-wide.'
-          : 'Point System turned OFF: exact order amount shown on paying screens.'
-      );
-    } catch {
-      setFeedPointDiscountEnabled(!nextEnabled);
-      setFeedFeedback('Could not update Point System toggle.');
-    } finally {
-      setFeedSaving(false);
-    }
+  };
+
+  const handleToggleUsdtOrdersEnabled = async () => {
+    if (!onSaveOrderFeedConfig || feedSaving) return;
+    const nextEnabled = !feedUsdtOrdersEnabled;
+    setFeedUsdtOrdersEnabled(nextEnabled);
+    await saveFeedSettings({
+      usdtOrdersEnabled: nextEnabled,
+      successMessage: nextEnabled
+        ? 'USDT OTC Orders enabled across Order Desk & USDT Wallet.'
+        : 'USDT OTC Orders paused by Admin (existing USDT holders can still sell to INR).',
+    });
+  };
+
+  const handleToggleUsdtNetwork = (net: UsdtNetwork) => {
+    setFeedUsdtEnabledNetworks((prev) => {
+      if (prev.includes(net)) {
+        if (prev.length <= 1) {
+          setFeedFeedback('At least 1 USDT network must remain active.');
+          return prev;
+        }
+        return prev.filter((item) => item !== net);
+      }
+      return ALL_USDT_NETWORKS.filter((item) => item === net || prev.includes(item));
+    });
   };
 
   const statusColorClass = (status: UserAccountStatus) => {
@@ -713,6 +729,122 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
               Review UTR, receipt, network, &amp; pool UPI before settling
             </p>
           </div>
+
+          {orderCurrencyFilter === 'USDT' && (
+            <form
+              onSubmit={handleOrderFeedSubmit}
+              data-testid="admin-orders-usdt-quick-panel"
+              className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-extrabold text-emerald-950">
+                    USDT Order Types &amp; Daily Buy / Sell Pricing
+                  </h3>
+                  <p className="text-[11px] text-emerald-800">
+                    Updates Firestore platformConfig immediately across user USDT Wallet &amp; Order screens.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={feedUsdtOrdersEnabled}
+                  data-testid="admin-quick-usdt-orders-toggle"
+                  disabled={feedSaving}
+                  onClick={handleToggleUsdtOrdersEnabled}
+                  className={`min-h-[34px] px-3 rounded-xl border text-xs font-bold transition-colors ${
+                    feedUsdtOrdersEnabled
+                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      : 'bg-white border-neutral-300 text-neutral-700'
+                  }`}
+                >
+                  {feedUsdtOrdersEnabled ? 'USDT Orders: Active' : 'USDT Orders: Paused'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+                <div className="space-y-1">
+                  <label htmlFor="quick-usdt-market" className="block text-[11px] font-semibold text-neutral-700">
+                    Market Price (₹/USDT)
+                  </label>
+                  <input
+                    id="quick-usdt-market"
+                    type="number"
+                    min={50}
+                    max={250}
+                    step="0.01"
+                    value={feedUsdtMarketStr}
+                    onChange={(e) => setFeedUsdtMarketStr(e.target.value)}
+                    className="w-full min-h-[38px] px-3 rounded-xl bg-white border border-emerald-200 text-xs font-mono font-bold text-neutral-950 outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="quick-usdt-buy" className="block text-[11px] font-semibold text-neutral-700">
+                    Daily Buy Rate (₹/USDT)
+                  </label>
+                  <input
+                    id="quick-usdt-buy"
+                    type="number"
+                    min={50}
+                    max={250}
+                    step="0.01"
+                    value={feedUsdtBuyStr}
+                    onChange={(e) => setFeedUsdtBuyStr(e.target.value)}
+                    className="w-full min-h-[38px] px-3 rounded-xl bg-white border border-emerald-200 text-xs font-mono font-bold text-emerald-700 outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="quick-usdt-sell" className="block text-[11px] font-semibold text-neutral-700">
+                    Daily Sell Rate (₹/USDT)
+                  </label>
+                  <input
+                    id="quick-usdt-sell"
+                    type="number"
+                    min={50}
+                    max={250}
+                    step="0.01"
+                    value={feedUsdtSellStr}
+                    onChange={(e) => setFeedUsdtSellStr(e.target.value)}
+                    className="w-full min-h-[38px] px-3 rounded-xl bg-white border border-emerald-200 text-xs font-mono font-bold text-neutral-950 outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={feedSaving}
+                  className="min-h-[38px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:opacity-50 text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap"
+                >
+                  {feedSaving ? 'Saving...' : 'Publish USDT Rates'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <span className="text-[11px] font-semibold text-neutral-700">Enabled Networks:</span>
+                {USDT_NETWORK_OPTIONS.map((net) => {
+                  const enabled = feedUsdtEnabledNetworks.includes(net.id);
+                  return (
+                    <button
+                      key={net.id}
+                      type="button"
+                      onClick={() => handleToggleUsdtNetwork(net.id)}
+                      className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-bold ${
+                        enabled
+                          ? 'bg-neutral-950 border-neutral-950 text-[#FFD600]'
+                          : 'bg-white border-neutral-200 text-neutral-500'
+                      }`}
+                    >
+                      {net.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {feedFeedback && (
+                <p role="status" className="text-xs font-semibold text-amber-900">
+                  {feedFeedback}
+                </p>
+              )}
+            </form>
+          )}
 
           {filteredOrders.length === 0 ? (
             <div className="p-10 rounded-2xl bg-white border border-neutral-200 shadow-xs text-center">
@@ -1624,16 +1756,39 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
               </button>
             </div>
 
-            {/* Daily USDT OTC & Market Pricing */}
-            <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-3">
-              <div>
-                <p className="text-xs font-bold text-emerald-900">
-                  Daily USDT Pricing Controls (Live Across USDT Wallet &amp; Order Desk)
-                </p>
-                <p className="text-[11px] text-emerald-800/80 mt-0.5">
-                  Set today&apos;s USDT market benchmark, discounted OTC buy rate (via UPI QR), and instant USDT-to-INR sell rate.
-                </p>
+            {/* Daily USDT OTC & Order Type Management */}
+            <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-3.5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-emerald-900">
+                    Daily USDT Pricing &amp; Order Type Controls (Live Across USDT Wallet &amp; Order Desk)
+                  </p>
+                  <p className="text-[11px] text-emerald-800/80 mt-0.5">
+                    Update today&apos;s USDT buy/sell prices in Firestore platformConfig and manage enabled USDT order settlement rails.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={feedUsdtOrdersEnabled}
+                  aria-label="Toggle USDT OTC Orders availability"
+                  data-testid="admin-usdt-orders-toggle"
+                  disabled={feedSaving}
+                  onClick={handleToggleUsdtOrdersEnabled}
+                  className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                    feedUsdtOrdersEnabled
+                      ? 'bg-emerald-600 border-emerald-600'
+                      : 'bg-neutral-200 border-neutral-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                      feedUsdtOrdersEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
               </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
                   <label
@@ -1647,7 +1802,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     type="number"
                     min={50}
                     max={250}
-                    step="0.05"
+                    step="0.01"
                     value={feedUsdtMarketStr}
                     onChange={(e) => setFeedUsdtMarketStr(e.target.value)}
                     data-testid="admin-usdt-market-input"
@@ -1659,14 +1814,14 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     htmlFor="admin-usdt-buy"
                     className="block text-[11px] font-semibold text-neutral-700"
                   >
-                    OTC Buy Rate (₹/USDT)
+                    Daily Buy Rate (₹/USDT)
                   </label>
                   <input
                     id="admin-usdt-buy"
                     type="number"
                     min={50}
                     max={250}
-                    step="0.05"
+                    step="0.01"
                     value={feedUsdtBuyStr}
                     onChange={(e) => setFeedUsdtBuyStr(e.target.value)}
                     data-testid="admin-usdt-buy-input"
@@ -1678,19 +1833,54 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     htmlFor="admin-usdt-sell"
                     className="block text-[11px] font-semibold text-neutral-700"
                   >
-                    Instant Sell Rate (₹/USDT)
+                    Daily Sell Rate (₹/USDT)
                   </label>
                   <input
                     id="admin-usdt-sell"
                     type="number"
                     min={50}
                     max={250}
-                    step="0.05"
+                    step="0.01"
                     value={feedUsdtSellStr}
                     onChange={(e) => setFeedUsdtSellStr(e.target.value)}
                     data-testid="admin-usdt-sell-input"
                     className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-emerald-200 focus:border-emerald-500 text-sm font-mono font-bold text-neutral-950 outline-none"
                   />
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-neutral-800">
+                    Active USDT Order Types (Settlement Networks)
+                  </span>
+                  <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                    Buyer Discount: ₹{Math.max(0, (Number(feedUsdtMarketStr) || 0) - (Number(feedUsdtBuyStr) || 0)).toFixed(2)}/USDT
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {USDT_NETWORK_OPTIONS.map((net) => {
+                    const enabled = feedUsdtEnabledNetworks.includes(net.id);
+                    return (
+                      <button
+                        key={net.id}
+                        type="button"
+                        onClick={() => handleToggleUsdtNetwork(net.id)}
+                        aria-pressed={enabled}
+                        data-testid={`admin-usdt-net-${net.id}`}
+                        className={`p-2.5 rounded-xl border text-left transition-colors ${
+                          enabled
+                            ? 'bg-neutral-950 border-neutral-950 text-[#FFD600]'
+                            : 'bg-white border-emerald-200 text-neutral-500 hover:border-emerald-400'
+                        }`}
+                      >
+                        <p className="text-xs font-extrabold">{net.label}</p>
+                        <p className={`text-[10px] truncate ${enabled ? 'text-neutral-300' : 'text-neutral-400'}`}>
+                          {enabled ? net.chainName : 'Disabled'}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -1725,6 +1915,8 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   setFeedUsdtMarketStr(String(DEFAULT_USDT_MARKET_PRICE_INR));
                   setFeedUsdtBuyStr(String(DEFAULT_USDT_BUY_RATE_INR));
                   setFeedUsdtSellStr(String(DEFAULT_USDT_SELL_RATE_INR));
+                  setFeedUsdtOrdersEnabled(DEFAULT_ORDER_FEED_CONFIG.usdtOrdersEnabled);
+                  setFeedUsdtEnabledNetworks([...ALL_USDT_NETWORKS]);
                 }}
                 className="min-h-[44px] px-4 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-700"
               >
@@ -1756,8 +1948,26 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
               </div>
               <div className="flex justify-between py-1.5 border-b border-neutral-100">
                 <dt className="text-neutral-500">USDT Market / Buy / Sell</dt>
-                <dd className="font-mono font-bold text-emerald-700">
-                  ₹{effectiveFeedConfig.usdtMarketRateInr} / ₹{effectiveFeedConfig.usdtBuyRateInr} / ₹{effectiveFeedConfig.usdtSellRateInr}
+                <dd className="font-mono font-bold text-emerald-700 tabular-nums">
+                  ₹{effectiveFeedConfig.usdtMarketRateInr.toFixed(2)} / ₹{effectiveFeedConfig.usdtBuyRateInr.toFixed(2)} / ₹{effectiveFeedConfig.usdtSellRateInr.toFixed(2)}
+                </dd>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-neutral-100">
+                <dt className="text-neutral-500">USDT Order Desk</dt>
+                <dd
+                  className={`font-mono font-bold ${
+                    effectiveFeedConfig.usdtOrdersEnabled
+                      ? 'text-emerald-600'
+                      : 'text-red-600'
+                  }`}
+                >
+                  {effectiveFeedConfig.usdtOrdersEnabled ? 'Active' : 'Paused'}
+                </dd>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-neutral-100">
+                <dt className="text-neutral-500">USDT Order Networks</dt>
+                <dd className="font-mono font-bold text-neutral-950">
+                  {effectiveFeedConfig.usdtEnabledNetworks.join(' · ')}
                 </dd>
               </div>
               <div className="flex justify-between py-1.5">

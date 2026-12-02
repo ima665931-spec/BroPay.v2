@@ -1845,6 +1845,8 @@ export default function App() {
             usdtMarketRateInr: d.usdtMarketRateInr,
             usdtBuyRateInr: d.usdtBuyRateInr,
             usdtSellRateInr: d.usdtSellRateInr,
+            usdtOrdersEnabled: d.usdtOrdersEnabled,
+            usdtEnabledNetworks: d.usdtEnabledNetworks,
           });
           setOrderFeedConfig(nextCfg);
           fetch('/api/orders/config', {
@@ -3264,7 +3266,7 @@ export default function App() {
 
     const isUsdt = order.orderType === 'USDT';
     const qty = order.usdtQty ?? 0;
-    const buyRate = order.usdtBuyRateInr ?? 84;
+    const buyRate = order.usdtBuyRateInr ?? sanitizeOrderFeedConfig(orderFeedConfig).usdtBuyRateInr;
     const matchedPlan = plans.find((p) => p.id === order.planId) ?? plans[0];
 
     const safeReceiptUrl =
@@ -4091,6 +4093,8 @@ export default function App() {
         usdtMarketRateInr: clean.usdtMarketRateInr,
         usdtBuyRateInr: clean.usdtBuyRateInr,
         usdtSellRateInr: clean.usdtSellRateInr,
+        usdtOrdersEnabled: clean.usdtOrdersEnabled,
+        usdtEnabledNetworks: clean.usdtEnabledNetworks,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
@@ -4115,7 +4119,7 @@ export default function App() {
       body: JSON.stringify(clean),
     }).catch(() => {});
     await appendAudit(
-      `Updated order feed: ${clean.visibleOrderCount} orders, ₹${clean.minOrderAmountInr.toLocaleString('en-IN')}–₹${clean.maxOrderAmountInr.toLocaleString('en-IN')}, Point System ${clean.pointDiscountEnabled ? 'ON' : 'OFF'}`,
+      `Updated order feed: ${clean.visibleOrderCount} orders, ₹${clean.minOrderAmountInr.toLocaleString('en-IN')}–₹${clean.maxOrderAmountInr.toLocaleString('en-IN')}, USDT Buy ₹${clean.usdtBuyRateInr.toFixed(2)} / Sell ₹${clean.usdtSellRateInr.toFixed(2)} / Market ₹${clean.usdtMarketRateInr.toFixed(2)}, USDT Desk ${clean.usdtOrdersEnabled ? `ON (${clean.usdtEnabledNetworks.join('/')})` : 'PAUSED'}, Point System ${clean.pointDiscountEnabled ? 'ON' : 'OFF'}`,
       'Order Feed Config'
     );
   };

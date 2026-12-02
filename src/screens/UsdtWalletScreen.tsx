@@ -97,6 +97,13 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
   const usdtMarketRate = safeFeedConfig.usdtMarketRateInr;
   const usdtBuyRate = safeFeedConfig.usdtBuyRateInr;
   const usdtSellRate = safeFeedConfig.usdtSellRateInr;
+  const usdtOrdersEnabled = safeFeedConfig.usdtOrdersEnabled;
+  const enabledNetworkOptions = useMemo(() => {
+    const filtered = USDT_NETWORK_OPTIONS.filter((n) =>
+      safeFeedConfig.usdtEnabledNetworks.includes(n.id)
+    );
+    return filtered.length > 0 ? filtered : USDT_NETWORK_OPTIONS;
+  }, [safeFeedConfig.usdtEnabledNetworks]);
   const usdtDiscountPerCoin = Math.max(
     0,
     Math.round((usdtMarketRate - usdtBuyRate) * 100) / 100
@@ -107,7 +114,9 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
   const [sellQtyStr, setSellQtyStr] = useState(() =>
     usdtBalance > 0 ? String(Math.round(usdtBalance * 100) / 100) : '10'
   );
-  const [selectedNetwork, setSelectedNetwork] = useState<UsdtNetwork>('TRC20');
+  const [selectedNetwork, setSelectedNetwork] = useState<UsdtNetwork>(
+    () => enabledNetworkOptions[0].id
+  );
   const [custodyMode, setCustodyMode] = useState<'vault' | 'external'>('vault');
   const [custodyAddress, setCustodyAddress] = useState('');
   const [buyError, setBuyError] = useState('');
@@ -125,6 +134,23 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
   );
 
   useEffect(() => {
+    if (!enabledNetworkOptions.some((n) => n.id === selectedNetwork)) {
+      setSelectedNetwork(enabledNetworkOptions[0].id);
+    }
+  }, [enabledNetworkOptions, selectedNetwork]);
+
+  useEffect(() => {
+    setUsdtOrders(
+      createInitialLiveOrders(
+        plans,
+        Math.max(5, Math.min(safeFeedConfig.visibleOrderCount || ORDER_WINDOW_SIZE, 10)),
+        safeFeedConfig,
+        'USDT'
+      )
+    );
+  }, [plans, safeFeedConfig]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
@@ -132,6 +158,7 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!usdtOrdersEnabled) return;
     let seq = 200;
     const timer = window.setInterval(() => {
       if (caughtOrder) return;
@@ -149,7 +176,7 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
       });
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [plans, safeFeedConfig, caughtOrder]);
+  }, [plans, safeFeedConfig, caughtOrder, usdtOrdersEnabled]);
 
   const welcomeOffer = useMemo(
     () => getWelcomeOfferRemaining(welcomeOfferExpiresAt, nowMs),
@@ -161,11 +188,11 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
       calculateUsdtBuyQuote({
         usdtQty: Number(buyQtyStr) || 0,
         marketRateInr: usdtMarketRate,
-        discountInr: usdtDiscountPerCoin,
+        buyRateInr: usdtBuyRate,
         pointDiscountEnabled: safeFeedConfig.pointDiscountEnabled,
         seedKey: `usdt-hub-${buyQtyStr}`,
       }),
-    [buyQtyStr, safeFeedConfig.pointDiscountEnabled, usdtMarketRate, usdtDiscountPerCoin]
+    [buyQtyStr, safeFeedConfig.pointDiscountEnabled, usdtMarketRate, usdtBuyRate]
   );
 
   const internalSwapQuote = useMemo(
@@ -202,6 +229,10 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
   const isRestricted = accountStatus !== 'active' || walletFrozen;
 
   const handleBuyViaQr = () => {
+    if (!usdtOrdersEnabled) {
+      setBuyError('USDT OTC buy orders are currently paused by Admin.');
+      return;
+    }
     if (isRestricted) {
       setBuyError('Order checkout is paused while wallet restrictions are active.');
       return;
@@ -326,7 +357,7 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
               USDT Wallet &amp; OTC Desk
             </h1>
             <p className="text-xs text-neutral-500 truncate">
-              OTC Buy @ ₹{usdtBuyRate}/USDT · Instant Sell @ ₹{usdtSellRate}/USDT
+              OTC Buy @ ₹{usdtBuyRate.toFixed(2)}/USDT · Instant Sell @ ₹{usdtSellRate.toFixed(2)}/USDT
             </p>
           </div>
         </div>
@@ -336,6 +367,41 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
           <span className="font-bold tabular-nums">{formatCurrency(walletBalance, maskBalances)}</span>
         </div>
       </div>
+
+      {/* Live Admin USDT Daily Pricing Strip */}
+      <section
+        aria-label="Today's Live USDT Desk Rates"
+        data-testid="usdt-live-rates-strip"
+        className="grid grid-cols-3 gap-2"
+      >
+        <div className="p-2.5 rounded-xl bg-white border border-neutral-200 shadow-xs">
+          <p className="text-[11px] text-neutral-500 leading-tight">Market Rate</p>
+          <p
+            data-testid="usdt-market-rate-value"
+            className="text-sm font-extrabold font-mono text-neutral-950 tabular-nums mt-0.5"
+          >
+            ₹{usdtMarketRate.toFixed(2)}
+          </p>
+        </div>
+        <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-300 shadow-xs">
+          <p className="text-[11px] text-emerald-800 font-semibold leading-tight">Today&apos;s Buy</p>
+          <p
+            data-testid="usdt-buy-rate-value"
+            className="text-sm font-extrabold font-mono text-emerald-700 tabular-nums mt-0.5"
+          >
+            ₹{usdtBuyRate.toFixed(2)}
+          </p>
+        </div>
+        <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-300 shadow-xs">
+          <p className="text-[11px] text-amber-800 font-semibold leading-tight">Today&apos;s Sell</p>
+          <p
+            data-testid="usdt-sell-rate-value"
+            className="text-sm font-extrabold font-mono text-amber-700 tabular-nums mt-0.5"
+          >
+            ₹{usdtSellRate.toFixed(2)}
+          </p>
+        </div>
+      </section>
 
       {/* Hero USDT Wallet Balance Card */}
       <section
@@ -347,7 +413,7 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
             <UsdtCoinIcon className="w-11 h-11 shrink-0" />
             <div className="min-w-0">
               <p className="text-xs font-medium text-emerald-200/80">
-                Available Tether ({selectedNetwork} · Multi-Chain OTC)
+                Available Tether ({selectedNetwork} · {enabledNetworkOptions.map((n) => n.label).join(' / ')})
               </p>
               <p
                 data-testid="usdt-wallet-balance"
@@ -356,7 +422,7 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
                 {maskBalances ? '••••• USDT' : `${usdtBalance.toFixed(2)} USDT`}
               </p>
               <p className="text-xs font-mono text-emerald-300 mt-1 tabular-nums">
-                Market Value: {formatCurrency(inrEquivalent, maskBalances)} (@ ₹{usdtSellRate}/USDT)
+                Market Value: {formatCurrency(inrEquivalent, maskBalances)} (@ ₹{usdtSellRate.toFixed(2)}/USDT)
               </p>
             </div>
           </div>
@@ -400,25 +466,25 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
             type="button"
             onClick={() => setMode('buy')}
             data-testid="usdt-hub-buy-tab"
-            className={`min-h-[40px] rounded-lg text-xs font-extrabold transition-colors ${
+            className={`min-h-[40px] rounded-lg text-xs font-extrabold transition-colors tabular-nums ${
               mode === 'buy'
                 ? 'bg-[#FFD600] text-[#0A0A0A]'
                 : 'text-emerald-100 hover:text-white'
             }`}
           >
-            Buy USDT (₹{usdtBuyRate})
+            Buy USDT (₹{usdtBuyRate.toFixed(2)})
           </button>
           <button
             type="button"
             onClick={() => setMode('sell')}
             data-testid="usdt-hub-sell-tab"
-            className={`min-h-[40px] rounded-lg text-xs font-extrabold transition-colors ${
+            className={`min-h-[40px] rounded-lg text-xs font-extrabold transition-colors tabular-nums ${
               mode === 'sell'
                 ? 'bg-emerald-500 text-[#0A0A0A]'
                 : 'text-emerald-100 hover:text-white'
             }`}
           >
-            Sell USDT (₹{usdtSellRate})
+            Sell USDT (₹{usdtSellRate.toFixed(2)})
           </button>
         </div>
       </section>
@@ -429,6 +495,16 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
           aria-label="Buy USDT Calculator"
           className="p-4 sm:p-5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-3.5"
         >
+          {!usdtOrdersEnabled && (
+            <div
+              role="status"
+              data-testid="usdt-orders-paused-banner"
+              className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900"
+            >
+              USDT OTC buy orders are currently paused by Admin. You can still sell existing USDT to INR anytime.
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <UsdtCoinIcon className="w-6 h-6 shrink-0" />
@@ -451,7 +527,7 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
               <span className="font-semibold text-emerald-700">₹0 Gas Covered</span>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              {USDT_NETWORK_OPTIONS.map((net) => {
+              {enabledNetworkOptions.map((net) => {
                 const active = selectedNetwork === net.id;
                 return (
                   <button
@@ -548,7 +624,7 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
 
           <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 space-y-1.5 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-neutral-600">UPI QR OTC Payable (₹{usdtBuyRate}/USDT)</span>
+              <span className="text-neutral-600">UPI QR OTC Payable (₹{usdtBuyRate.toFixed(2)}/USDT)</span>
               <span className="font-mono font-extrabold text-neutral-950 tabular-nums">
                 {formatCurrency(buyQuote.totalPayableInr)}
               </span>
@@ -590,16 +666,18 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
             <button
               type="button"
               onClick={handleBuyViaQr}
+              disabled={!usdtOrdersEnabled}
               data-testid="usdt-hub-buy-qr-btn"
-              className="min-h-[44px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold transition-colors"
+              className="min-h-[44px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-200 disabled:text-neutral-500 text-[#0A0A0A] text-xs font-extrabold transition-colors"
             >
-              Buy via UPI QR ({selectedNetwork})
+              {usdtOrdersEnabled ? `Buy via UPI QR (${selectedNetwork})` : 'USDT OTC Orders Paused'}
             </button>
             <button
               type="button"
               onClick={handleBuyFromInrWallet}
+              disabled={!usdtOrdersEnabled}
               data-testid="usdt-hub-buy-wallet-btn"
-              className="min-h-[44px] px-4 rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-neutral-950 text-xs font-bold transition-colors"
+              className="min-h-[44px] px-4 rounded-xl bg-neutral-50 hover:bg-neutral-100 disabled:opacity-50 border border-neutral-200 text-neutral-950 text-xs font-bold transition-colors"
             >
               Swap INR Wallet (₹{internalSwapQuote.totalPayableInr.toLocaleString('en-IN')})
             </button>
@@ -700,7 +778,15 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
         </div>
 
         <div className="space-y-2.5">
-          {usdtOrders.map((rawOrder) => {
+          {!usdtOrdersEnabled ? (
+            <div className="p-5 rounded-2xl bg-white border border-neutral-200 text-center space-y-1">
+              <p className="text-xs font-bold text-neutral-950">USDT OTC Feed Paused</p>
+              <p className="text-xs text-neutral-500">
+                New USDT order tickets are temporarily paused by Admin. Switch to Sell USDT above to convert existing holdings to INR.
+              </p>
+            </div>
+          ) : (
+          usdtOrders.map((rawOrder) => {
             const order = applyPointSystemToOrder(
               rawOrder,
               safeFeedConfig.pointDiscountEnabled
@@ -772,7 +858,7 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
                 </div>
               </article>
             );
-          })}
+          }))}
         </div>
       </section>
 
@@ -783,6 +869,7 @@ export const UsdtWalletScreen: React.FC<UsdtWalletScreenProps> = ({
           pointDiscountEnabled={safeFeedConfig.pointDiscountEnabled}
           welcomeOfferExpiresAt={welcomeOfferExpiresAt}
           existingUtrs={existingUtrs}
+          enabledUsdtNetworks={safeFeedConfig.usdtEnabledNetworks}
           onClose={() => setCaughtOrder(null)}
           onCompleteOrder={(payload) => {
             setCaughtOrder(null);

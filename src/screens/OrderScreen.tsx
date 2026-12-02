@@ -177,6 +177,13 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   const usdtMarketRate = safeFeedConfig.usdtMarketRateInr;
   const usdtBuyRate = safeFeedConfig.usdtBuyRateInr;
   const usdtSellRate = safeFeedConfig.usdtSellRateInr;
+  const usdtOrdersEnabled = safeFeedConfig.usdtOrdersEnabled;
+  const enabledUsdtNetworkOptions = useMemo(() => {
+    const filtered = USDT_NETWORK_OPTIONS.filter((n) =>
+      safeFeedConfig.usdtEnabledNetworks.includes(n.id)
+    );
+    return filtered.length > 0 ? filtered : USDT_NETWORK_OPTIONS;
+  }, [safeFeedConfig.usdtEnabledNetworks]);
   const usdtDiscountPerCoin = Math.max(
     0,
     Math.round((usdtMarketRate - usdtBuyRate) * 100) / 100
@@ -241,11 +248,19 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
 
   // USDT Instant Buy calculator & institutional rail state
   const [usdtQtyStr, setUsdtQtyStr] = useState('50');
-  const [usdtNetwork, setUsdtNetwork] = useState<UsdtNetwork>('TRC20');
+  const [usdtNetwork, setUsdtNetwork] = useState<UsdtNetwork>(
+    () => enabledUsdtNetworkOptions[0].id
+  );
   const [usdtCustodyMode, setUsdtCustodyMode] = useState<'vault' | 'external'>('vault');
   const [usdtCustodyAddress, setUsdtCustodyAddress] = useState('');
   const [usdtSimulateFailure, setUsdtSimulateFailure] = useState(false);
   const [usdtError, setUsdtError] = useState('');
+
+  useEffect(() => {
+    if (!enabledUsdtNetworkOptions.some((n) => n.id === usdtNetwork)) {
+      setUsdtNetwork(enabledUsdtNetworkOptions[0].id);
+    }
+  }, [enabledUsdtNetworkOptions, usdtNetwork]);
 
   // Caught live order UPI QR checkout state
   const [caughtOrder, setCaughtOrder] = useState<LiveOrder | null>(null);
@@ -260,12 +275,14 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
     }
   }, [isFeedFrozen]);
 
-  // Immediately re-sync feed count/bounds/point-discount whenever Admin updates orderFeedConfig
+  // Immediately re-sync feed count/bounds/point-discount/USDT rates & networks whenever Admin updates orderFeedConfig
   useEffect(() => {
     pendingOrdersRef.current = null;
     setLiveOrders((prev) => {
       const targetInr = safeFeedConfig.visibleOrderCount || ORDER_WINDOW_SIZE;
-      const targetUsdt = Math.max(4, Math.min(targetInr, 10));
+      const targetUsdt = safeFeedConfig.usdtOrdersEnabled
+        ? Math.max(4, Math.min(targetInr, 10))
+        : 0;
       const validInr = prev
         .filter(
           (o) =>
@@ -278,6 +295,10 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
         .filter(
           (o) =>
             o.orderType === 'USDT' &&
+            safeFeedConfig.usdtOrdersEnabled &&
+            o.usdtBuyRateInr === safeFeedConfig.usdtBuyRateInr &&
+            o.usdtMarketRateInr === safeFeedConfig.usdtMarketRateInr &&
+            (!o.network || safeFeedConfig.usdtEnabledNetworks.includes(o.network)) &&
             o.amount >= safeFeedConfig.minOrderAmountInr &&
             o.amount <= safeFeedConfig.maxOrderAmountInr
         )
@@ -288,7 +309,9 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       }
       return [
         ...createInitialLiveOrders(plansRef.current, targetInr, safeFeedConfig, 'INR'),
-        ...createInitialLiveOrders(plansRef.current, targetUsdt, safeFeedConfig, 'USDT'),
+        ...(targetUsdt > 0
+          ? createInitialLiveOrders(plansRef.current, targetUsdt, safeFeedConfig, 'USDT')
+          : []),
       ];
     });
   }, [
@@ -298,6 +321,8 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
     safeFeedConfig.pointDiscountEnabled,
     safeFeedConfig.usdtMarketRateInr,
     safeFeedConfig.usdtBuyRateInr,
+    safeFeedConfig.usdtOrdersEnabled,
+    safeFeedConfig.usdtEnabledNetworks,
   ]);
 
   // Probe backend JSON SSE availability once; static builds (Vercel / Android APK) immediately use local 1s tick engine
@@ -443,10 +468,14 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   }, [liveOrders, sortDirection, sizeTier, safeFeedConfig, plans]);
 
   const usdtLiveOrders = useMemo(() => {
+    if (!safeFeedConfig.usdtOrdersEnabled) return [];
     const onlyUsdt = liveOrders
       .filter(
         (o) =>
           o.orderType === 'USDT' &&
+          o.usdtBuyRateInr === safeFeedConfig.usdtBuyRateInr &&
+          o.usdtMarketRateInr === safeFeedConfig.usdtMarketRateInr &&
+          (!o.network || safeFeedConfig.usdtEnabledNetworks.includes(o.network)) &&
           o.amount >= safeFeedConfig.minOrderAmountInr &&
           o.amount <= safeFeedConfig.maxOrderAmountInr
       )
@@ -506,11 +535,11 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       calculateUsdtBuyQuote({
         usdtQty: Number(usdtQtyStr) || 0,
         marketRateInr: usdtMarketRate,
-        discountInr: usdtDiscountPerCoin,
+        buyRateInr: usdtBuyRate,
         pointDiscountEnabled: safeFeedConfig.pointDiscountEnabled,
         seedKey: `usdt-${usdtQtyStr}`,
       }),
-    [usdtQtyStr, safeFeedConfig.pointDiscountEnabled, usdtMarketRate, usdtDiscountPerCoin]
+    [usdtQtyStr, safeFeedConfig.pointDiscountEnabled, usdtMarketRate, usdtBuyRate]
   );
 
   const usdtInternalSwapQuote = useMemo(
@@ -589,6 +618,10 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   };
 
   const handleUsdtUpiCheckout = () => {
+    if (!usdtOrdersEnabled) {
+      setUsdtError('USDT OTC buy orders are currently paused by Admin.');
+      return;
+    }
     if (isTradingRestricted) {
       setRestrictionNotice(
         'Order checkout is temporarily paused while automated compliance review is active on your wallet.'
@@ -1076,8 +1109,16 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 <span className="font-bold text-neutral-900">1. Select Settlement Network</span>
                 <span className="font-semibold text-emerald-700">₹0 Gas Covered</span>
               </div>
+              {!usdtOrdersEnabled && (
+                <div
+                  role="status"
+                  className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900"
+                >
+                  USDT OTC buy orders are currently paused by Admin.
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2">
-                {USDT_NETWORK_OPTIONS.map((net) => {
+                {enabledUsdtNetworkOptions.map((net) => {
                   const active = usdtNetwork === net.id;
                   return (
                     <button
@@ -1238,16 +1279,18 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
               <button
                 type="button"
                 onClick={handleUsdtUpiCheckout}
+                disabled={!usdtOrdersEnabled}
                 data-testid="usdt-confirm-upi-btn"
-                className="w-full min-h-[42px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-extrabold text-xs sm:text-sm transition-colors"
+                className="w-full min-h-[42px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-200 disabled:text-neutral-500 text-[#0A0A0A] font-extrabold text-xs sm:text-sm transition-colors"
               >
-                Buy via UPI QR ({usdtNetwork})
+                {usdtOrdersEnabled ? `Buy via UPI QR (${usdtNetwork})` : 'USDT OTC Paused'}
               </button>
               <button
                 type="button"
                 onClick={handleUsdtWalletSubmit}
+                disabled={!usdtOrdersEnabled}
                 data-testid="usdt-confirm-wallet-btn"
-                className="w-full min-h-[42px] rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 hover:border-amber-400 text-neutral-950 font-bold text-xs transition-colors truncate px-3"
+                className="w-full min-h-[42px] rounded-xl bg-neutral-50 hover:bg-neutral-100 disabled:opacity-50 border border-neutral-200 hover:border-amber-400 text-neutral-950 font-bold text-xs transition-colors truncate px-3"
               >
                 Swap INR Wallet ({formatCurrency(usdtInternalSwapQuote.totalPayableInr)})
               </button>
@@ -1801,6 +1844,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
           pointDiscountEnabled={safeFeedConfig.pointDiscountEnabled}
           welcomeOfferExpiresAt={welcomeOfferExpiresAt}
           existingUtrs={existingUtrs}
+          enabledUsdtNetworks={safeFeedConfig.usdtEnabledNetworks}
           onClose={() => setCaughtOrder(null)}
           onCompleteOrder={(payload) => {
             setCaughtOrder(null);

@@ -53,6 +53,7 @@ interface OrderBuyCheckoutModalProps {
   pointDiscountEnabled?: boolean;
   welcomeOfferExpiresAt?: number;
   existingUtrs?: string[];
+  enabledUsdtNetworks?: UsdtNetwork[];
   onClose: () => void;
   onCompleteOrder: (payload: CaughtOrderCompletionPayload) => void;
 }
@@ -63,14 +64,27 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
   pointDiscountEnabled,
   welcomeOfferExpiresAt,
   existingUtrs = [],
+  enabledUsdtNetworks,
   onClose,
   onCompleteOrder,
 }) => {
+  const availableNetworks = useMemo(() => {
+    if (!enabledUsdtNetworks || enabledUsdtNetworks.length === 0) {
+      return USDT_NETWORK_OPTIONS;
+    }
+    const filtered = USDT_NETWORK_OPTIONS.filter((n) =>
+      enabledUsdtNetworks.includes(n.id)
+    );
+    return filtered.length > 0 ? filtered : USDT_NETWORK_OPTIONS;
+  }, [enabledUsdtNetworks]);
   const [step, setStep] = useState<CheckoutStep>('select-upi');
   const [selectedUpi, setSelectedUpi] = useState<UpiAppOption>(UPI_APPS[0]);
-  const [selectedNetwork, setSelectedNetwork] = useState<UsdtNetwork>(
-    order.network ?? 'TRC20'
-  );
+  const [selectedNetwork, setSelectedNetwork] = useState<UsdtNetwork>(() => {
+    const preferred = order.network ?? 'TRC20';
+    return availableNetworks.some((n) => n.id === preferred)
+      ? preferred
+      : availableNetworks[0].id;
+  });
   const [custodyMode, setCustodyMode] = useState<'vault' | 'external'>(
     order.custodyAddress ? 'external' : 'vault'
   );
@@ -456,7 +470,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
-                  {USDT_NETWORK_OPTIONS.map((net) => {
+                  {availableNetworks.map((net) => {
                     const active = selectedNetwork === net.id;
                     return (
                       <button

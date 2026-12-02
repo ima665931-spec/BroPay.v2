@@ -320,3 +320,60 @@ test('5-minute QR expiry timer, duplicate UTR guard, and USDT network options wo
   assert.equal(isDuplicateUtr('512345678902', existing), false);
   assert.equal(isDuplicateUtr('912345678909', existing), false);
 });
+
+test('sanitizeOrderFeedConfig & tickLiveOrderFeed manage USDT order types, networks, and live rate updates', () => {
+  const customCfg = sanitizeOrderFeedConfig({
+    visibleOrderCount: 6,
+    minOrderAmountInr: 500,
+    maxOrderAmountInr: 125000,
+    usdtMarketRateInr: 89.25,
+    usdtBuyRateInr: 85.45,
+    usdtSellRateInr: 88.75,
+    usdtOrdersEnabled: true,
+    usdtEnabledNetworks: ['TRC20', 'ERC20'],
+  });
+  assert.equal(customCfg.usdtMarketRateInr, 89.25);
+  assert.equal(customCfg.usdtBuyRateInr, 85.45);
+  assert.equal(customCfg.usdtSellRateInr, 88.75);
+  assert.equal(customCfg.usdtOrdersEnabled, true);
+  assert.deepEqual(customCfg.usdtEnabledNetworks, ['TRC20', 'ERC20']);
+
+  const initialUsdt = createInitialLiveOrders(INVESTMENT_PLANS, 6, customCfg, 'USDT');
+  assert.equal(initialUsdt.length, 6);
+  for (const ord of initialUsdt) {
+    assert.equal(ord.usdtBuyRateInr, 85.45);
+    assert.equal(ord.usdtMarketRateInr, 89.25);
+    assert.ok(ord.network === 'TRC20' || ord.network === 'ERC20');
+  }
+
+  // Updating daily USDT buy rate immediately replaces stale-priced orders on tick
+  const updatedCfg = sanitizeOrderFeedConfig({
+    ...customCfg,
+    usdtBuyRateInr: 86.1,
+    usdtEnabledNetworks: ['BEP20'],
+  });
+  const afterRateChange = tickLiveOrderFeed({
+    currentOrders: initialUsdt,
+    plans: INVESTMENT_PLANS,
+    nextSeq: 50,
+    targetCount: 6,
+    config: updatedCfg,
+    forceOrderType: 'USDT',
+  });
+  assert.equal(afterRateChange.orders.length, 6);
+  assert.ok(afterRateChange.orders.every((o) => o.usdtBuyRateInr === 86.1 && o.network === 'BEP20'));
+
+  // Pausing USDT order type removes USDT cards immediately
+  const pausedCfg = sanitizeOrderFeedConfig({ ...updatedCfg, usdtOrdersEnabled: false });
+  assert.equal(createInitialLiveOrders(INVESTMENT_PLANS, 6, pausedCfg, 'USDT').length, 0);
+  const afterPause = tickLiveOrderFeed({
+    currentOrders: afterRateChange.orders,
+    plans: INVESTMENT_PLANS,
+    nextSeq: 80,
+    targetCount: 6,
+    config: pausedCfg,
+    forceOrderType: 'USDT',
+  });
+  assert.equal(afterPause.orders.length, 0);
+});
+

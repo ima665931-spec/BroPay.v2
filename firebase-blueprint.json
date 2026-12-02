@@ -489,6 +489,11 @@
         "usdtMarketRateInr": { "type": "number" },
         "usdtBuyRateInr": { "type": "number" },
         "usdtSellRateInr": { "type": "number" },
+        "usdtOrdersEnabled": { "type": "boolean" },
+        "usdtEnabledNetworks": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["TRC20", "BEP20", "ERC20"] }
+        },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "visibleOrderCount", "minOrderAmountInr", "maxOrderAmountInr", "updatedAt"]

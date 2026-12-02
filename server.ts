@@ -188,18 +188,25 @@ async function startServer() {
         return;
       }
       const orderCode = `ORD-${codeNum}`;
+      const marketRate = orderFeedConfig.usdtMarketRateInr ?? USDT_MARKET_PRICE_INR;
+      const buyRate = orderFeedConfig.usdtBuyRateInr ?? Math.max(1, marketRate - 3);
       const quote = calculateUsdtBuyQuote({
         usdtQty: numericQty,
-        marketRateInr: USDT_MARKET_PRICE_INR,
+        marketRateInr: marketRate,
+        buyRateInr: buyRate,
         pointDiscountEnabled: orderFeedConfig.pointDiscountEnabled,
         seedKey: orderCode,
       });
+      const discountLabel = quote.discountInr.toFixed(2).replace(/\.00$/, '');
+      const rawNet = String(req.body?.network ?? 'TRC20').toUpperCase();
+      const resolvedNet =
+        rawNet === 'BEP20' || rawNet === 'ERC20' ? rawNet : 'TRC20';
       const createdOrder: LiveOrder = {
         id: `ord-${seq}-${codeNum}`,
         orderCode,
         orderType: 'USDT',
         planId: 'plan-usdt-buy',
-        planName: `USDT Buy (${quote.usdtQty} USDT · ₹${quote.discountInr}/USDT Off)`,
+        planName: `USDT Buy (${quote.usdtQty} USDT · ₹${discountLabel}/USDT Off)`,
         shortName: `${quote.usdtQty} USDT`,
         category: 'USDT',
         side: 'BUY',
@@ -211,6 +218,7 @@ async function startServer() {
         usdtQty: quote.usdtQty,
         usdtMarketRateInr: quote.marketRateInr,
         usdtBuyRateInr: quote.discountedBuyRateInr,
+        network: resolvedNet,
         roiPct: 0,
         traderHandle: resolvedHandle,
         ageSeconds: 0,

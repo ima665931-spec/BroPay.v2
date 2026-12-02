@@ -507,7 +507,8 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'id', 'visibleOrderCount', 'minOrderAmountInr', 'maxOrderAmountInr', 'pointDiscountEnabled',
-        'usdtMarketRateInr', 'usdtBuyRateInr', 'usdtSellRateInr', 'updatedAt'
+        'usdtMarketRateInr', 'usdtBuyRateInr', 'usdtSellRateInr',
+        'usdtOrdersEnabled', 'usdtEnabledNetworks', 'updatedAt'
       ]) &&
       isValidId(data.id) && data.id == configId &&
       data.visibleOrderCount is number && data.visibleOrderCount >= 1 && data.visibleOrderCount <= 30 &&
@@ -518,6 +519,14 @@ service cloud.firestore {
       (!('usdtBuyRateInr' in data) || (data.usdtBuyRateInr is number && data.usdtBuyRateInr >= 1 && data.usdtBuyRateInr <= 10000)) &&
       (!('usdtSellRateInr' in data) || (data.usdtSellRateInr is number && data.usdtSellRateInr >= 1 && data.usdtSellRateInr <= 10000)) &&
       (!('usdtBuyRateInr' in data) || !('usdtSellRateInr' in data) || data.usdtBuyRateInr <= data.usdtSellRateInr) &&
+      (!('usdtOrdersEnabled' in data) || data.usdtOrdersEnabled is bool) &&
+      (!('usdtEnabledNetworks' in data) || (
+        data.usdtEnabledNetworks is list &&
+        data.usdtEnabledNetworks.size() >= 1 &&
+        data.usdtEnabledNetworks.size() <= 3 &&
+        data.usdtEnabledNetworks[0] is string &&
+        data.usdtEnabledNetworks.hasOnly(['TRC20', 'BEP20', 'ERC20'])
+      )) &&
       data.updatedAt is timestamp;
     }
 

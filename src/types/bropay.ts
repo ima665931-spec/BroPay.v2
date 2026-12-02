@@ -12,6 +12,8 @@ export type RiskLevel = 'Low' | 'Moderate' | 'High';
 
 export type PlanCategory = 'All' | 'Fixed Yield' | 'Digital Gold' | 'Mutual Funds' | 'Equity';
 
+export type UsdtNetworkType = 'TRC20' | 'BEP20' | 'ERC20';
+
 export interface OrderFeedConfig {
   visibleOrderCount: number;
   minOrderAmountInr: number;
@@ -20,6 +22,8 @@ export interface OrderFeedConfig {
   usdtMarketRateInr?: number;
   usdtBuyRateInr?: number;
   usdtSellRateInr?: number;
+  usdtOrdersEnabled?: boolean;
+  usdtEnabledNetworks?: UsdtNetworkType[];
   updatedAt?: string;
 }
 

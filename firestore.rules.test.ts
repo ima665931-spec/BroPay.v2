@@ -95,4 +95,8 @@ test('Dirty Dozen security invariants are enforced by firestore.rules', () => {
   assert.equal(rulesText.includes("incoming().pointsAwarded == 50"), false);
   assert.ok(rulesText.includes("orderMap.network in ['TRC20', 'BEP20', 'ERC20']"));
   assert.ok(rulesText.includes("data.usdtBuyRateInr <= data.usdtSellRateInr"));
+  assert.ok(rulesText.includes("'usdtOrdersEnabled', 'usdtEnabledNetworks'"));
+  assert.ok(rulesText.includes("data.usdtEnabledNetworks.hasOnly(['TRC20', 'BEP20', 'ERC20'])"));
+  assert.ok(blueprint.entities.PlatformConfig.properties.usdtOrdersEnabled);
+  assert.ok(blueprint.entities.PlatformConfig.properties.usdtEnabledNetworks);
 });

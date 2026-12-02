@@ -167,7 +167,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const usdtMarketRate = orderFeedConfig?.usdtMarketRateInr ?? USDT_MARKET_PRICE_INR;
   const usdtBuyRate =
     orderFeedConfig?.usdtBuyRateInr ?? Math.max(1, usdtMarketRate - USDT_DISCOUNT_INR);
-  const usdtInrValue = Math.round(usdtBalance * usdtMarketRate * 100) / 100;
+  const usdtSellRate = orderFeedConfig?.usdtSellRateInr ?? usdtMarketRate;
+  const usdtInrValue = Math.round(usdtBalance * usdtSellRate * 100) / 100;
 
   const quickActions: {
     id: string;

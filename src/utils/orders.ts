@@ -19,6 +19,7 @@ export const DEFAULT_USDT_BUY_RATE_INR = USDT_MARKET_PRICE_INR - USDT_DISCOUNT_I
 export const DEFAULT_USDT_SELL_RATE_INR = USDT_MARKET_PRICE_INR;
 
 export type UsdtNetwork = 'TRC20' | 'BEP20' | 'ERC20';
+export const ALL_USDT_NETWORKS: UsdtNetwork[] = ['TRC20', 'BEP20', 'ERC20'];
 
 export interface UsdtNetworkOption {
   id: UsdtNetwork;
@@ -150,6 +151,8 @@ export interface OrderFeedConfig {
   usdtMarketRateInr?: number;
   usdtBuyRateInr?: number;
   usdtSellRateInr?: number;
+  usdtOrdersEnabled?: boolean;
+  usdtEnabledNetworks?: UsdtNetwork[];
 }
 
 export interface SanitizedOrderFeedConfig extends OrderFeedConfig {
@@ -160,6 +163,8 @@ export interface SanitizedOrderFeedConfig extends OrderFeedConfig {
   usdtMarketRateInr: number;
   usdtBuyRateInr: number;
   usdtSellRateInr: number;
+  usdtOrdersEnabled: boolean;
+  usdtEnabledNetworks: UsdtNetwork[];
 }
 
 export const DEFAULT_ORDER_FEED_CONFIG: SanitizedOrderFeedConfig = {
@@ -170,6 +175,8 @@ export const DEFAULT_ORDER_FEED_CONFIG: SanitizedOrderFeedConfig = {
   usdtMarketRateInr: USDT_MARKET_PRICE_INR,
   usdtBuyRateInr: USDT_MARKET_PRICE_INR - USDT_DISCOUNT_INR,
   usdtSellRateInr: USDT_MARKET_PRICE_INR,
+  usdtOrdersEnabled: true,
+  usdtEnabledNetworks: [...ALL_USDT_NETWORKS],
 };
 
 export function sanitizeOrderFeedConfig(
@@ -213,6 +220,21 @@ export function sanitizeOrderFeedConfig(
       : defaultBuyRate;
   const usdtBuyRateInr = Math.min(buyCandidate, usdtSellRateInr, usdtMarketRateInr);
 
+  const usdtOrdersEnabled =
+    input?.usdtOrdersEnabled !== undefined ? Boolean(input.usdtOrdersEnabled) : true;
+
+  const rawNets = Array.isArray(input?.usdtEnabledNetworks)
+    ? Array.from(
+        new Set(
+          input.usdtEnabledNetworks.filter((n): n is UsdtNetwork =>
+            ALL_USDT_NETWORKS.includes(n as UsdtNetwork)
+          )
+        )
+      )
+    : [];
+  const usdtEnabledNetworks =
+    rawNets.length > 0 ? rawNets : [...ALL_USDT_NETWORKS];
+
   return {
     visibleOrderCount,
     minOrderAmountInr,
@@ -221,6 +243,8 @@ export function sanitizeOrderFeedConfig(
     usdtMarketRateInr,
     usdtBuyRateInr,
     usdtSellRateInr,
+    usdtOrdersEnabled,
+    usdtEnabledNetworks,
   };
 }
 
@@ -490,7 +514,7 @@ export function generateLiveOrder(
   const isUsdtOrder =
     forceOrderType === 'USDT'
       ? true
-      : forceOrderType === 'INR'
+      : forceOrderType === 'INR' || !cfg.usdtOrdersEnabled
       ? false
       : (seq * 5 + Math.floor(seedFloat * 13)) % 5 < 2;
 
@@ -520,13 +544,18 @@ export function generateLiveOrder(
       pointDiscountEnabled: cfg.pointDiscountEnabled,
       seedKey: orderCode,
     });
-    const networkChoice = USDT_NETWORK_OPTIONS[seq % USDT_NETWORK_OPTIONS.length];
+    const enabledNetOptions = USDT_NETWORK_OPTIONS.filter((n) =>
+      cfg.usdtEnabledNetworks.includes(n.id)
+    );
+    const netPool = enabledNetOptions.length > 0 ? enabledNetOptions : USDT_NETWORK_OPTIONS;
+    const networkChoice = netPool[seq % netPool.length];
+    const discountLabel = quote.discountInr.toFixed(2).replace(/\.00$/, '');
     return {
       id: `ord-${seq}-${codeNum}`,
       orderCode,
       orderType: 'USDT',
       planId: 'plan-usdt-buy',
-      planName: `USDT Buy (${usdtQty} USDT · ₹${quote.discountInr.toFixed(0)}/USDT Off)`,
+      planName: `USDT Buy (${usdtQty} USDT · ₹${discountLabel}/USDT Off)`,
       shortName: `${usdtQty} USDT`,
       category: 'USDT',
       side: 'BUY',
@@ -629,6 +658,9 @@ export function createInitialLiveOrders(
   forceOrderType?: OrderCurrencyType
 ): LiveOrder[] {
   const cfg = sanitizeOrderFeedConfig({ ...config, visibleOrderCount: count });
+  if (forceOrderType === 'USDT' && !cfg.usdtOrdersEnabled) {
+    return [];
+  }
   const list: LiveOrder[] = [];
   for (let i = 0; i < cfg.visibleOrderCount; i++) {
     const seed = ((i * 37 + 13) % 97) / 97;
@@ -657,15 +689,31 @@ export function tickLiveOrderFeed(params: {
     visibleOrderCount:
       params.targetCount ?? params.config?.visibleOrderCount ?? ORDER_WINDOW_SIZE,
   });
+  if (params.forceOrderType === 'USDT' && !cfg.usdtOrdersEnabled) {
+    return {
+      orders: [],
+      vanishedIds: params.currentOrders.map((o) => o.id),
+      addedOrders: [],
+      nextSeq: params.nextSeq,
+    };
+  }
   const targetCount = cfg.visibleOrderCount;
   const seed = params.seedFloat ?? Math.random();
   const inBoundsExisting = params.currentOrders
-    .filter(
-      (o) =>
-        (!params.forceOrderType || o.orderType === params.forceOrderType) &&
-        o.amount >= cfg.minOrderAmountInr &&
-        o.amount <= cfg.maxOrderAmountInr
-    )
+    .filter((o) => {
+      if (params.forceOrderType && o.orderType !== params.forceOrderType) return false;
+      if (o.amount < cfg.minOrderAmountInr || o.amount > cfg.maxOrderAmountInr) return false;
+      if (o.orderType === 'USDT') {
+        if (!cfg.usdtOrdersEnabled) return false;
+        if (o.usdtBuyRateInr !== cfg.usdtBuyRateInr || o.usdtMarketRateInr !== cfg.usdtMarketRateInr) {
+          return false;
+        }
+        if (o.network && !cfg.usdtEnabledNetworks.includes(o.network)) {
+          return false;
+        }
+      }
+      return true;
+    })
     .map((o) => ({
       ...applyPointSystemToOrder(o, cfg.pointDiscountEnabled),
       ageSeconds: o.ageSeconds + 1,
