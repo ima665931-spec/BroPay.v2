@@ -69,22 +69,24 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center px-6 text-center">
         <div className="flex flex-col items-center gap-5">
-          <BroPayLogo size="lg" showWordmark={false} />
+          <div className="p-3 rounded-3xl bg-neutral-50 border border-neutral-200/80 shadow-sm">
+            <BroPayLogo size="lg" showWordmark={false} />
+          </div>
           <div>
-            <h1 className="text-4xl font-extrabold tracking-tight text-neutral-950">
+            <h1 className="text-3xl font-extrabold tracking-tight text-neutral-950">
               Bro<span className="text-amber-600">Pay</span>
             </h1>
-            <p className="mt-2 text-sm text-neutral-500">
-              Smart Wallet · Curated Wealth
+            <p className="mt-1.5 text-xs font-medium text-neutral-500">
+              Instant UPI Settlement · Multi-Network USDT
             </p>
           </div>
-          <div className="w-40 h-1 bg-neutral-200 rounded-full overflow-hidden mt-4">
-            <div className="h-full w-2/3 bg-[#FFD600] rounded-full transition-all duration-700" />
+          <div className="w-36 h-1 bg-neutral-100 rounded-full overflow-hidden mt-2">
+            <div className="h-full w-2/3 bg-gradient-to-r from-[#FFD600] to-amber-500 rounded-full transition-all duration-700" />
           </div>
           <button
             type="button"
             onClick={() => onStageChange('onboarding')}
-            className="mt-4 text-xs text-neutral-500 hover:text-amber-600 transition-colors min-h-[44px] px-4"
+            className="mt-2 text-xs font-medium text-neutral-400 hover:text-amber-600 transition-colors min-h-[44px] px-4"
           >
             Tap to continue
           </button>

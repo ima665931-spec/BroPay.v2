@@ -1,4 +1,10 @@
-import { ORDER_COMMISSION_PCT } from './orders';
+import {
+  ORDER_COMMISSION_PCT,
+  USDT_BOOST_EXTRA_PCT,
+  USDT_ORDER_COMMISSION_PCT,
+  calculateUsdtOrderCashBonus,
+  type OrderCurrencyType,
+} from './orders';
 
 export const NEW_USER_BOOST_DURATION_MS = 48 * 60 * 60 * 1000;
 export const NEW_USER_BOOST_WINDOW_MS = NEW_USER_BOOST_DURATION_MS;
@@ -6,6 +12,26 @@ export const NEW_USER_BOOST_EXTRA_PCT = 1.3;
 export const NEW_USER_BOOST_MIN_ORDER_INR = 4600;
 export const BOOSTED_ORDER_COMMISSION_PCT =
   Math.round((ORDER_COMMISSION_PCT + NEW_USER_BOOST_EXTRA_PCT) * 100) / 100;
+export const DELETE_ACCOUNT_CONFIRM_PHRASE = 'Delete My BroPay account Permanently';
+
+export function validateDeleteAccountConfirmation(
+  agreed: boolean,
+  phrase: string
+): { ok: boolean; error?: string } {
+  if (!agreed) {
+    return {
+      ok: false,
+      error: 'Please accept the permanent account deletion agreement checkbox first.',
+    };
+  }
+  if (phrase !== DELETE_ACCOUNT_CONFIRM_PHRASE) {
+    return {
+      ok: false,
+      error: `Type exact confirmation phrase: ${DELETE_ACCOUNT_CONFIRM_PHRASE}`,
+    };
+  }
+  return { ok: true };
+}
 
 export const DAILY_CHECKIN_REWARDS_INR = [2, 2, 3, 3, 5, 5, 10] as const;
 
@@ -106,6 +132,7 @@ export function computeBoostedOrderCommission(params: {
   amountInr: number;
   welcomeOfferExpiresAt?: number;
   nowMs?: number;
+  orderType?: OrderCurrencyType;
 }): {
   basePct: number;
   extraPct: number;
@@ -116,25 +143,36 @@ export function computeBoostedOrderCommission(params: {
   baseCommissionInr: number;
   extraCommissionInr: number;
   totalCommissionInr: number;
+  cashBonusInr: number;
+  totalRewardWithBonusInr: number;
 } {
   const safeAmount =
     Number.isFinite(params.amountInr) && params.amountInr > 0
       ? params.amountInr
       : 0;
+  const isUsdt = params.orderType === 'USDT';
   const boostActive = isWelcomeBoostActive(
     params.welcomeOfferExpiresAt,
     params.nowMs ?? Date.now()
   );
-  const boostApplied =
-    boostActive && safeAmount >= NEW_USER_BOOST_MIN_ORDER_INR;
-  const basePct = ORDER_COMMISSION_PCT;
-  const extraPct = boostApplied ? NEW_USER_BOOST_EXTRA_PCT : 0;
+  const boostApplied = isUsdt
+    ? boostActive && safeAmount > 0
+    : boostActive && safeAmount >= NEW_USER_BOOST_MIN_ORDER_INR;
+  const basePct = isUsdt ? USDT_ORDER_COMMISSION_PCT : ORDER_COMMISSION_PCT;
+  const extraPct = boostApplied
+    ? isUsdt
+      ? USDT_BOOST_EXTRA_PCT
+      : NEW_USER_BOOST_EXTRA_PCT
+    : 0;
   const totalPct = Math.round((basePct + extraPct) * 100) / 100;
   const baseCommissionInr = Math.round(safeAmount * (basePct / 100) * 100) / 100;
   const extraCommissionInr =
     Math.round(safeAmount * (extraPct / 100) * 100) / 100;
   const totalCommissionInr =
     Math.round((baseCommissionInr + extraCommissionInr) * 100) / 100;
+  const cashBonusInr = isUsdt ? calculateUsdtOrderCashBonus(safeAmount) : 0;
+  const totalRewardWithBonusInr =
+    Math.round((totalCommissionInr + cashBonusInr) * 100) / 100;
 
   return {
     basePct,
@@ -146,6 +184,8 @@ export function computeBoostedOrderCommission(params: {
     baseCommissionInr,
     extraCommissionInr,
     totalCommissionInr,
+    cashBonusInr,
+    totalRewardWithBonusInr,
   };
 }
 

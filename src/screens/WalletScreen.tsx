@@ -3,17 +3,17 @@ import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
-  Building2,
   CheckCircle2,
-  CreditCard,
   Inbox,
   Plus,
-  Search,
   Send,
-  Smartphone,
+  ShieldCheck,
   Trash2,
+  Wallet,
   X,
 } from 'lucide-react';
+import { BankOrUpiIcon } from '../components/BankIcons';
+import { InrCoinIcon } from '../components/BroPayStatusIcons';
 import { PromoShowcaseBanner } from '../components/PromoShowcaseBanner';
 import { TransactionRow } from '../components/TransactionRow';
 import { UpiAppIcon } from '../components/UpiAppIcons';
@@ -23,13 +23,12 @@ import type { UpiAppId } from '../utils/upiCheckout';
 import type {
   PaymentMethod,
   Transaction,
-  TransactionFilter,
 } from '../types/bropay';
 import {
   validateNewUpiAccount,
   type LinkedUpiAccount,
 } from '../utils/bropaySections';
-import { filterTransactions, formatCurrency } from '../utils/finance';
+import { formatCurrency } from '../utils/finance';
 import { computeMultipleOfTenAmount } from '../utils/withdrawal';
 
 interface WalletScreenProps {
@@ -52,15 +51,6 @@ interface WalletScreenProps {
   onSelectTransaction: (txn: Transaction) => void;
   onOpenHistory?: () => void;
 }
-
-const FILTERS: { id: TransactionFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'deposit', label: 'Added' },
-  { id: 'invest', label: 'Buy Orders' },
-  { id: 'withdraw', label: 'Withdrawn' },
-  { id: 'transfer', label: 'Transfers' },
-  { id: 'returns', label: 'Rewards' },
-];
 
 const UPI_PROVIDERS: LinkedUpiAccount['provider'][] = [
   'GPay Business',
@@ -93,10 +83,8 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   onOpenHistory,
 }) => {
   const [subTab, setSubTab] = useState<'wallet' | 'upi'>(initialSubTab);
-  const [filter, setFilter] = useState<TransactionFilter>('all');
-  const [searchQuery, setSearchQuery] = useState('');
 
-  // Add UPI Account modal state (Screenshot 4)
+  // Add UPI Account modal state
   const [addUpiModalOpen, setAddUpiModalOpen] = useState(false);
   const [upiIdInput, setUpiIdInput] = useState('');
   const [holderNameInput, setHolderNameInput] = useState('');
@@ -104,10 +92,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
     useState<LinkedUpiAccount['provider']>('GPay Business');
   const [upiFormError, setUpiFormError] = useState('');
 
-  const filteredTxns = useMemo(
-    () => filterTransactions(transactions, filter, searchQuery),
-    [transactions, filter, searchQuery]
-  );
+  const recentPreviewTxns = useMemo(() => transactions.slice(0, 3), [transactions]);
 
   const primaryMethod = useMemo(
     () => paymentMethods.find((pm) => pm.isPrimary) ?? paymentMethods[0] ?? null,
@@ -124,11 +109,15 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
     [walletBalance]
   );
 
-  const renderMethodIcon = (kind: PaymentMethod['kind']) => {
-    if (kind === 'upi') return <Smartphone className="w-4 h-4 text-amber-600" />;
-    if (kind === 'bank') return <Building2 className="w-4 h-4 text-amber-600" />;
-    return <CreditCard className="w-4 h-4 text-amber-600" />;
-  };
+  const renderMethodIcon = (pm: Partial<PaymentMethod>) => (
+    <BankOrUpiIcon
+      kind={pm.kind}
+      label={pm.label}
+      provider={pm.provider}
+      identifier={pm.identifier}
+      size="sm"
+    />
+  );
 
   const handleUpiFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -323,44 +312,51 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
       {subTab === 'wallet' && (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-            <section className="lg:col-span-5 min-w-0 p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between overflow-hidden">
-              <div className="min-w-0">
-                <p className="text-[11px] text-neutral-500">Available Cash Balance</p>
-                <p
-                  data-testid="wallet-balance-value"
-                  className="text-2xl sm:text-3xl font-extrabold font-mono text-neutral-950 tabular-nums mt-1 truncate"
-                >
-                  {formatCurrency(walletBalance, maskBalances)}
-                </p>
-                <p className="text-[11px] text-neutral-500 mt-1 truncate">
-                  Protected by UPI Auto-Reconcile · 24x7 Withdrawals
-                </p>
+            <section className="lg:col-span-5 min-w-0 p-4 rounded-2xl bg-gradient-to-br from-[#141416] via-[#1B1A12] to-[#0A0A0A] text-white border border-amber-400/45 shadow-sm flex flex-col justify-between overflow-hidden">
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
+                    <Wallet className="w-3.5 h-3.5 shrink-0" />
+                    <span>BroPay Cash Balance</span>
+                  </div>
+                  <p
+                    data-testid="wallet-balance-value"
+                    className="text-2xl sm:text-3xl font-extrabold font-mono text-white tabular-nums mt-1.5 truncate"
+                  >
+                    {formatCurrency(walletBalance, maskBalances)}
+                  </p>
+                  <p className="text-[11px] text-neutral-300 mt-1 truncate inline-flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>Principal + Commissions · 100% Withdrawable</span>
+                  </p>
+                </div>
+                <InrCoinIcon className="w-10 h-10 shrink-0" />
               </div>
 
-              <div className="grid grid-cols-3 gap-2 mt-3.5">
+              <div className="grid grid-cols-3 gap-2 mt-4">
                 <button
                   type="button"
                   onClick={() => onOpenWalletAction('deposit')}
                   data-testid="wallet-add-money-btn"
-                  className="min-h-[42px] px-2.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-xs flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+                  className="min-h-[42px] px-2.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-extrabold text-xs flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
                 >
                   <ArrowDownLeft className="w-3.5 h-3.5" />
-                  <span>Add Money</span>
+                  <span>Buy Orders</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenWalletAction('withdraw')}
-                  className="min-h-[42px] px-2.5 rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-neutral-950 font-semibold text-xs flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+                  className="min-h-[42px] px-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
                 >
-                  <ArrowUpRight className="w-3.5 h-3.5 text-amber-600" />
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#FFD600]" />
                   <span>Withdraw</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenWalletAction('transfer')}
-                  className="min-h-[42px] px-2.5 rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-neutral-950 font-semibold text-xs flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+                  className="min-h-[42px] px-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
                 >
-                  <Send className="w-3.5 h-3.5 text-amber-600" />
+                  <Send className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Transfer</span>
                 </button>
               </div>
@@ -421,9 +417,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
               ) : primaryMethod ? (
                 <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-300/80 flex items-center justify-between gap-3 min-w-0 overflow-hidden">
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div className="w-8 h-8 rounded-lg bg-white border border-neutral-200 flex items-center justify-center shrink-0">
-                      {renderMethodIcon(primaryMethod.kind)}
-                    </div>
+                    {renderMethodIcon(primaryMethod)}
                     <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700 truncate">
                         Active Primary Tool ({paymentMethods.length} saved)
@@ -487,101 +481,141 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
             </section>
           </div>
 
+          {/* Saved Banks & Linked UPIs Directory with Real Brand Icons */}
+          {(paymentMethods.length > 0 || linkedUpiAccounts.length > 0) && (
+            <section
+              aria-label="Connected Banks and UPIs"
+              className="p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-neutral-950">Connected Banks &amp; UPIs</h2>
+                  <p className="text-[11px] text-neutral-500">
+                    Verified payout destinations for instant bank settlement
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenWalletAction('add-method')}
+                  className="text-xs font-bold text-amber-700 hover:underline whitespace-nowrap"
+                >
+                  + Add New
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {paymentMethods.map((pm) => (
+                  <div
+                    key={pm.id}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 min-w-0 ${
+                      pm.isPrimary
+                        ? 'bg-amber-50/60 border-amber-300'
+                        : 'bg-neutral-50 border-neutral-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      {renderMethodIcon(pm)}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="text-xs font-bold text-neutral-950 truncate">{pm.label}</p>
+                          {pm.isPrimary && (
+                            <span className="text-[10px] font-bold text-amber-700 shrink-0">
+                              · Primary
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] font-mono text-neutral-600 truncate">
+                          {pm.identifier}
+                        </p>
+                        <p className="text-[10px] text-neutral-500 truncate">
+                          {pm.provider} · {pm.kind.toUpperCase()}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                {linkedUpiAccounts.map((acc) => (
+                  <div
+                    key={acc.id}
+                    className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-2.5 min-w-0"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <BankOrUpiIcon
+                        kind="upi"
+                        label={acc.provider}
+                        provider={acc.provider}
+                        identifier={acc.upiId}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-neutral-950 truncate">
+                          {acc.provider}
+                        </p>
+                        <p className="text-[11px] font-mono text-neutral-600 truncate">
+                          {acc.upiId}
+                        </p>
+                      </div>
+                    </div>
+                    {acc.isDefault && (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           <PromoShowcaseBanner
             testId="wallet-screen-banner"
-            eyebrow="Zero-Fee Banking & Cashback"
+            eyebrow="Zero-Fee Banking & Instant Payouts"
             highlightBadge="24x7 IMPS Settlement"
-            title="Top up with 0% fee & redeem referral cash"
-            subtitle="Add funds via UPI in seconds or convert earned Refer & Earn points straight into your spendable wallet balance."
+            title="Full Principal + Commission settled directly to wallet"
+            subtitle="Every approved INR order credits full principal plus rewards straight into your withdrawable balance."
             ctaLabel="Manage UPI Accounts"
             onAction={() => setSubTab('upi')}
-            secondaryLabel="Refer & Earn"
+            secondaryLabel="Team Rewards"
             onSecondaryAction={onOpenReferrals}
             imageSrc="/src/assets/images/banner_wallet_shield_1795453638077.jpg"
             imageAlt="BroPay vault shield emblem"
           />
 
-          <section aria-label="Full Transaction History" className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-bold text-neutral-950">Transaction History</h2>
-                {onOpenHistory && (
-                  <button
-                    type="button"
-                    onClick={onOpenHistory}
-                    className="text-xs font-bold text-amber-700 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <span>Full History &amp; Receipts</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="search"
-                  aria-label="Search transactions"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search plan, UPI, Ref ID..."
-                  className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-white border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none shadow-xs"
-                />
-              </div>
-            </div>
-
-            <div
-              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
-              role="tablist"
-              aria-label="Transaction type filters"
-            >
-              {FILTERS.map((f) => (
+          {/* Compact 3-Row Recent Activity Card (Full History moved cleanly to HistoryScreen) */}
+          <section
+            aria-label="Recent Wallet Activity"
+            className="rounded-2xl bg-white border border-neutral-200 shadow-xs overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-neutral-200 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-neutral-950">Recent Activity</h2>
+              {onOpenHistory && (
                 <button
-                  key={f.id}
                   type="button"
-                  role="tab"
-                  aria-selected={filter === f.id}
-                  onClick={() => setFilter(f.id)}
-                  className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    filter === f.id
-                      ? 'bg-[#FFD600] text-[#0A0A0A]'
-                      : 'bg-white text-neutral-600 border border-neutral-200 hover:text-neutral-950'
-                  }`}
+                  onClick={onOpenHistory}
+                  data-testid="wallet-open-full-history-btn"
+                  className="text-xs font-bold text-amber-700 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  {f.label}
+                  <span>Full History ({transactions.length})</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
-              ))}
+              )}
             </div>
 
-            <div className="rounded-2xl bg-white border border-neutral-200 shadow-xs overflow-hidden">
-              {filteredTxns.length === 0 ? (
-                <div className="p-10 text-center">
-                  <p className="text-sm font-bold text-neutral-950">No matching transactions</p>
-                  <p className="text-xs text-neutral-500 mt-1">
-                    Try clearing your search filter or switching transaction categories.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFilter('all');
-                      setSearchQuery('');
-                    }}
-                    className="mt-4 min-h-[40px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold"
-                  >
-                    Reset Filters
-                  </button>
-                </div>
-              ) : (
-                filteredTxns.map((txn) => (
+            {recentPreviewTxns.length === 0 ? (
+              <div className="p-6 text-center text-xs text-neutral-500">
+                No wallet transactions recorded yet.
+              </div>
+            ) : (
+              <div>
+                {recentPreviewTxns.map((txn) => (
                   <TransactionRow
                     key={txn.id}
                     transaction={txn}
                     masked={maskBalances}
                     onSelect={onSelectTransaction}
                   />
-                ))
-              )}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
         </>
       )}

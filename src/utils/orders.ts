@@ -6,9 +6,69 @@ export type OrderCurrencyType = 'INR' | 'USDT';
 export type OrderCurrencyFilter = 'ALL' | OrderCurrencyType;
 
 export const ORDER_COMMISSION_PCT = 3.7;
+export const USDT_ORDER_COMMISSION_PCT = 4.7;
+export const USDT_BOOST_EXTRA_PCT = 2.3;
+export const USDT_BOOSTED_COMMISSION_PCT = 7.0;
+export const USDT_CASH_BONUS_STEP_INR = 500;
+export const USDT_CASH_BONUS_PER_STEP_INR = 5;
 export const PLATFORM_FEE_PCT = 0;
 export const USDT_MARKET_PRICE_INR = 87;
 export const USDT_DISCOUNT_INR = 3;
+export const DEFAULT_USDT_MARKET_PRICE_INR = USDT_MARKET_PRICE_INR;
+export const DEFAULT_USDT_BUY_RATE_INR = USDT_MARKET_PRICE_INR - USDT_DISCOUNT_INR;
+export const DEFAULT_USDT_SELL_RATE_INR = USDT_MARKET_PRICE_INR;
+
+export type UsdtNetwork = 'TRC20' | 'BEP20' | 'ERC20';
+
+export interface UsdtNetworkOption {
+  id: UsdtNetwork;
+  label: string;
+  name: string;
+  chainLabel: string;
+  chainName: string;
+  feeInr: number;
+  confirmations: string;
+  etaLabel: string;
+  treasuryAddress: string;
+}
+
+export const USDT_NETWORK_OPTIONS: UsdtNetworkOption[] = [
+  {
+    id: 'TRC20',
+    label: 'TRC20',
+    name: 'TRC20 (Tron)',
+    chainLabel: 'TRON Mainnet',
+    chainName: 'TRON Mainnet',
+    feeInr: 0,
+    confirmations: '1 block (~3 sec)',
+    etaLabel: 'Instant · ₹0 Gas Covered',
+    treasuryAddress: 'TBroPayVault9xK4mN2pQ7wR8vT3yL6zM1uC',
+  },
+  {
+    id: 'BEP20',
+    label: 'BEP20',
+    name: 'BEP20 (BSC)',
+    chainLabel: 'BNB Smart Chain',
+    chainName: 'BNB Smart Chain',
+    feeInr: 0,
+    confirmations: '3 blocks (~9 sec)',
+    etaLabel: 'Fast · ₹0 Gas Covered',
+    treasuryAddress: '0x7B90BroPayVaultB5C891e4aF02c3d8E92f41A',
+  },
+  {
+    id: 'ERC20',
+    label: 'ERC20',
+    name: 'ERC20',
+    chainLabel: 'Ethereum Mainnet',
+    chainName: 'Ethereum Mainnet',
+    feeInr: 0,
+    confirmations: '12 blocks (~2 min)',
+    etaLabel: 'Institutional · ₹0 Gas Covered',
+    treasuryAddress: '0x9E42BroPayVaultE72C19d8F4b5a6E30c84D',
+  },
+];
+
+export const ORDER_QR_VALIDITY_SECONDS = 300;
 
 export interface OrderFeeBreakdown {
   baseAmountInr: number;
@@ -31,8 +91,27 @@ export interface UsdtBuyQuote {
   platformFeeInr: number;
   commissionPct: number;
   commissionInr: number;
+  cashBonusInr: number;
   pointDiscountInr: number;
   totalPayableInr: number;
+}
+
+export interface UsdtInternalSwapQuote {
+  usdtQty: number;
+  swapRateInr: number;
+  sellRateInr: number;
+  totalPayableInr: number;
+  commissionInr: number;
+  cashBonusInr: number;
+  pointDiscountInr: number;
+}
+
+export interface UsdtSellQuote {
+  usdtQty: number;
+  sellRateInr: number;
+  grossInr: number;
+  feeInr: number;
+  netReceiveInr: number;
 }
 
 export interface LiveOrder {
@@ -47,11 +126,15 @@ export interface LiveOrder {
   amount: number;
   platformFeeInr: number;
   pointDiscountInr?: number;
+  commissionPct?: number;
   commissionInr?: number;
+  cashBonusInr?: number;
   totalPayableInr: number;
   usdtQty?: number;
   usdtMarketRateInr?: number;
   usdtBuyRateInr?: number;
+  network?: UsdtNetwork;
+  custodyAddress?: string;
   roiPct: number;
   traderHandle: string;
   ageSeconds: number;
@@ -64,18 +147,34 @@ export interface OrderFeedConfig {
   minOrderAmountInr: number;
   maxOrderAmountInr: number;
   pointDiscountEnabled?: boolean;
+  usdtMarketRateInr?: number;
+  usdtBuyRateInr?: number;
+  usdtSellRateInr?: number;
 }
 
-export const DEFAULT_ORDER_FEED_CONFIG: OrderFeedConfig = {
+export interface SanitizedOrderFeedConfig extends OrderFeedConfig {
+  visibleOrderCount: number;
+  minOrderAmountInr: number;
+  maxOrderAmountInr: number;
+  pointDiscountEnabled: boolean;
+  usdtMarketRateInr: number;
+  usdtBuyRateInr: number;
+  usdtSellRateInr: number;
+}
+
+export const DEFAULT_ORDER_FEED_CONFIG: SanitizedOrderFeedConfig = {
   visibleOrderCount: ORDER_WINDOW_SIZE,
   minOrderAmountInr: 500,
   maxOrderAmountInr: 125000,
   pointDiscountEnabled: false,
+  usdtMarketRateInr: USDT_MARKET_PRICE_INR,
+  usdtBuyRateInr: USDT_MARKET_PRICE_INR - USDT_DISCOUNT_INR,
+  usdtSellRateInr: USDT_MARKET_PRICE_INR,
 };
 
 export function sanitizeOrderFeedConfig(
   input?: Partial<OrderFeedConfig> | null
-): OrderFeedConfig {
+): SanitizedOrderFeedConfig {
   const rawCount = Number(input?.visibleOrderCount);
   const visibleOrderCount = Number.isFinite(rawCount)
     ? Math.max(1, Math.min(30, Math.round(rawCount)))
@@ -94,11 +193,34 @@ export function sanitizeOrderFeedConfig(
 
   const pointDiscountEnabled = Boolean(input?.pointDiscountEnabled);
 
+  const rawMarket = Number(input?.usdtMarketRateInr);
+  const usdtMarketRateInr =
+    Number.isFinite(rawMarket) && rawMarket >= 1
+      ? Math.round(Math.min(10000, rawMarket) * 100) / 100
+      : USDT_MARKET_PRICE_INR;
+
+  const rawSell = Number(input?.usdtSellRateInr);
+  const usdtSellRateInr =
+    Number.isFinite(rawSell) && rawSell >= 1
+      ? Math.round(Math.min(10000, rawSell) * 100) / 100
+      : usdtMarketRateInr;
+
+  const defaultBuyRate = Math.max(1, usdtMarketRateInr - USDT_DISCOUNT_INR);
+  const rawBuy = Number(input?.usdtBuyRateInr);
+  const buyCandidate =
+    Number.isFinite(rawBuy) && rawBuy >= 1
+      ? Math.round(Math.min(10000, rawBuy) * 100) / 100
+      : defaultBuyRate;
+  const usdtBuyRateInr = Math.min(buyCandidate, usdtSellRateInr, usdtMarketRateInr);
+
   return {
     visibleOrderCount,
     minOrderAmountInr,
     maxOrderAmountInr,
     pointDiscountEnabled,
+    usdtMarketRateInr,
+    usdtBuyRateInr,
+    usdtSellRateInr,
   };
 }
 
@@ -127,6 +249,13 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+export function calculateUsdtOrderCashBonus(amountInr: number): number {
+  if (!Number.isFinite(amountInr) || amountInr < USDT_CASH_BONUS_STEP_INR) {
+    return 0;
+  }
+  return Math.floor(amountInr / USDT_CASH_BONUS_STEP_INR) * USDT_CASH_BONUS_PER_STEP_INR;
+}
+
 export function computePointSystemDiscount(
   amountInr: number,
   seedKey: string,
@@ -146,7 +275,7 @@ export function computePointSystemDiscount(
 
 export function calculateOrderFeeBreakdown(
   baseInr: number,
-  options?: { pointDiscountEnabled?: boolean; seedKey?: string } | number
+  options?: { pointDiscountEnabled?: boolean; seedKey?: string; commissionPct?: number } | number
 ): OrderFeeBreakdown {
   const safeBase = Number.isFinite(baseInr) && baseInr > 0 ? round2(baseInr) : 0;
   const resolvedOpts =
@@ -156,14 +285,15 @@ export function calculateOrderFeeBreakdown(
     resolvedOpts.seedKey ?? String(safeBase),
     Boolean(resolvedOpts.pointDiscountEnabled)
   );
-  const commissionInr = round2(safeBase * (ORDER_COMMISSION_PCT / 100));
+  const commissionPct = resolvedOpts.commissionPct ?? ORDER_COMMISSION_PCT;
+  const commissionInr = round2(safeBase * (commissionPct / 100));
   const totalPayableInr =
     safeBase > 0 ? round2(Math.max(1, safeBase - pointDiscountInr)) : 0;
   return {
     baseAmountInr: safeBase,
     platformFeePct: 0,
     platformFeeInr: 0,
-    commissionPct: ORDER_COMMISSION_PCT,
+    commissionPct,
     commissionInr,
     pointDiscountInr,
     totalPayableInr,
@@ -173,23 +303,30 @@ export function calculateOrderFeeBreakdown(
 export function calculateUsdtBuyQuote(params: {
   usdtQty: number;
   marketRateInr?: number;
+  buyRateInr?: number;
   discountInr?: number;
   pointDiscountEnabled?: boolean;
   seedKey?: string;
 }): UsdtBuyQuote {
   const marketRateInr = params.marketRateInr ?? USDT_MARKET_PRICE_INR;
-  const discountInr = params.discountInr ?? USDT_DISCOUNT_INR;
+  const computedBuy =
+    params.buyRateInr !== undefined && Number.isFinite(params.buyRateInr) && params.buyRateInr >= 1
+      ? round2(Math.min(params.buyRateInr, marketRateInr))
+      : round2(Math.max(1, marketRateInr - (params.discountInr ?? USDT_DISCOUNT_INR)));
+  const discountInr = round2(Math.max(0, marketRateInr - computedBuy));
   const safeQty =
     Number.isFinite(params.usdtQty) && params.usdtQty > 0
       ? round2(params.usdtQty)
       : 0;
-  const discountedBuyRateInr = round2(Math.max(1, marketRateInr - discountInr));
+  const discountedBuyRateInr = computedBuy;
   const subtotalInr = round2(safeQty * discountedBuyRateInr);
-  const savingsInr = round2(safeQty * Math.max(0, marketRateInr - discountedBuyRateInr));
+  const savingsInr = round2(safeQty * discountInr);
   const breakdown = calculateOrderFeeBreakdown(subtotalInr, {
     pointDiscountEnabled: params.pointDiscountEnabled,
     seedKey: params.seedKey ?? `usdt-${safeQty}`,
+    commissionPct: USDT_ORDER_COMMISSION_PCT,
   });
+  const cashBonusInr = calculateUsdtOrderCashBonus(subtotalInr);
 
   return {
     usdtQty: safeQty,
@@ -202,8 +339,116 @@ export function calculateUsdtBuyQuote(params: {
     platformFeeInr: 0,
     commissionPct: breakdown.commissionPct,
     commissionInr: breakdown.commissionInr,
+    cashBonusInr,
     pointDiscountInr: breakdown.pointDiscountInr,
     totalPayableInr: breakdown.totalPayableInr,
+  };
+}
+
+/**
+ * Zero-arbitrage internal wallet swap (INR Wallet -> USDT Wallet).
+ * Ensures INR -> USDT -> INR round-trip can NEVER mint free money.
+ */
+export function calculateInternalUsdtSwapQuote(params: {
+  usdtQty: number;
+  marketRateInr?: number;
+  sellRateInr?: number;
+}): UsdtInternalSwapQuote {
+  const safeQty =
+    Number.isFinite(params.usdtQty) && params.usdtQty > 0
+      ? round2(params.usdtQty)
+      : 0;
+  const market =
+    params.marketRateInr !== undefined && Number.isFinite(params.marketRateInr) && params.marketRateInr >= 1
+      ? round2(params.marketRateInr)
+      : USDT_MARKET_PRICE_INR;
+  const sell =
+    params.sellRateInr !== undefined && Number.isFinite(params.sellRateInr) && params.sellRateInr >= 1
+      ? round2(params.sellRateInr)
+      : market;
+  const swapRateInr = Math.max(market, sell);
+  const totalPayableInr = round2(safeQty * swapRateInr);
+
+  return {
+    usdtQty: safeQty,
+    swapRateInr,
+    sellRateInr: sell,
+    totalPayableInr,
+    commissionInr: 0,
+    cashBonusInr: 0,
+    pointDiscountInr: 0,
+  };
+}
+
+export function calculateUsdtSellQuote(params: {
+  usdtQty: number;
+  sellRateInr?: number;
+}): UsdtSellQuote {
+  const sellRateInr = params.sellRateInr ?? USDT_MARKET_PRICE_INR;
+  const safeQty =
+    Number.isFinite(params.usdtQty) && params.usdtQty > 0
+      ? round2(params.usdtQty)
+      : 0;
+  const grossInr = round2(safeQty * sellRateInr);
+  return {
+    usdtQty: safeQty,
+    sellRateInr,
+    grossInr,
+    feeInr: 0,
+    netReceiveInr: grossInr,
+  };
+}
+
+export function calculateQrExpiryRemaining(
+  expiresAtMs: number,
+  nowMs: number = Date.now()
+): number {
+  if (!Number.isFinite(expiresAtMs) || !Number.isFinite(nowMs)) return 0;
+  return Math.max(0, Math.ceil((expiresAtMs - nowMs) / 1000));
+}
+
+export function formatMmSs(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const m = Math.floor(clamped / 60);
+  const s = clamped % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function isDuplicateUtr(
+  utr: string,
+  existingOrders: Array<{ utr?: string; status?: string }>,
+  existingTransactions: Array<{ utr?: string; status?: string }> = []
+): boolean {
+  const clean = utr.trim();
+  if (!clean) return false;
+  const orderConflict = existingOrders.some(
+    (o) => (o.utr ?? '').trim() === clean && o.status !== 'rejected'
+  );
+  if (orderConflict) return true;
+  return existingTransactions.some(
+    (t) => (t.utr ?? '').trim() === clean && t.status !== 'failed'
+  );
+}
+
+export function calculatePrincipalPlusRewardCredit(params: {
+  orderType: OrderCurrencyType;
+  orderAmountInr: number;
+  tradingRewardInr: number;
+  firstBuyBonusInr: number;
+}): {
+  principalCreditInr: number;
+  rewardCreditInr: number;
+  totalWalletCreditInr: number;
+} {
+  const rewardCreditInr = round2(Math.max(0, params.tradingRewardInr) + Math.max(0, params.firstBuyBonusInr));
+  const principalCreditInr =
+    params.orderType === 'INR' && Number.isFinite(params.orderAmountInr) && params.orderAmountInr > 0
+      ? round2(params.orderAmountInr)
+      : 0;
+  return {
+    principalCreditInr,
+    rewardCreditInr,
+    totalWalletCreditInr: round2(principalCreditInr + rewardCreditInr),
   };
 }
 
@@ -211,15 +456,19 @@ export function applyPointSystemToOrder(
   order: LiveOrder,
   pointDiscountEnabled: boolean = false
 ): LiveOrder {
+  const isUsdt = order.orderType === 'USDT';
   const breakdown = calculateOrderFeeBreakdown(order.amount, {
     pointDiscountEnabled,
     seedKey: order.orderCode || order.id,
+    commissionPct: isUsdt ? USDT_ORDER_COMMISSION_PCT : ORDER_COMMISSION_PCT,
   });
   return {
     ...order,
     platformFeeInr: 0,
     pointDiscountInr: breakdown.pointDiscountInr,
+    commissionPct: breakdown.commissionPct,
     commissionInr: breakdown.commissionInr,
+    cashBonusInr: isUsdt ? calculateUsdtOrderCashBonus(order.amount) : 0,
     totalPayableInr: breakdown.totalPayableInr,
   };
 }
@@ -246,7 +495,8 @@ export function generateLiveOrder(
       : (seq * 5 + Math.floor(seedFloat * 13)) % 5 < 2;
 
   if (isUsdtOrder) {
-    const buyRate = Math.max(1, USDT_MARKET_PRICE_INR - USDT_DISCOUNT_INR);
+    const marketRate = cfg.usdtMarketRateInr ?? USDT_MARKET_PRICE_INR;
+    const buyRate = cfg.usdtBuyRateInr ?? Math.max(1, marketRate - USDT_DISCOUNT_INR);
     const matchingTiers = USDT_QTY_TIERS.filter((qty) => {
       const sub = qty * buyRate;
       return sub >= cfg.minOrderAmountInr && sub <= cfg.maxOrderAmountInr;
@@ -265,26 +515,32 @@ export function generateLiveOrder(
 
     const quote = calculateUsdtBuyQuote({
       usdtQty,
+      marketRateInr: marketRate,
+      buyRateInr: buyRate,
       pointDiscountEnabled: cfg.pointDiscountEnabled,
       seedKey: orderCode,
     });
+    const networkChoice = USDT_NETWORK_OPTIONS[seq % USDT_NETWORK_OPTIONS.length];
     return {
       id: `ord-${seq}-${codeNum}`,
       orderCode,
       orderType: 'USDT',
       planId: 'plan-usdt-buy',
-      planName: `USDT Buy (${usdtQty} USDT · ₹${quote.discountInr}/USDT Off)`,
+      planName: `USDT Buy (${usdtQty} USDT · ₹${quote.discountInr.toFixed(0)}/USDT Off)`,
       shortName: `${usdtQty} USDT`,
       category: 'USDT',
       side: 'BUY',
       amount: quote.subtotalInr,
       platformFeeInr: 0,
       pointDiscountInr: quote.pointDiscountInr,
+      commissionPct: quote.commissionPct,
       commissionInr: quote.commissionInr,
+      cashBonusInr: quote.cashBonusInr,
       totalPayableInr: quote.totalPayableInr,
       usdtQty: quote.usdtQty,
       usdtMarketRateInr: quote.marketRateInr,
       usdtBuyRateInr: quote.discountedBuyRateInr,
+      network: networkChoice.id,
       roiPct: 0,
       traderHandle: handle,
       ageSeconds: 0,

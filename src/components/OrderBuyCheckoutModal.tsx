@@ -13,8 +13,14 @@ import {
   X,
 } from 'lucide-react';
 import { formatCurrency } from '../utils/finance';
-import type { LiveOrder } from '../utils/orders';
-import { ORDER_COMMISSION_PCT } from '../utils/orders';
+import type { LiveOrder, UsdtNetwork } from '../utils/orders';
+import {
+  ORDER_COMMISSION_PCT,
+  ORDER_QR_VALIDITY_SECONDS,
+  USDT_NETWORK_OPTIONS,
+  calculateQrExpiryRemaining,
+  formatMmSs,
+} from '../utils/orders';
 import { computeBoostedOrderCommission } from '../utils/rewardsPromo';
 import {
   UPI_APPS,
@@ -46,6 +52,7 @@ interface OrderBuyCheckoutModalProps {
   upiPool?: PoolUpiAccount[];
   pointDiscountEnabled?: boolean;
   welcomeOfferExpiresAt?: number;
+  existingUtrs?: string[];
   onClose: () => void;
   onCompleteOrder: (payload: CaughtOrderCompletionPayload) => void;
 }
@@ -55,12 +62,26 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
   upiPool,
   pointDiscountEnabled,
   welcomeOfferExpiresAt,
+  existingUtrs = [],
   onClose,
   onCompleteOrder,
 }) => {
   const [step, setStep] = useState<CheckoutStep>('select-upi');
   const [selectedUpi, setSelectedUpi] = useState<UpiAppOption>(UPI_APPS[0]);
+  const [selectedNetwork, setSelectedNetwork] = useState<UsdtNetwork>(
+    order.network ?? 'TRC20'
+  );
+  const [custodyMode, setCustodyMode] = useState<'vault' | 'external'>(
+    order.custodyAddress ? 'external' : 'vault'
+  );
+  const [custodyAddress, setCustodyAddress] = useState(
+    order.custodyAddress ?? ''
+  );
+  const [custodyError, setCustodyError] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [qrExpiresAtMs, setQrExpiresAtMs] = useState<number>(0);
+  const [qrTickNowMs, setQrTickNowMs] = useState<number>(() => Date.now());
+  const [qrRefreshSeq, setQrRefreshSeq] = useState<number>(0);
 
   const [utrInput, setUtrInput] = useState('');
   const [receiptFileName, setReceiptFileName] = useState('');
@@ -69,44 +90,68 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
   const [utrError, setUtrError] = useState('');
   const [receiptError, setReceiptError] = useState('');
 
-  const poolAccount = useMemo(
-    () => pickPoolUpi(order.orderCode, undefined, upiPool ?? UPI_POOL),
-    [order.orderCode, upiPool]
-  );
+  const poolAccount = useMemo(() => {
+    const activePool = (upiPool ?? UPI_POOL).filter((p) => p.active);
+    const sourcePool = activePool.length > 0 ? activePool : UPI_POOL;
+    const rotatedPool =
+      qrRefreshSeq > 0
+        ? [
+            ...sourcePool.slice(qrRefreshSeq % sourcePool.length),
+            ...sourcePool.slice(0, qrRefreshSeq % sourcePool.length),
+          ]
+        : sourcePool;
+    return pickPoolUpi(order.orderCode, undefined, rotatedPool);
+  }, [order.orderCode, upiPool, qrRefreshSeq]);
 
   const boostQuote = useMemo(
     () =>
       computeBoostedOrderCommission({
         amountInr: order.amount,
         welcomeOfferExpiresAt,
+        orderType: order.orderType,
       }),
-    [order.amount, welcomeOfferExpiresAt]
+    [order.amount, order.orderType, welcomeOfferExpiresAt]
   );
 
   const effectiveCommissionPct = boostQuote.commissionPct;
 
+  const orderWithNetwork = useMemo<LiveOrder>(
+    () =>
+      order.orderType === 'USDT'
+        ? {
+            ...order,
+            network: selectedNetwork,
+            custodyAddress:
+              custodyMode === 'external' && custodyAddress.trim()
+                ? custodyAddress.trim()
+                : undefined,
+          }
+        : order,
+    [order, selectedNetwork, custodyMode, custodyAddress]
+  );
+
   const instrumentDetails = useMemo(
     () =>
       buildInstrumentDetails(
-        order,
+        orderWithNetwork,
         selectedUpi.name,
         pointDiscountEnabled,
         effectiveCommissionPct
       ),
-    [order, selectedUpi.name, pointDiscountEnabled, effectiveCommissionPct]
+    [orderWithNetwork, selectedUpi.name, pointDiscountEnabled, effectiveCommissionPct]
   );
 
   const effectivePayableInr = instrumentDetails.totalPayableInr;
 
   const effectiveOrder = useMemo<LiveOrder>(
     () => ({
-      ...order,
+      ...orderWithNetwork,
       platformFeeInr: 0,
       pointDiscountInr: instrumentDetails.pointDiscountInr,
       commissionInr: instrumentDetails.commissionInr,
       totalPayableInr: effectivePayableInr,
     }),
-    [order, instrumentDetails.pointDiscountInr, instrumentDetails.commissionInr, effectivePayableInr]
+    [orderWithNetwork, instrumentDetails.pointDiscountInr, instrumentDetails.commissionInr, effectivePayableInr]
   );
 
   const upiUri = useMemo(
@@ -147,10 +192,38 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
   useEffect(() => {
     if (step !== 'preparing') return;
     const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setQrTickNowMs(now);
+      setQrExpiresAtMs(now + ORDER_QR_VALIDITY_SECONDS * 1000);
       setStep('qr-pay');
     }, 2000);
     return () => window.clearTimeout(timer);
   }, [step]);
+
+  // Live 1-second 5-minute (300s) QR validity countdown ticker
+  useEffect(() => {
+    if (step !== 'qr-pay' || !qrExpiresAtMs) return;
+    const timer = window.setInterval(() => {
+      setQrTickNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [step, qrExpiresAtMs]);
+
+  const qrSecondsLeft = useMemo(
+    () =>
+      step === 'qr-pay' && qrExpiresAtMs > 0
+        ? calculateQrExpiryRemaining(qrExpiresAtMs, qrTickNowMs)
+        : ORDER_QR_VALIDITY_SECONDS,
+    [step, qrExpiresAtMs, qrTickNowMs]
+  );
+  const isQrExpired = step === 'qr-pay' && qrSecondsLeft <= 0;
+
+  const handleRegenerateQr = () => {
+    const now = Date.now();
+    setQrRefreshSeq((prev) => prev + 1);
+    setQrTickNowMs(now);
+    setQrExpiresAtMs(now + ORDER_QR_VALIDITY_SECONDS * 1000);
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -180,10 +253,19 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
 
   const handleSubmitVerification = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isQrExpired) {
+      setUtrError('This QR session expired after 5 minutes. Tap Regenerate Fresh QR first.');
+      return;
+    }
     const check = validateCheckoutSubmission({
       utr: utrInput,
       receiptFileName,
     });
+    if (check.valid && existingUtrs.includes(check.normalizedUtr)) {
+      setUtrError('This 12-digit UTR has already been used. Enter a fresh payment UTR.');
+      setReceiptError(check.receiptError ?? '');
+      return;
+    }
     setUtrError(check.utrError ?? '');
     setReceiptError(check.receiptError ?? '');
     if (!check.valid) return;
@@ -260,10 +342,15 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
             <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 overflow-hidden">
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-neutral-500">
-                  Order Locked · +{effectiveCommissionPct.toFixed(1)}% Commission ({formatCurrency(instrumentDetails.commissionInr)})
+                  Order Locked · +{effectiveCommissionPct.toFixed(1)}% ({formatCurrency(instrumentDetails.commissionInr)})
+                  {instrumentDetails.cashBonusInr > 0 && (
+                    <span className="font-bold text-amber-700">
+                      {' '}· +₹{instrumentDetails.cashBonusInr} Bonus
+                    </span>
+                  )}
                   {boostQuote.isBoosted && (
-                    <span className="ml-1.5 inline-block px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[11px]">
-                      +1.3% 48h Boost
+                    <span className="font-bold text-emerald-700">
+                      {' '}· +{boostQuote.extraPct.toFixed(1)}% Boost
                     </span>
                   )}
                 </p>
@@ -354,6 +441,109 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
               </button>
             </div>
 
+            {order.orderType === 'USDT' && (
+              <div
+                className="rounded-xl bg-emerald-50/60 border border-emerald-200 p-4 space-y-3"
+                data-testid="checkout-usdt-network-box"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
+                    USDT Settlement Rail &amp; Custody
+                  </p>
+                  <span className="text-[11px] font-bold text-emerald-700">
+                    ₹0 Gas Covered
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {USDT_NETWORK_OPTIONS.map((net) => {
+                    const active = selectedNetwork === net.id;
+                    return (
+                      <button
+                        key={net.id}
+                        type="button"
+                        onClick={() => setSelectedNetwork(net.id)}
+                        data-testid={`checkout-net-${net.id}`}
+                        className={`p-2 rounded-xl border text-left transition-colors ${
+                          active
+                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                            : 'bg-white border-emerald-200 text-neutral-900 hover:border-emerald-400'
+                        }`}
+                      >
+                        <p className="text-xs font-extrabold">{net.label}</p>
+                        <p
+                          className={`text-[10px] truncate ${
+                            active ? 'text-emerald-100' : 'text-neutral-500'
+                          }`}
+                        >
+                          {net.chainName} · {net.etaLabel}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustodyMode('vault');
+                      setCustodyError('');
+                    }}
+                    className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold ${
+                      custodyMode === 'vault'
+                        ? 'bg-neutral-950 border-neutral-950 text-[#FFD600]'
+                        : 'bg-white border-neutral-200 text-neutral-700'
+                    }`}
+                  >
+                    BroPay USDT Vault
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCustodyMode('external')}
+                    className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold ${
+                      custodyMode === 'external'
+                        ? 'bg-neutral-950 border-neutral-950 text-[#FFD600]'
+                        : 'bg-white border-neutral-200 text-neutral-700'
+                    }`}
+                  >
+                    External Wallet
+                  </button>
+                </div>
+
+                {custodyMode === 'external' && (
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="checkout-custody-addr"
+                      className="block text-[11px] font-semibold text-neutral-700"
+                    >
+                      Destination {selectedNetwork} Wallet Address
+                    </label>
+                    <input
+                      id="checkout-custody-addr"
+                      type="text"
+                      value={custodyAddress}
+                      onChange={(e) => {
+                        setCustodyAddress(e.target.value);
+                        if (custodyError) setCustodyError('');
+                      }}
+                      placeholder={
+                        selectedNetwork === 'TRC20'
+                          ? 'Enter TRON address (starts with T...)'
+                          : 'Enter 0x EVM wallet address'
+                      }
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-emerald-500 text-xs font-mono text-neutral-950 outline-none"
+                    />
+                    {custodyError && (
+                      <p className="text-[11px] text-red-600" role="alert">
+                        {custodyError}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="rounded-xl bg-neutral-50 border border-neutral-200 p-4 space-y-2.5 text-xs">
               <p className="text-xs font-bold text-amber-700 uppercase tracking-wider">
                 Instrument &amp; Settlement Dossier
@@ -428,6 +618,14 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                   +{formatCurrency(instrumentDetails.commissionInr)}
                 </span>
               </div>
+              {instrumentDetails.cashBonusInr > 0 && (
+                <div className="flex items-center justify-between gap-2 text-amber-700">
+                  <span>USDT Cash Bonus (₹5 per ₹500)</span>
+                  <span className="font-mono font-bold tabular-nums">
+                    +{formatCurrency(instrumentDetails.cashBonusInr)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between pt-2 border-t border-neutral-200 font-bold text-neutral-950 text-sm">
                 <span>Exact UPI Payment Amount</span>
                 <span className="font-mono text-amber-700 tabular-nums">
@@ -454,7 +652,17 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setStep('preparing')}
+                onClick={() => {
+                  if (order.orderType === 'USDT' && custodyMode === 'external') {
+                    const cleanAddr = custodyAddress.trim();
+                    if (cleanAddr.length < 16) {
+                      setCustodyError('Enter a valid destination wallet address or select BroPay USDT Vault.');
+                      return;
+                    }
+                  }
+                  setCustodyError('');
+                  setStep('preparing');
+                }}
                 className="flex-1 min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <span>Pay {formatCurrency(effectivePayableInr)} Now</span>
@@ -500,22 +708,57 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
           </div>
         )}
 
-        {/* STEP 4: POOL UPI QR CODE WITH EXACT PRE-FILLED AMOUNT + 12-DIGIT UTR + RECEIPT */}
+        {/* STEP 4: POOL UPI QR CODE WITH 5-MIN COUNTDOWN + 12-DIGIT UTR + RECEIPT */}
         {step === 'qr-pay' && (
           <form
             onSubmit={handleSubmitVerification}
             className="space-y-4"
             data-testid="checkout-step-qr-pay"
           >
+            {/* 5-Minute Live QR Countdown Banner */}
+            <div
+              className={`px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                isQrExpired
+                  ? 'bg-red-50 border-red-300 text-red-700'
+                  : qrSecondsLeft <= 60
+                  ? 'bg-amber-50 border-amber-300 text-amber-800'
+                  : 'bg-neutral-950 border-neutral-800 text-white'
+              }`}
+              data-testid="qr-countdown-banner"
+            >
+              <span className="font-semibold">
+                {isQrExpired
+                  ? 'QR session expired (5 min window closed)'
+                  : 'QR Payment Session Active'}
+              </span>
+              {isQrExpired ? (
+                <button
+                  type="button"
+                  onClick={handleRegenerateQr}
+                  data-testid="regenerate-qr-btn"
+                  className="px-3 py-1.5 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-extrabold text-xs whitespace-nowrap"
+                >
+                  Regenerate Fresh QR
+                </button>
+              ) : (
+                <span
+                  data-testid="qr-countdown-timer"
+                  className="font-mono font-extrabold tabular-nums text-[#FFD600] bg-black/40 px-2.5 py-1 rounded-lg whitespace-nowrap"
+                >
+                  Valid {formatMmSs(qrSecondsLeft)}
+                </span>
+              )}
+            </div>
+
             <div className="p-4 rounded-2xl bg-neutral-50 border border-amber-300 flex flex-col sm:flex-row items-center gap-4">
               {/* Real Scannable QR Code Card */}
-              <div className="p-3 rounded-xl bg-white border border-neutral-200 shrink-0 shadow-xs">
+              <div className="p-3 rounded-xl bg-white border border-neutral-200 shrink-0 shadow-xs relative">
                 {qrDataUrl ? (
                   <img
                     src={qrDataUrl}
                     alt={`UPI QR code for ${formatCurrency(effectivePayableInr)}`}
                     data-testid="pool-upi-qr-image"
-                    className="w-40 h-40 block"
+                    className={`w-40 h-40 block ${isQrExpired ? 'opacity-25 blur-[2px]' : ''}`}
                   />
                 ) : (
                   <div className="w-40 h-40 flex items-center justify-center text-xs text-neutral-800 font-semibold">
@@ -548,7 +791,8 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                     {formatCurrency(effectivePayableInr)}
                   </p>
                   <p className="text-xs text-emerald-600 font-semibold mt-0.5">
-                    +{formatCurrency(instrumentDetails.commissionInr)} ({effectiveCommissionPct.toFixed(1)}% Commission) to Wallet
+                    +{formatCurrency(instrumentDetails.commissionInr + instrumentDetails.cashBonusInr)} ({effectiveCommissionPct.toFixed(1)}%
+                    {instrumentDetails.cashBonusInr > 0 ? ` + ₹${instrumentDetails.cashBonusInr} Bonus` : ' Commission'}) to Wallet
                   </p>
                 </div>
 
@@ -563,27 +807,29 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                     {poolAccount.bankName}
                   </p>
                   <p className="text-[10px] text-emerald-600 font-medium mt-0.5 truncate">
-                    Encrypted Escrow Routing · Pay via QR
+                    Encrypted Escrow Routing · {order.orderType === 'USDT' ? `${selectedNetwork} Vault` : 'Pay via QR'}
                   </p>
                 </div>
 
-                <a
-                  href={
-                    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
-                      ? buildAndroidUpiIntentUri({
-                          vpa: poolAccount.vpa,
-                          payeeName: poolAccount.payeeName,
-                          amountInr: effectivePayableInr,
-                          orderCode: order.orderCode,
-                          androidPackage: selectedUpi.androidPackage,
-                        })
-                      : upiUri
-                  }
-                  className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-amber-700 hover:underline"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Open {selectedUpi.name} UPI Intent</span>
-                </a>
+                {!isQrExpired && (
+                  <a
+                    href={
+                      typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
+                        ? buildAndroidUpiIntentUri({
+                            vpa: poolAccount.vpa,
+                            payeeName: poolAccount.payeeName,
+                            amountInr: effectivePayableInr,
+                            orderCode: order.orderCode,
+                            androidPackage: selectedUpi.androidPackage,
+                          })
+                        : upiUri
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-amber-700 hover:underline"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Open {selectedUpi.name} UPI Intent</span>
+                  </a>
+                )}
               </div>
             </div>
 
@@ -602,6 +848,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                 type="text"
                 inputMode="numeric"
                 maxLength={12}
+                disabled={isQrExpired}
                 value={utrInput}
                 onChange={(e) => {
                   const next = e.target.value.replace(/\s+/g, '');
@@ -609,7 +856,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                   if (utrError) setUtrError('');
                 }}
                 placeholder="Enter exact 12-digit UTR (e.g. 432819045128)"
-                className="w-full min-h-[48px] px-4 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm font-mono font-bold text-neutral-950 tracking-wider outline-none"
+                className="w-full min-h-[48px] px-4 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 disabled:opacity-50 text-sm font-mono font-bold text-neutral-950 tracking-wider outline-none"
               />
               {utrError && (
                 <p className="text-xs text-red-600" role="alert">
@@ -670,6 +917,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                 id="receipt-upload"
                 type="file"
                 accept="image/*,.pdf"
+                disabled={isQrExpired}
                 onChange={handleFileChange}
                 className="sr-only"
               />
@@ -683,10 +931,15 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
 
             <button
               type="submit"
-              className="w-full min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+              disabled={isQrExpired}
+              className="w-full min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-200 disabled:text-neutral-500 text-[#0A0A0A] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Verify 12-Digit UTR &amp; Complete Order</span>
+              <span>
+                {isQrExpired
+                  ? 'QR Expired — Regenerate Fresh QR Above'
+                  : 'Verify 12-Digit UTR & Complete Order'}
+              </span>
             </button>
           </form>
         )}

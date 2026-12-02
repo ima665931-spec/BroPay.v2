@@ -3,16 +3,27 @@ import test from 'node:test';
 import { INVESTMENT_PLANS } from '../data/catalog';
 import {
   ORDER_COMMISSION_PCT,
+  ORDER_QR_VALIDITY_SECONDS,
   ORDER_WINDOW_SIZE,
   PLATFORM_FEE_PCT,
   USDT_DISCOUNT_INR,
   USDT_MARKET_PRICE_INR,
+  USDT_NETWORK_OPTIONS,
+  USDT_ORDER_COMMISSION_PCT,
+  calculateInternalUsdtSwapQuote,
   calculateOrderFeeBreakdown,
+  calculatePrincipalPlusRewardCredit,
+  calculateQrExpiryRemaining,
   calculateUsdtBuyQuote,
+  calculateUsdtOrderCashBonus,
+  calculateUsdtSellQuote,
   computeLiveOrderStats,
   computePointSystemDiscount,
   createInitialLiveOrders,
   filterLiveOrders,
+  formatMmSs,
+  isDuplicateUtr,
+  sanitizeOrderFeedConfig,
   tickLiveOrderFeed,
 } from './orders';
 
@@ -52,9 +63,15 @@ test('Point System reduces paying amount by ₹0.01–₹0.10 when enabled (e.g.
   );
 });
 
-test('calculateUsdtBuyQuote prices USDT ₹3 below market price with 0% fee and 3.7% commission', () => {
+test('calculateUsdtBuyQuote prices USDT ₹3 below market with 4.7% commission and ₹5 per ₹500 cash bonus', () => {
   assert.equal(USDT_MARKET_PRICE_INR, 87);
   assert.equal(USDT_DISCOUNT_INR, 3);
+  assert.equal(USDT_ORDER_COMMISSION_PCT, 4.7);
+
+  assert.equal(calculateUsdtOrderCashBonus(499), 0);
+  assert.equal(calculateUsdtOrderCashBonus(500), 5);
+  assert.equal(calculateUsdtOrderCashBonus(1000), 10);
+  assert.equal(calculateUsdtOrderCashBonus(4200), 40);
 
   const quote = calculateUsdtBuyQuote({ usdtQty: 50 });
   assert.equal(quote.marketRateInr, 87);
@@ -62,8 +79,14 @@ test('calculateUsdtBuyQuote prices USDT ₹3 below market price with 0% fee and 
   assert.equal(quote.subtotalInr, 4200);
   assert.equal(quote.savingsInr, 150);
   assert.equal(quote.platformFeeInr, 0);
-  assert.equal(quote.commissionInr, 155.4);
+  assert.equal(quote.commissionPct, 4.7);
+  assert.equal(quote.commissionInr, 197.4);
+  assert.equal(quote.cashBonusInr, 40);
   assert.equal(quote.totalPayableInr, 4200);
+
+  const sellQuote = calculateUsdtSellQuote({ usdtQty: 50 });
+  assert.equal(sellQuote.sellRateInr, 87);
+  assert.equal(sellQuote.netReceiveInr, 4350);
 
   const pointQuote = calculateUsdtBuyQuote({
     usdtQty: 50,
@@ -222,3 +245,78 @@ test('createInitialLiveOrders and tickLiveOrderFeed respect forceOrderType INR a
   assert.ok(tickedInr.orders.every((o) => o.orderType === 'INR'));
 });
 
+test('sanitizeOrderFeedConfig enforces daily USDT pricing bounds and prevents buy > sell arbitrage', () => {
+  const clean = sanitizeOrderFeedConfig({
+    visibleOrderCount: 12,
+    minOrderAmountInr: 1000,
+    maxOrderAmountInr: 50000,
+    pointDiscountEnabled: true,
+    usdtMarketRateInr: 90,
+    usdtBuyRateInr: 92, // higher than sell/market -> must clamp down
+    usdtSellRateInr: 89,
+  });
+  assert.equal(clean.usdtMarketRateInr, 90);
+  assert.equal(clean.usdtSellRateInr, 89);
+  assert.equal(clean.usdtBuyRateInr, 89);
+});
+
+test('calculateInternalUsdtSwapQuote prevents INR->USDT->INR infinite arbitrage loop', () => {
+  const internalSwap = calculateInternalUsdtSwapQuote({
+    usdtQty: 50,
+    marketRateInr: 88,
+    sellRateInr: 89,
+  });
+  assert.equal(internalSwap.swapRateInr, 89);
+  assert.equal(internalSwap.totalPayableInr, 4450);
+  assert.equal(internalSwap.commissionInr, 0);
+  assert.equal(internalSwap.cashBonusInr, 0);
+
+  const immediateSell = calculateUsdtSellQuote({
+    usdtQty: 50,
+    sellRateInr: 89,
+  });
+  assert.ok(
+    immediateSell.netReceiveInr <= internalSwap.totalPayableInr,
+    'Selling internally-swapped USDT back to INR must never yield arbitrage profit'
+  );
+});
+
+test('calculatePrincipalPlusRewardCredit credits full INR order principal + rewards to withdrawable wallet', () => {
+  const inrCredit = calculatePrincipalPlusRewardCredit({
+    orderType: 'INR',
+    orderAmountInr: 1560,
+    tradingRewardInr: 57.72,
+    firstBuyBonusInr: 30,
+  });
+  assert.equal(inrCredit.principalCreditInr, 1560);
+  assert.equal(inrCredit.rewardCreditInr, 87.72);
+  assert.equal(inrCredit.totalWalletCreditInr, 1647.72);
+
+  const usdtCredit = calculatePrincipalPlusRewardCredit({
+    orderType: 'USDT',
+    orderAmountInr: 4200,
+    tradingRewardInr: 237.4,
+    firstBuyBonusInr: 0,
+  });
+  assert.equal(usdtCredit.principalCreditInr, 0);
+  assert.equal(usdtCredit.totalWalletCreditInr, 237.4);
+});
+
+test('5-minute QR expiry timer, duplicate UTR guard, and USDT network options work as specified', () => {
+  assert.equal(ORDER_QR_VALIDITY_SECONDS, 300);
+  assert.equal(formatMmSs(300), '05:00');
+  assert.equal(formatMmSs(65), '01:05');
+  assert.equal(formatMmSs(0), '00:00');
+
+  assert.equal(calculateQrExpiryRemaining(1000 + 300_000, 1000), 300);
+  assert.equal(calculateQrExpiryRemaining(1000 + 125_000, 1000), 125);
+  assert.equal(calculateQrExpiryRemaining(1000, 2000), 0);
+
+  assert.equal(USDT_NETWORK_OPTIONS.length, 3);
+  assert.ok(USDT_NETWORK_OPTIONS.some((n) => n.id === 'TRC20'));
+
+  const existing = [{ utr: '412345678901', status: 'pending' }, { utr: '512345678902', status: 'rejected' }];
+  assert.equal(isDuplicateUtr('412345678901', existing), true);
+  assert.equal(isDuplicateUtr('512345678902', existing), false);
+  assert.equal(isDuplicateUtr('912345678909', existing), false);
+});

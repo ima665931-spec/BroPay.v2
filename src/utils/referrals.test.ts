@@ -61,7 +61,7 @@ test('validateFriendInviteInput validates name, email, and duplicate invites', (
   assert.equal(ok.valid, true);
 });
 
-test('computeReferralSummary computes totals and redeemable wallet cash accurately', () => {
+test('computeReferralSummary computes totals from verified joined referrals only (ignores unjoined invite spam)', () => {
   const sample: ReferralInvite[] = [
     {
       id: 'ref-1',
@@ -90,11 +90,11 @@ test('computeReferralSummary computes totals and redeemable wallet cash accurate
   ];
 
   const summary = computeReferralSummary(sample, 100);
-  assert.equal(summary.totalEarnedPoints, 550);
-  assert.equal(summary.availablePoints, 450);
+  assert.equal(summary.totalEarnedPoints, 500);
+  assert.equal(summary.availablePoints, 400);
   assert.equal(summary.joinedCount, 2);
   assert.equal(summary.invitedCount, 1);
-  assert.equal(summary.redeemableInr, 225);
+  assert.equal(summary.redeemableInr, 200);
 });
 
 test('buildReferralShareText embeds visible referral code, clickable ?ref= link, sender name, and ₹30 newbie bonus', () => {

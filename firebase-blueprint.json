@@ -478,7 +478,7 @@
     },
     "PlatformConfig": {
       "title": "PlatformConfig",
-      "description": "Platform-wide Admin settings such as live order feed count, INR amount range, and Point System toggle.",
+      "description": "Platform-wide Admin settings such as live order feed count, INR amount range, Point System toggle, and daily USDT pricing.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -486,6 +486,9 @@
         "minOrderAmountInr": { "type": "number" },
         "maxOrderAmountInr": { "type": "number" },
         "pointDiscountEnabled": { "type": "boolean" },
+        "usdtMarketRateInr": { "type": "number" },
+        "usdtBuyRateInr": { "type": "number" },
+        "usdtSellRateInr": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "visibleOrderCount", "minOrderAmountInr", "maxOrderAmountInr", "updatedAt"]

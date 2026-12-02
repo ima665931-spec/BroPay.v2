@@ -311,7 +311,8 @@ service cloud.firestore {
           'id', 'orderCode', 'orderType', 'planId', 'planName', 'shortName',
           'category', 'side', 'amount', 'platformFeeInr', 'pointDiscountInr',
           'commissionInr', 'totalPayableInr',
-          'usdtQty', 'usdtMarketRateInr', 'usdtBuyRateInr', 'roiPct',
+          'usdtQty', 'usdtMarketRateInr', 'usdtBuyRateInr',
+          'network', 'custodyAddress', 'roiPct',
           'traderHandle', 'ageSeconds'
         ]) &&
         isNonEmptyStr(orderMap.id, 128) &&
@@ -332,7 +333,9 @@ service cloud.firestore {
         orderMap.ageSeconds is number && orderMap.ageSeconds >= 0 &&
         (!('usdtQty' in orderMap) || (orderMap.usdtQty is number && orderMap.usdtQty >= 0 && orderMap.usdtQty <= 1000000)) &&
         (!('usdtMarketRateInr' in orderMap) || (orderMap.usdtMarketRateInr is number && orderMap.usdtMarketRateInr >= 0 && orderMap.usdtMarketRateInr <= 10000)) &&
-        (!('usdtBuyRateInr' in orderMap) || (orderMap.usdtBuyRateInr is number && orderMap.usdtBuyRateInr >= 0 && orderMap.usdtBuyRateInr <= 10000));
+        (!('usdtBuyRateInr' in orderMap) || (orderMap.usdtBuyRateInr is number && orderMap.usdtBuyRateInr >= 0 && orderMap.usdtBuyRateInr <= 10000)) &&
+        (!('network' in orderMap) || orderMap.network in ['TRC20', 'BEP20', 'ERC20']) &&
+        (!('custodyAddress' in orderMap) || isBoundedStr(orderMap.custodyAddress, 128));
     }
 
     function isValidOrderRequest(data, requestId) {
@@ -503,13 +506,18 @@ service cloud.firestore {
         'id', 'visibleOrderCount', 'minOrderAmountInr', 'maxOrderAmountInr', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'id', 'visibleOrderCount', 'minOrderAmountInr', 'maxOrderAmountInr', 'pointDiscountEnabled', 'updatedAt'
+        'id', 'visibleOrderCount', 'minOrderAmountInr', 'maxOrderAmountInr', 'pointDiscountEnabled',
+        'usdtMarketRateInr', 'usdtBuyRateInr', 'usdtSellRateInr', 'updatedAt'
       ]) &&
       isValidId(data.id) && data.id == configId &&
       data.visibleOrderCount is number && data.visibleOrderCount >= 1 && data.visibleOrderCount <= 30 &&
       data.minOrderAmountInr is number && data.minOrderAmountInr >= 100 && data.minOrderAmountInr <= 500000 &&
       data.maxOrderAmountInr is number && data.maxOrderAmountInr >= data.minOrderAmountInr && data.maxOrderAmountInr <= 1000000 &&
       (!('pointDiscountEnabled' in data) || data.pointDiscountEnabled is bool) &&
+      (!('usdtMarketRateInr' in data) || (data.usdtMarketRateInr is number && data.usdtMarketRateInr >= 1 && data.usdtMarketRateInr <= 10000)) &&
+      (!('usdtBuyRateInr' in data) || (data.usdtBuyRateInr is number && data.usdtBuyRateInr >= 1 && data.usdtBuyRateInr <= 10000)) &&
+      (!('usdtSellRateInr' in data) || (data.usdtSellRateInr is number && data.usdtSellRateInr >= 1 && data.usdtSellRateInr <= 10000)) &&
+      (!('usdtBuyRateInr' in data) || !('usdtSellRateInr' in data) || data.usdtBuyRateInr <= data.usdtSellRateInr) &&
       data.updatedAt is timestamp;
     }
 
@@ -610,7 +618,7 @@ service cloud.firestore {
                 existing().walletFrozen == false &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'walletBalanceInr', 'usdtBalance', 'firstBuyClaimed',
-                  'botBound', 'channelJoined', 'redeemedPoints',
+                  'botBound', 'channelJoined',
                   'welcomeOfferExpiresAt', 'dailyCheckInDate', 'dailyCheckInStreak',
                   'claimedOrderMilestonesDate', 'claimedOrderMilestonesCount',
                   'referralFirstOrderRewarded', 'updatedAt'
@@ -676,7 +684,7 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if false;
+      allow delete: if isValidId(userId) && isOwner(userId);
 
       match /transactions/{txnId} {
         allow get: if isValidId(userId) && isValidId(txnId) && (isOwner(userId) || isAdmin());
@@ -726,7 +734,7 @@ service cloud.firestore {
           existing().status == 'pending' &&
           incoming().status in ['completed', 'failed'] &&
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'subtitle', 'note', 'updatedAt']);
-        allow delete: if false;
+        allow delete: if isValidId(userId) && isValidId(txnId) && isOwner(userId);
       }
 
       match /holdings/{holdingId} {
@@ -755,7 +763,7 @@ service cloud.firestore {
             )
           );
         allow delete: if isValidId(userId) && isValidId(holdingId) && (
-          isAdmin() || (isOwner(userId) && isUnfrozenActiveUser(userId))
+          isAdmin() || isOwner(userId)
         );
       }
 
@@ -882,15 +890,8 @@ service cloud.firestore {
         allow create: if isValidId(userId) && isValidId(refId) &&
           isValidReferral(incoming(), userId, refId) &&
           incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time && (
-            isAdmin() ||
-            (
-              isOwner(userId) &&
-              isActiveUserAccount(userId) &&
-              incoming().status == 'invited' &&
-              incoming().pointsAwarded == 50
-            )
-          );
+          incoming().updatedAt == request.time &&
+          isAdmin();
         allow update: if isValidId(userId) && isValidId(refId) &&
           isValidReferral(incoming(), userId, refId) &&
           incoming().id == existing().id &&
@@ -899,7 +900,7 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           isAdmin() &&
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'pointsAwarded', 'updatedAt']);
-        allow delete: if false;
+        allow delete: if isValidId(userId) && isValidId(refId) && isOwner(userId);
       }
 
       match /rewards/{rewardId} {
@@ -931,7 +932,8 @@ service cloud.firestore {
               incoming().amountInr <= getAfter(/databases/$(database)/documents/referralPayouts/$(rewardId)).data.totalCommissionInr + 0.01
             )
           );
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(rewardId) && isOwner(userId);
       }
     }
 
@@ -961,7 +963,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'reviewedAt', 'rejectionReason', 'updatedAt'
         ]);
-      allow delete: if false;
+      allow delete: if isValidId(requestId) && isVerifiedUser() && existing().userId == request.auth.uid;
     }
 
     match /withdrawalRequests/{requestId} {
@@ -992,7 +994,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'reviewedAt', 'rejectionReason', 'updatedAt'
         ]);
-      allow delete: if false;
+      allow delete: if isValidId(requestId) && isVerifiedUser() && existing().userId == request.auth.uid;
     }
 
     match /recipientLookups/{lookupId} {
@@ -1109,7 +1111,9 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (isAdmin() || (existing().userId == request.auth.uid && incoming().userId == existing().userId));
-      allow delete: if isValidId(codeId) && isAdmin();
+      allow delete: if isValidId(codeId) && (
+        isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid)
+      );
     }
 
     match /referralPayouts/{payoutId} {

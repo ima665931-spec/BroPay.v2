@@ -192,3 +192,142 @@ export const BindBotRewardIcon: React.FC<IconProps> = ({ className = 'w-7 h-7' }
     <path d="M15.2 22.8C16.2 23.6 19.8 23.6 20.8 22.8" stroke="#BAE6FD" strokeWidth="1.5" strokeLinecap="round" />
   </svg>
 );
+
+/**
+ * Authentic Tether USDT emerald coin badge used across USDT Wallet, orders & rates
+ */
+export const UsdtCoinIcon: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => (
+  <svg
+    viewBox="0 0 40 40"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="bp-usdt-bg" x1="5" y1="3" x2="35" y2="37" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#34D399" />
+        <stop offset="45%" stopColor="#26A17B" />
+        <stop offset="100%" stopColor="#0F766E" />
+      </linearGradient>
+      <linearGradient id="bp-usdt-shine" x1="8" y1="5" x2="26" y2="18" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.45" />
+        <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+    <circle cx="20" cy="20" r="18" fill="url(#bp-usdt-bg)" />
+    <circle cx="20" cy="20" r="16.9" stroke="#A7F3D0" strokeOpacity="0.65" strokeWidth="1.2" />
+    <path
+      d="M7 15C10.5 8.5 16.5 6 23.5 6.8C27.5 7.2 31 9.5 32.5 13C27 10.2 15 10.6 7 15Z"
+      fill="url(#bp-usdt-shine)"
+    />
+    {/* Top Tether bar */}
+    <rect x="11.5" y="10.8" width="17" height="3.2" rx="1.6" fill="#FFFFFF" />
+    {/* Vertical stem */}
+    <rect x="18.2" y="13.2" width="3.6" height="16" rx="1.8" fill="#FFFFFF" />
+    {/* Horizontal elliptical ring around stem */}
+    <path
+      d="M11 19.2C11 17.5 15 16.4 20 16.4C25 16.4 29 17.5 29 19.2C29 20.9 25 22 20 22C15 22 11 20.9 11 19.2Z"
+      stroke="#FFFFFF"
+      strokeWidth="2.1"
+    />
+  </svg>
+);
+
+/**
+ * Rich gold BroPay INR coin emblem
+ */
+export const InrCoinIcon: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => (
+  <svg
+    viewBox="0 0 40 40"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="bp-inr-bg" x1="5" y1="3" x2="35" y2="37" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFE666" />
+        <stop offset="55%" stopColor="#FFD600" />
+        <stop offset="100%" stopColor="#D97706" />
+      </linearGradient>
+    </defs>
+    <circle cx="20" cy="20" r="18" fill="url(#bp-inr-bg)" />
+    <circle cx="20" cy="20" r="16.8" stroke="#FEF9C3" strokeWidth="1.2" />
+    <path
+      d="M14.5 13H25.5M14.5 17.5H25.5M20.2 13C22.3 13 23.8 14.3 23.8 16.2C23.8 18.4 22.1 20 19.3 20H15.2L24.2 28.5"
+      stroke="#0A0A0A"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/**
+ * Scalloped emerald verified seal icon for Claimed rewards (replaces generic outline checkmarks)
+ */
+export const RealClaimedBadgeIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg
+    viewBox="0 0 28 28"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="bp-claimed-seal" x1="3" y1="2" x2="25" y2="26" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#10B981" />
+        <stop offset="100%" stopColor="#047857" />
+      </linearGradient>
+    </defs>
+    <path
+      d="M14 2L16.9 4.1L20.5 3.6L21.9 7L25 8.8L24.4 12.4L26 15.6L23.4 18.1L23.5 21.7L20 22.8L17.9 25.8L14.3 24.9L10.7 25.8L8.6 22.8L5.1 21.7L5.2 18.1L2.6 15.6L4.2 12.4L3.6 8.8L6.7 7L8.1 3.6L11.7 4.1L14 2Z"
+      fill="url(#bp-claimed-seal)"
+    />
+    <path
+      d="M9.6 14.3L12.6 17.3L18.7 11.1"
+      stroke="#FFFFFF"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/**
+ * Gold trophy crown emblem for Rewards Hub & Milestone achievements
+ */
+export const RewardCrownIcon: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => (
+  <svg
+    viewBox="0 0 36 36"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="bp-crown-bg" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFF7CC" />
+        <stop offset="100%" stopColor="#FDE047" />
+      </linearGradient>
+      <linearGradient id="bp-crown-gold" x1="8" y1="10" x2="28" y2="26" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#F59E0B" />
+        <stop offset="100%" stopColor="#B45309" />
+      </linearGradient>
+    </defs>
+    <rect x="1.5" y="1.5" width="33" height="33" rx="10" fill="url(#bp-crown-bg)" stroke="#F59E0B" strokeOpacity="0.5" />
+    <path
+      d="M8.5 23.5L7 12.5L13 17L18 10L23 17L29 12.5L27.5 23.5H8.5Z"
+      fill="url(#bp-crown-gold)"
+      stroke="#78350F"
+      strokeWidth="1.2"
+      strokeLinejoin="round"
+    />
+    <rect x="8.5" y="25" width="19" height="2.6" rx="1.3" fill="#78350F" />
+    <circle cx="18" cy="10" r="1.6" fill="#FEF08A" />
+    <circle cx="7" cy="12.5" r="1.4" fill="#FEF08A" />
+    <circle cx="29" cy="12.5" r="1.4" fill="#FEF08A" />
+  </svg>
+);
+

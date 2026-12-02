@@ -23,22 +23,48 @@ export const BroPayLogo: React.FC<BroPayLogoProps> = ({
         className={`${iconDimensions} shrink-0`}
         aria-hidden="true"
       >
-        <rect width="64" height="64" rx="16" fill="#FFD600" />
-        {/* Stylized geometric vault 'B' + upward bolt */}
+        {/* Obsidian Hexagonal Bro Crest Tile */}
+        <rect x="2" y="2" width="60" height="60" rx="16" fill="#0A0A0A" />
+        <rect
+          x="3.5"
+          y="3.5"
+          width="57"
+          height="57"
+          rx="14.5"
+          stroke="#FFD600"
+          strokeOpacity="0.35"
+          strokeWidth="1.5"
+        />
+        {/* Gold outer vault shield frame */}
         <path
-          d="M19 16H35.5C41.8513 16 46 19.866 46 25.2C46 28.45 44.15 31.1 41.2 32.35C44.9 33.65 47 36.8 47 40.7C47 46.5 42.3 50 35.4 50H19V16Z"
+          d="M32 10L50 18.5V33.5C50 43.2 42.2 50.8 32 54C21.8 50.8 14 43.2 14 33.5V18.5L32 10Z"
+          fill="#151517"
+          stroke="#FFD600"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        {/* Stylised interlocking 'BR' + upward vault arrow in gold & white */}
+        <path
+          d="M21 22H31.2C35.2 22 37.8 24.1 37.8 27.3C37.8 29.4 36.6 31.1 34.7 31.9C37.1 32.7 38.6 34.8 38.6 37.4C38.6 41.2 35.6 43.5 31.2 43.5H21V22Z"
+          fill="#FFD600"
+        />
+        <path
+          d="M26 26.2V30.4H30.5C32.1 30.4 33 29.5 33 28.3C33 27 32.1 26.2 30.5 26.2H26Z"
           fill="#0A0A0A"
         />
         <path
-          d="M26.5 22.5V29.5H34.2C36.8 29.5 38.4 28.15 38.4 26C38.4 23.85 36.8 22.5 34.2 22.5H26.5Z"
-          fill="#FFD600"
+          d="M26 34.2V39.3H30.9C32.7 39.3 33.8 38.3 33.8 36.7C33.8 35.1 32.7 34.2 30.9 34.2H26Z"
+          fill="#0A0A0A"
         />
+        {/* Ascending growth chevron on right side of crest ("Bro" velocity mark) */}
         <path
-          d="M26.5 35.5V43.5H34.8C37.75 43.5 39.4 41.95 39.4 39.5C39.4 37.05 37.75 35.5 34.8 35.5H26.5Z"
-          fill="#FFD600"
+          d="M40.5 23.5L45.5 20L44 26L42.6 24.7L38 29.5"
+          stroke="#FFFFFF"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
-        {/* Upward growth notch on bottom right */}
-        <path d="M47 16L52 16L47 21V16Z" fill="#0A0A0A" />
+        <circle cx="42.5" cy="39.5" r="2.8" fill="#10B981" />
       </svg>
       {showWordmark && (
         <span

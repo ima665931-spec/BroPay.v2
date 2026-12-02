@@ -84,4 +84,15 @@ test('Dirty Dozen security invariants are enforced by firestore.rules', () => {
   assert.ok(rulesText.includes("incoming().category != 'Daily Check-In' || (incoming().amountInr >= 2 && incoming().amountInr <= 10)"));
   assert.ok(rulesText.includes("incoming().category != 'Order Milestone' || (incoming().amountInr >= 10 && incoming().amountInr <= 200)"));
   assert.ok(rulesText.includes("!('welcomeOfferExpiresAt' in existing())"));
+
+  // 11. Owner permanent account self-deletion rules across owned docs & subcollections
+  assert.ok(rulesText.includes('allow delete: if isValidId(userId) && isOwner(userId);'));
+  assert.ok(rulesText.includes('allow delete: if isValidId(userId) && isValidId(txnId) && isOwner(userId);'));
+  assert.ok(rulesText.includes('allow delete: if isValidId(userId) && isValidId(rewardId) && isOwner(userId);'));
+  assert.ok(rulesText.includes('allow delete: if isValidId(requestId) && isVerifiedUser() && existing().userId == request.auth.uid;'));
+
+  // 12. Anti-exploit hardening: referrals create is admin-only, USDT network & daily pricing validated
+  assert.equal(rulesText.includes("incoming().pointsAwarded == 50"), false);
+  assert.ok(rulesText.includes("orderMap.network in ['TRC20', 'BEP20', 'ERC20']"));
+  assert.ok(rulesText.includes("data.usdtBuyRateInr <= data.usdtSellRateInr"));
 });

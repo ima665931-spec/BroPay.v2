@@ -4,8 +4,10 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import {
   GoogleAuthProvider,
+  deleteUser,
   getRedirectResult,
   onAuthStateChanged,
+  reauthenticateWithPopup,
   signInWithCredential,
   signInWithPopup,
   signOut,
@@ -72,12 +74,14 @@ import { HistoryScreen } from './screens/HistoryScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { OrderScreen } from './screens/OrderScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
-import { TeamScreen } from './screens/TeamScreen';
+import { RewardsScreen } from './screens/RewardsScreen';
 import {
   NotificationsDrawer,
   StatusResultModal,
   TransactionDetailModal,
 } from './screens/SecondaryScreens';
+import { TeamScreen } from './screens/TeamScreen';
+import { UsdtWalletScreen } from './screens/UsdtWalletScreen';
 import { WalletScreen } from './screens/WalletScreen';
 import { WithdrawalScreen } from './screens/WithdrawalScreen';
 import type {
@@ -93,6 +97,7 @@ import type {
   PaymentMethod,
   PriceAlert,
   ReferralInvite,
+  ReferralPayoutEntry,
   StatusResult,
   Transaction,
   UserProfile,
@@ -128,8 +133,13 @@ import {
 } from './utils/bropaySections';
 import {
   DEFAULT_ORDER_FEED_CONFIG,
+  calculateInternalUsdtSwapQuote,
+  calculatePrincipalPlusRewardCredit,
+  calculateUsdtSellQuote,
+  isDuplicateUtr,
   sanitizeOrderFeedConfig,
   type LiveOrder,
+  type UsdtNetwork,
 } from './utils/orders';
 import {
   PUBLIC_APK_DOWNLOAD_URL,
@@ -137,21 +147,19 @@ import {
   getCurrentWebVersion,
   type AppUpdateCheckResult,
 } from './utils/appUpdate';
+import { downloadAndInstallApkNative } from './utils/nativeApkUpdater';
 import {
   buildNativeAuthBridgeUrl,
   createNativeAuthState,
   parseNativeAuthCallbackUrl,
 } from './utils/nativeAuth';
 import {
-  INVITE_BONUS_POINTS,
   JOIN_COMPLETION_BONUS_POINTS,
-  MIN_REDEEM_POINTS,
   NEWBIE_FIRST_ORDER_BONUS_INR,
   REFERRAL_BUY_COMMISSION_RATE,
   REFERRAL_FIRST_ORDER_FLAT_INR,
   clearPendingReferralCode,
   computeReferralOrderCommission,
-  computeReferralSummary,
   extractReferralCodeFromUrl,
   generateReferralCode,
   getPendingReferralCode,
@@ -300,6 +308,10 @@ function sanitizeOrderForFirestore(order: LiveOrder): Record<string, unknown> {
     usdtQty: order.usdtQty,
     usdtMarketRateInr: order.usdtMarketRateInr,
     usdtBuyRateInr: order.usdtBuyRateInr,
+    network: order.network,
+    custodyAddress: order.custodyAddress
+      ? order.custodyAddress.slice(0, 128)
+      : undefined,
     roiPct: order.roiPct,
     traderHandle: order.traderHandle,
     ageSeconds: order.ageSeconds,
@@ -435,6 +447,7 @@ export default function App() {
   } | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [referrals, setReferrals] = useState<ReferralInvite[]>([]);
+  const [referralPayouts, setReferralPayouts] = useState<ReferralPayoutEntry[]>([]);
   const [redeemedPoints, setRedeemedPoints] = useState<number>(0);
   const [settings, setSettings] = useState<AppSettings>({
     biometricLock: initialBiometricEnabled,
@@ -463,6 +476,8 @@ export default function App() {
   const [walletSubTab, setWalletSubTab] = useState<'wallet' | 'upi'>('wallet');
   const [withdrawalViewOpen, setWithdrawalViewOpen] = useState<boolean>(false);
   const [historyViewOpen, setHistoryViewOpen] = useState<boolean>(false);
+  const [rewardsViewOpen, setRewardsViewOpen] = useState<boolean>(false);
+  const [usdtViewOpen, setUsdtViewOpen] = useState<boolean>(false);
   const [orderFeedConfig, setOrderFeedConfig] = useState<OrderFeedConfig>(
     DEFAULT_ORDER_FEED_CONFIG
   );
@@ -484,6 +499,12 @@ export default function App() {
   const [checkingAppUpdate, setCheckingAppUpdate] = useState(false);
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
   const [updateCheckFeedback, setUpdateCheckFeedback] = useState<string | null>(
+    null
+  );
+  const [apkDownloadProgress, setApkDownloadProgress] = useState<number | null>(
+    null
+  );
+  const [apkDownloadStatus, setApkDownloadStatus] = useState<string | null>(
     null
   );
   const [appVersionLabel, setAppVersionLabel] = useState<string>(
@@ -534,6 +555,17 @@ export default function App() {
     [notifications]
   );
 
+  const existingUtrs = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of adminOrders) {
+      if (o.status !== 'rejected' && o.utr) set.add(o.utr.trim());
+    }
+    for (const t of transactions) {
+      if (t.status !== 'failed' && t.utr) set.add(t.utr.trim());
+    }
+    return Array.from(set);
+  }, [adminOrders, transactions]);
+
   const adminWithdrawals = useMemo<AdminWithdrawalRequest[]>(() => {
     const merged = new Map<string, AdminWithdrawalRequest & { _ms: number }>();
     for (const w of orderBackedWithdrawals) {
@@ -579,6 +611,10 @@ export default function App() {
     setIsAdminView(false);
     setWithdrawalViewOpen(false);
     setHistoryViewOpen(false);
+    setRewardsViewOpen(false);
+    setUsdtViewOpen(false);
+    setApkDownloadProgress(null);
+    setApkDownloadStatus(null);
     setOrderFeedConfig(DEFAULT_ORDER_FEED_CONFIG);
     setUser(EMPTY_USER_PROFILE);
     setPrimaryAdminUser(null);
@@ -597,6 +633,7 @@ export default function App() {
     setActiveAlertBanner(null);
     setNotifications([]);
     setReferrals([]);
+    setReferralPayouts([]);
     setRedeemedPoints(0);
     setFirstBuyClaimed(false);
     setLinkedUpiAccounts([]);
@@ -797,9 +834,40 @@ export default function App() {
   const handleDownloadApk = useCallback((url: string) => {
     const targetUrl = url || PUBLIC_APK_DOWNLOAD_URL;
     if (Capacitor.isNativePlatform()) {
-      void Browser.open({ url: targetUrl }).catch(() => {
-        window.location.assign(targetUrl);
-      });
+      setApkDownloadProgress(0);
+      setApkDownloadStatus('Connecting to BroPay update server...');
+      void downloadAndInstallApkNative(targetUrl, (event) => {
+        if (event.state === 'starting') {
+          setApkDownloadProgress(0);
+          setApkDownloadStatus('Downloading BroPay update...');
+        } else if (event.state === 'downloading') {
+          setApkDownloadProgress(event.percent);
+          setApkDownloadStatus(`Downloading update (${event.percent}%)...`);
+        } else if (event.state === 'ready') {
+          setApkDownloadProgress(100);
+          setApkDownloadStatus('Opening Android Package Installer...');
+        } else if (event.state === 'error') {
+          setApkDownloadProgress(null);
+          setApkDownloadStatus('Download interrupted. Tap Update to retry.');
+        }
+      })
+        .then((res) => {
+          if (res.needsPermission) {
+            setApkDownloadProgress(null);
+            setApkDownloadStatus(
+              'Enable "Install unknown apps" for BroPay in Android Settings, then tap Update again.'
+            );
+          } else if (!res.started) {
+            setApkDownloadProgress(null);
+            setApkDownloadStatus('Could not start installer automatically. Please retry.');
+          } else {
+            setApkDownloadStatus('Installer opened — tap Install to complete update.');
+          }
+        })
+        .catch(() => {
+          setApkDownloadProgress(null);
+          setApkDownloadStatus('Update download failed. Check your connection and retry.');
+        });
       return;
     }
     const anchor = document.createElement('a');
@@ -1380,6 +1448,54 @@ export default function App() {
       )
     );
 
+    // 8b. Referral Payouts (verified team commission ledger)
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'referralPayouts'), where('referrerId', '==', uid)),
+        (snap) => {
+          const rows = snap.docs
+            .map((docSnap) => {
+              const d = docSnap.data();
+              const ms = toMillis(d.createdAt);
+              const createdAtLabel =
+                typeof d.createdAtLabel === 'string' && d.createdAtLabel
+                  ? d.createdAtLabel
+                  : ms > 0
+                  ? new Date(ms).toLocaleDateString('en-GB', {
+                      day: '2-digit',
+                      month: 'short',
+                    })
+                  : 'Verified';
+              return {
+                id: docSnap.id,
+                referenceId: String(d.referenceId ?? docSnap.id),
+                buyerId: String(d.buyerId ?? ''),
+                buyerName: String(d.buyerName ?? 'BroPay Member'),
+                referrerId: String(d.referrerId ?? uid),
+                orderCode: String(d.orderCode ?? ''),
+                orderAmountInr: Number(d.orderAmountInr ?? 0),
+                flatBonusInr: Number(d.flatBonusInr ?? 0),
+                percentCommissionInr: Number(d.percentCommissionInr ?? 0),
+                totalCommissionInr: Number(d.totalCommissionInr ?? 0),
+                isFirstOrder: Boolean(d.isFirstOrder),
+                createdAtLabel,
+                createdAtMs: ms,
+              };
+            })
+            .sort((a, b) => b.createdAtMs - a.createdAtMs)
+            .map(({ createdAtMs: _, ...rest }) => rest);
+          setReferralPayouts(rows);
+        },
+        (err) => {
+          if (isPermissionDeniedError(err)) {
+            setReferralPayouts([]);
+            return;
+          }
+          handleFirestoreError(err, OperationType.LIST, 'referralPayouts');
+        }
+      )
+    );
+
     // 9. Rewards History
     unsubs.push(
       onSnapshot(
@@ -1726,6 +1842,9 @@ export default function App() {
               typeof d.pointDiscountEnabled === 'boolean'
                 ? d.pointDiscountEnabled
                 : localPointOverride,
+            usdtMarketRateInr: d.usdtMarketRateInr,
+            usdtBuyRateInr: d.usdtBuyRateInr,
+            usdtSellRateInr: d.usdtSellRateInr,
           });
           setOrderFeedConfig(nextCfg);
           fetch('/api/orders/config', {
@@ -2008,6 +2127,8 @@ export default function App() {
     setIsAdminView(false);
     setWithdrawalViewOpen(false);
     setHistoryViewOpen(false);
+    setRewardsViewOpen(false);
+    setUsdtViewOpen(false);
     setActiveTab(tab);
     if (planId) {
       setSelectedPlanId(planId);
@@ -2019,12 +2140,16 @@ export default function App() {
       setIsAdminView(false);
       setWithdrawalViewOpen(false);
       setHistoryViewOpen(false);
+      setRewardsViewOpen(false);
+      setUsdtViewOpen(false);
       setActiveTab('order');
       return;
     }
     if (kind === 'withdraw') {
       setIsAdminView(false);
       setHistoryViewOpen(false);
+      setRewardsViewOpen(false);
+      setUsdtViewOpen(false);
       setWithdrawalViewOpen(true);
       return;
     }
@@ -2297,160 +2422,16 @@ export default function App() {
     }
   };
 
-  const handleDeposit = async (amount: number, methodLabel: string) => {
+  const handleDeposit = async () => {
+    // Direct unverified wallet top-ups are disabled: route users to verified UPI QR order flow.
     setWalletModalKind(null);
-    if (!firebaseUser) return;
-    const uid = firebaseUser.uid;
-    const ref = generateTxnRef();
-    const timestamp = formatTimeNowLabel();
-
-    if (primaryAdminUser?.accountStatus !== 'active' || primaryAdminUser?.walletFrozen) {
-      setStatusResult({
-        success: false,
-        actionType: 'deposit',
-        title: 'Wallet Restricted',
-        subtitle: 'Account Restriction Active',
-        amount,
-        referenceId: ref,
-        timestamp,
-        paymentMethod: methodLabel,
-        errorReason:
-          primaryAdminUser?.statusReason ||
-          'Deposits are temporarily paused while your wallet is restricted.',
-      });
-      return;
-    }
-
-    const nextBalance = Math.round((walletBalance + amount) * 100) / 100;
-    const txnId = makeDocId('txn');
-    const notifId = makeDocId('notif');
-
-    try {
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'users', uid), {
-        walletBalanceInr: nextBalance,
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'users', uid, 'transactions', txnId), {
-        id: txnId,
-        userId: uid,
-        referenceId: ref,
-        title: 'Added to BroPay Wallet',
-        subtitle: 'Wallet Top-up',
-        type: 'deposit',
-        amount,
-        status: 'completed',
-        timestamp,
-        dateLabel: 'Today',
-        paymentMethod: methodLabel,
-        categoryTag: 'Deposit',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'users', uid, 'notifications', notifId), {
-        id: notifId,
-        userId: uid,
-        title: `₹${amount.toLocaleString('en-IN')} added`,
-        message: `Your wallet top-up (${ref}) via ${methodLabel} succeeded.`,
-        timeAgo: timestamp,
-        category: 'wallet',
-        read: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-
-      setStatusResult({
-        success: true,
-        actionType: 'deposit',
-        title: 'Money Added Successfully',
-        subtitle: 'Credited to your BroPay Wallet',
-        amount,
-        referenceId: ref,
-        timestamp,
-        paymentMethod: methodLabel,
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
-    }
+    handleOpenWalletAction('deposit');
   };
 
-  const handleWithdraw = async (amount: number, methodLabel: string) => {
+  const handleWithdraw = async () => {
+    // Direct bypass withdrawals are disabled: route users to the verified Payouts screen.
     setWalletModalKind(null);
-    if (!firebaseUser) return;
-    const uid = firebaseUser.uid;
-    const ref = generateTxnRef();
-    const timestamp = formatTimeNowLabel();
-
-    if (primaryAdminUser?.accountStatus !== 'active' || primaryAdminUser?.walletFrozen) {
-      setStatusResult({
-        success: false,
-        actionType: 'withdraw',
-        title: 'Withdrawal Blocked',
-        subtitle: 'Account Restriction Active',
-        amount,
-        referenceId: ref,
-        timestamp,
-        paymentMethod: methodLabel,
-        errorReason:
-          primaryAdminUser?.statusReason ||
-          'Withdrawals are temporarily disabled while your wallet is frozen or restricted.',
-      });
-      return;
-    }
-
-    const nextBalance = Math.max(0, Math.round((walletBalance - amount) * 100) / 100);
-    const txnId = makeDocId('txn');
-    const notifId = makeDocId('notif');
-
-    try {
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'users', uid), {
-        walletBalanceInr: nextBalance,
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'users', uid, 'transactions', txnId), {
-        id: txnId,
-        userId: uid,
-        referenceId: ref,
-        title: 'Bank Withdrawal',
-        subtitle: 'IMPS Instant Transfer',
-        type: 'withdraw',
-        amount: -amount,
-        status: 'completed',
-        timestamp,
-        dateLabel: 'Today',
-        paymentMethod: methodLabel,
-        categoryTag: 'Withdrawal',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'users', uid, 'notifications', notifId), {
-        id: notifId,
-        userId: uid,
-        title: `Withdrawal of ₹${amount.toLocaleString('en-IN')}`,
-        message: `Sent via IMPS (${ref}) to ${methodLabel}.`,
-        timeAgo: timestamp,
-        category: 'wallet',
-        read: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-
-      setStatusResult({
-        success: true,
-        actionType: 'withdraw',
-        title: 'Withdrawal Initiated',
-        subtitle: 'Settling to your linked bank account',
-        amount,
-        referenceId: ref,
-        timestamp,
-        paymentMethod: methodLabel,
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
-    }
+    handleOpenWalletAction('withdraw');
   };
 
   const handleVerifyBroPayRecipient = useCallback(
@@ -2891,63 +2872,43 @@ export default function App() {
 
   const handleConfirmInvestment = async (
     plan: InvestmentPlan,
-    baseAmount: number,
-    totalPayableInr: number
+    baseAmount: number
   ) => {
     if (!firebaseUser) return;
+    if (
+      primaryAdminUser &&
+      (primaryAdminUser.accountStatus !== 'active' || primaryAdminUser.walletFrozen)
+    ) {
+      return;
+    }
+    const safeAmount = Math.round(baseAmount * 100) / 100;
+    if (!Number.isFinite(safeAmount) || safeAmount <= 0 || safeAmount > walletBalance) {
+      return;
+    }
     const uid = firebaseUser.uid;
     const ref = generateTxnRef();
     const timestamp = formatTimeNowLabel();
-    const orderCode = `ORD-${ref.slice(-4)}`;
-    const pointDiscount = Math.max(0, Math.round((baseAmount - totalPayableInr) * 100) / 100);
-    const boostCalc = computeBoostedOrderCommission({
-      amountInr: baseAmount,
-      welcomeOfferExpiresAt: user.welcomeOfferExpiresAt,
-    });
-    const commissionInr = boostCalc.totalCommissionInr;
-    const commissionLabel = boostCalc.boostApplied
-      ? `${boostCalc.commissionPct.toFixed(1)}% Boosted Commission`
-      : `${boostCalc.commissionPct.toFixed(1)}% Order Commission`;
-    const newbieBonus = firstBuyClaimed ? 0 : NEWBIE_FIRST_ORDER_BONUS_INR;
+    const orderCode = `ALLOC-${ref.slice(-4)}`;
+    // Internal wallet -> portfolio allocation is 1:1 with zero bonus/commission farming.
     const nextBalance = Math.max(
       0,
-      Math.round((walletBalance - totalPayableInr + commissionInr + newbieBonus) * 100) / 100
+      Math.round((walletBalance - safeAmount) * 100) / 100
     );
     const existingHolding = holdings.find((h) => h.planId === plan.id);
     const txnId = makeDocId('txn');
     const notifId = makeDocId('notif');
 
-    const referrerId =
-      user.referredByUserId && user.referredByUserId !== uid
-        ? user.referredByUserId
-        : undefined;
-    let referrerExists = false;
-    if (referrerId) {
-      try {
-        const refUserSnap = await getDoc(doc(db, 'users', referrerId));
-        referrerExists =
-          refUserSnap.exists() && refUserSnap.data()?.accountStatus === 'active';
-      } catch {
-        referrerExists = false;
-      }
-    }
-
     try {
       const batch = writeBatch(db);
-      const userUpdates: Record<string, unknown> = {
+      batch.update(doc(db, 'users', uid), {
         walletBalanceInr: nextBalance,
-        firstBuyClaimed: true,
         updatedAt: serverTimestamp(),
-      };
-      if (referrerExists && !user.referralFirstOrderRewarded) {
-        userUpdates.referralFirstOrderRewarded = true;
-      }
-      batch.update(doc(db, 'users', uid), userUpdates);
+      });
 
       if (existingHolding) {
         batch.update(doc(db, 'users', uid, 'holdings', existingHolding.id), {
-          investedAmount: Math.round((existingHolding.investedAmount + baseAmount) * 100) / 100,
-          currentValue: Math.round((existingHolding.currentValue + baseAmount) * 100) / 100,
+          investedAmount: Math.round((existingHolding.investedAmount + safeAmount) * 100) / 100,
+          currentValue: Math.round((existingHolding.currentValue + safeAmount) * 100) / 100,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -2958,8 +2919,8 @@ export default function App() {
           planId: plan.id,
           planName: plan.name,
           category: plan.category,
-          investedAmount: baseAmount,
-          currentValue: baseAmount,
+          investedAmount: safeAmount,
+          currentValue: safeAmount,
           roiPct: plan.roiPct,
           startDate: formatTodayDateLabel(),
           maturityDate: `${plan.durationMonths}M Term`,
@@ -2974,175 +2935,27 @@ export default function App() {
         id: txnId,
         userId: uid,
         referenceId: ref,
-        title: plan.name,
-        subtitle: 'INR Order Purchase',
+        title: `${plan.name} Allocation`,
+        subtitle: 'Internal Wallet Allocation (0% Commission)',
         type: 'invest',
-        amount: -totalPayableInr,
+        amount: -safeAmount,
         status: 'completed',
         timestamp,
         dateLabel: 'Today',
         paymentMethod: 'BroPay Wallet',
-        note: `Order ₹${baseAmount.toLocaleString('en-IN')} · 0% Fee${
-          pointDiscount > 0 ? ` · Point -₹${pointDiscount.toFixed(2)}` : ''
-        } · +${boostCalc.commissionPct.toFixed(1)}% Commission ₹${commissionInr.toFixed(2)}`,
+        note: `Allocated ₹${safeAmount.toLocaleString('en-IN')} from wallet balance`,
         orderCode,
         feeInr: 0,
-        categoryTag: 'Buy Order',
+        categoryTag: 'Portfolio Allocation',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
 
-      if (commissionInr > 0) {
-        const trdRewId = makeDocId('rew-trd');
-        const trdTxnId = makeDocId('txn-trd');
-        batch.set(doc(db, 'users', uid, 'rewards', trdRewId), {
-          id: trdRewId,
-          userId: uid,
-          title: `${commissionLabel} (${orderCode})`,
-          category: 'Trading Reward',
-          amountInr: commissionInr,
-          timestamp: `Today · ${timestamp}`,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        batch.set(doc(db, 'users', uid, 'transactions', trdTxnId), {
-          id: trdTxnId,
-          userId: uid,
-          referenceId: generateTxnRef(),
-          title: `${commissionLabel} (${orderCode})`,
-          subtitle: `Instant profit credit on ${plan.shortName}`,
-          type: 'returns',
-          amount: commissionInr,
-          status: 'completed',
-          timestamp,
-          dateLabel: 'Today',
-          paymentMethod: 'BroPay Rewards',
-          orderCode,
-          categoryTag: 'Trading Reward',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      if (newbieBonus > 0) {
-        const firstRewId = makeDocId('rew-first');
-        const bonusTxnId = makeDocId('txn-first');
-        batch.set(doc(db, 'users', uid, 'rewards', firstRewId), {
-          id: firstRewId,
-          userId: uid,
-          title: 'First Buy Newbie Bonus',
-          category: 'First Buy',
-          amountInr: NEWBIE_FIRST_ORDER_BONUS_INR,
-          timestamp: `Today · ${timestamp}`,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        batch.set(doc(db, 'users', uid, 'transactions', bonusTxnId), {
-          id: bonusTxnId,
-          userId: uid,
-          referenceId: generateTxnRef(),
-          title: 'Newbie First Order Bonus',
-          subtitle: `Welcome reward on ${orderCode}`,
-          type: 'returns',
-          amount: NEWBIE_FIRST_ORDER_BONUS_INR,
-          status: 'completed',
-          timestamp,
-          dateLabel: 'Today',
-          paymentMethod: 'BroPay Rewards',
-          orderCode,
-          categoryTag: 'Newbie Bonus',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      if (referrerId && referrerExists) {
-        const isFirstOrder = user.referralFirstOrderRewarded !== true;
-        const commission = computeReferralOrderCommission({
-          orderAmountInr: baseAmount,
-          isFirstCompletedOrder: isFirstOrder,
-        });
-        if (commission.totalCommissionInr > 0) {
-          const payoutId = makeDocId('refpay');
-          const payoutRef = generateTxnRef();
-          batch.set(doc(db, 'referralPayouts', payoutId), {
-            id: payoutId,
-            referenceId: payoutRef,
-            buyerId: uid,
-            buyerName: user.name.slice(0, 120),
-            referrerId,
-            orderCode,
-            orderAmountInr: baseAmount,
-            flatBonusInr: commission.flatBonusInr,
-            percentCommissionInr: commission.percentCommissionInr,
-            totalCommissionInr: commission.totalCommissionInr,
-            isFirstOrder,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.update(doc(db, 'users', referrerId), {
-            walletBalanceInr: increment(commission.totalCommissionInr),
-            lastReferralRef: payoutId,
-            updatedAt: serverTimestamp(),
-          });
-          batch.set(doc(db, 'users', referrerId, 'transactions', payoutId), {
-            id: payoutId,
-            userId: referrerId,
-            referenceId: payoutRef,
-            title: isFirstOrder
-              ? `Referral Bonus · ${user.name} 1st Order`.slice(0, 160)
-              : `Referral Commission · ${user.name}`.slice(0, 160),
-            subtitle: isFirstOrder
-              ? `₹17 flat + 0.7% of ₹${baseAmount.toLocaleString('en-IN')}`.slice(0, 200)
-              : `0.7% commission on ${orderCode}`.slice(0, 200),
-            type: 'returns',
-            amount: commission.totalCommissionInr,
-            status: 'completed',
-            timestamp,
-            dateLabel: 'Today',
-            paymentMethod: 'BroPay Rewards',
-            counterparty: user.name.slice(0, 120),
-            orderCode,
-            categoryTag: 'Referral Bonus',
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.set(doc(db, 'users', referrerId, 'rewards', payoutId), {
-            id: payoutId,
-            userId: referrerId,
-            title: isFirstOrder
-              ? `Team 1st Order Bonus (${user.name})`.slice(0, 160)
-              : `0.7% Team Order Reward (${user.name})`.slice(0, 160),
-            category: 'Referral Bonus',
-            amountInr: commission.totalCommissionInr,
-            timestamp: `Today · ${timestamp}`,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.set(doc(db, 'users', referrerId, 'notifications', payoutId), {
-            id: payoutId,
-            userId: referrerId,
-            title: `Earned ₹${commission.totalCommissionInr.toFixed(2)} Referral Cash`,
-            message: isFirstOrder
-              ? `${user.name} completed their 1st order! Credited ₹${commission.flatBonusInr} + ₹${commission.percentCommissionInr.toFixed(2)} (0.7%).`.slice(0, 500)
-              : `Earned 0.7% (₹${commission.percentCommissionInr.toFixed(2)}) on ${user.name}'s buy order ${orderCode}.`.slice(0, 500),
-            timeAgo: timestamp,
-            category: 'promo',
-            read: false,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-
       batch.set(doc(db, 'users', uid, 'notifications', notifId), {
         id: notifId,
         userId: uid,
-        title: `Invested in ${plan.shortName}`,
-        message:
-          newbieBonus > 0
-            ? `₹${baseAmount.toLocaleString('en-IN')} allocated (+₹${commissionInr.toFixed(2)} ${boostCalc.commissionPct.toFixed(1)}% commission + ₹${NEWBIE_FIRST_ORDER_BONUS_INR} Newbie Bonus credited!).`
-            : `₹${baseAmount.toLocaleString('en-IN')} allocated (+₹${commissionInr.toFixed(2)} ${boostCalc.commissionPct.toFixed(1)}% commission credited).`,
+        title: `Allocated to ${plan.shortName}`,
+        message: `₹${safeAmount.toLocaleString('en-IN')} moved from INR Wallet to ${plan.shortName}.`,
         timeAgo: timestamp,
         category: 'investment',
         read: false,
@@ -3155,9 +2968,9 @@ export default function App() {
       setStatusResult({
         success: true,
         actionType: 'invest',
-        title: 'INR Order Confirmed',
-        subtitle: `${plan.name} (+${boostCalc.commissionPct.toFixed(1)}% commission ₹${commissionInr.toFixed(2)})`,
-        amount: totalPayableInr,
+        title: 'Allocation Confirmed',
+        subtitle: `${plan.name} · Portfolio updated`,
+        amount: safeAmount,
         referenceId: ref,
         timestamp,
         paymentMethod: 'BroPay Wallet (INR)',
@@ -3174,68 +2987,67 @@ export default function App() {
     subtotalInr: number;
     platformFeeInr: number;
     totalPayableInr: number;
+    network?: UsdtNetwork;
+    custodyAddress?: string;
   }) => {
     if (!firebaseUser) return;
+    if (
+      primaryAdminUser &&
+      (primaryAdminUser.accountStatus !== 'active' || primaryAdminUser.walletFrozen)
+    ) {
+      return;
+    }
     const uid = firebaseUser.uid;
+    const swapQuote = calculateInternalUsdtSwapQuote({
+      usdtQty: input.usdtQty,
+      marketRateInr: orderFeedConfig.usdtMarketRateInr,
+      sellRateInr: orderFeedConfig.usdtSellRateInr,
+    });
+    if (swapQuote.usdtQty <= 0 || swapQuote.totalPayableInr <= 0 || swapQuote.totalPayableInr > walletBalance) {
+      setStatusResult({
+        success: false,
+        status: 'failed',
+        actionType: 'invest',
+        title: 'Insufficient INR Balance',
+        subtitle: 'Internal USDT swap requires sufficient INR wallet balance',
+        amount: swapQuote.totalPayableInr,
+        referenceId: generateTxnRef(),
+        timestamp: formatTimeNowLabel(),
+        paymentMethod: 'BroPay Wallet (INR)',
+        errorReason: 'Available INR wallet balance is lower than the parity swap amount.',
+      });
+      return;
+    }
+
     const ref = generateTxnRef();
     const timestamp = formatTimeNowLabel();
-    const orderCode = `USDT-${ref.slice(-4)}`;
-    const marketValueInr = Math.round(input.usdtQty * input.marketRateInr * 100) / 100;
-    const pointDiscount = Math.max(
-      0,
-      Math.round((input.subtotalInr - input.totalPayableInr) * 100) / 100
-    );
-    const boostCalc = computeBoostedOrderCommission({
-      amountInr: input.subtotalInr,
-      welcomeOfferExpiresAt: user.welcomeOfferExpiresAt,
-    });
-    const commissionInr = boostCalc.totalCommissionInr;
-    const commissionLabel = boostCalc.boostApplied
-      ? `${boostCalc.commissionPct.toFixed(1)}% Boosted Commission`
-      : `${boostCalc.commissionPct.toFixed(1)}% Order Commission`;
-    const newbieBonus = firstBuyClaimed ? 0 : NEWBIE_FIRST_ORDER_BONUS_INR;
+    const orderCode = `SWAP-${ref.slice(-4)}`;
+    const networkLabel = input.network || 'TRC20';
+    // Zero-arbitrage market parity swap: no discount, no commission, no newbie/referral bonus.
     const nextBalance = Math.max(
       0,
-      Math.round((walletBalance - input.totalPayableInr + commissionInr + newbieBonus) * 100) / 100
+      Math.round((walletBalance - swapQuote.totalPayableInr) * 100) / 100
     );
-    const nextUsdt = Math.round((usdtBalance + input.usdtQty) * 100) / 100;
+    const nextUsdt = Math.round((usdtBalance + swapQuote.usdtQty) * 100) / 100;
     const existingHolding = holdings.find((h) => h.planId === 'plan-usdt-buy');
     const txnId = makeDocId('txn');
     const notifId = makeDocId('notif');
 
-    const referrerId =
-      user.referredByUserId && user.referredByUserId !== uid
-        ? user.referredByUserId
-        : undefined;
-    let referrerExists = false;
-    if (referrerId) {
-      try {
-        const refUserSnap = await getDoc(doc(db, 'users', referrerId));
-        referrerExists =
-          refUserSnap.exists() && refUserSnap.data()?.accountStatus === 'active';
-      } catch {
-        referrerExists = false;
-      }
-    }
-
     try {
       const batch = writeBatch(db);
-      const userUpdates: Record<string, unknown> = {
+      batch.update(doc(db, 'users', uid), {
         walletBalanceInr: nextBalance,
         usdtBalance: nextUsdt,
-        firstBuyClaimed: true,
         updatedAt: serverTimestamp(),
-      };
-      if (referrerExists && !user.referralFirstOrderRewarded) {
-        userUpdates.referralFirstOrderRewarded = true;
-      }
-      batch.update(doc(db, 'users', uid), userUpdates);
+      });
 
       if (existingHolding) {
         batch.update(doc(db, 'users', uid, 'holdings', existingHolding.id), {
-          investedAmount: Math.round((existingHolding.investedAmount + input.subtotalInr) * 100) / 100,
-          currentValue: Math.round((existingHolding.currentValue + marketValueInr) * 100) / 100,
-          units: Math.round(((existingHolding.units ?? 0) + input.usdtQty) * 100) / 100,
+          investedAmount:
+            Math.round((existingHolding.investedAmount + swapQuote.totalPayableInr) * 100) / 100,
+          currentValue:
+            Math.round((existingHolding.currentValue + swapQuote.totalPayableInr) * 100) / 100,
+          units: Math.round(((existingHolding.units ?? 0) + swapQuote.usdtQty) * 100) / 100,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -3244,16 +3056,16 @@ export default function App() {
           id: holdId,
           userId: uid,
           planId: 'plan-usdt-buy',
-          planName: 'USDT Vault (₹3/USDT Off)',
+          planName: `USDT Vault (${networkLabel})`,
           category: 'USDT',
-          investedAmount: input.subtotalInr,
-          currentValue: marketValueInr,
-          roiPct: 3.57,
+          investedAmount: swapQuote.totalPayableInr,
+          currentValue: swapQuote.totalPayableInr,
+          roiPct: 0,
           startDate: formatTodayDateLabel(),
           maturityDate: 'Instant Liquidity',
-          dayChangeAmount: Math.round((marketValueInr - input.subtotalInr) * 100) / 100,
+          dayChangeAmount: 0,
           risk: 'Low',
-          units: input.usdtQty,
+          units: swapQuote.usdtQty,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -3263,175 +3075,29 @@ export default function App() {
         id: txnId,
         userId: uid,
         referenceId: ref,
-        title: `Bought ${input.usdtQty} USDT @ ₹${input.buyRateInr.toFixed(2)}`,
-        subtitle: 'USDT Buy (₹3 Off Market · Paid in INR)',
+        title: `Swapped ${swapQuote.usdtQty} USDT @ ₹${swapQuote.swapRateInr.toFixed(2)}`,
+        subtitle: `INR Wallet → USDT (${networkLabel} · Market Parity)`,
         type: 'invest',
-        amount: -input.totalPayableInr,
+        amount: -swapQuote.totalPayableInr,
         status: 'completed',
         timestamp,
         dateLabel: 'Today',
         paymentMethod: 'BroPay Wallet (INR)',
-        note: `Market ₹${input.marketRateInr.toFixed(2)} · 0% Fee${
-          pointDiscount > 0 ? ` · Point -₹${pointDiscount.toFixed(2)}` : ''
-        } · +${boostCalc.commissionPct.toFixed(1)}% Commission ₹${commissionInr.toFixed(2)}`,
+        note: `Market parity swap @ ₹${swapQuote.swapRateInr.toFixed(2)}/USDT · ${networkLabel}${
+          input.custodyAddress ? ` · Custody: ${input.custodyAddress.slice(0, 42)}` : ''
+        }`,
         orderCode,
         feeInr: 0,
-        categoryTag: 'USDT Buy Order',
+        categoryTag: 'USDT Wallet Swap',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
 
-      if (commissionInr > 0) {
-        const trdRewId = makeDocId('rew-trd');
-        const trdTxnId = makeDocId('txn-trd');
-        batch.set(doc(db, 'users', uid, 'rewards', trdRewId), {
-          id: trdRewId,
-          userId: uid,
-          title: `${commissionLabel} (${orderCode})`,
-          category: 'Trading Reward',
-          amountInr: commissionInr,
-          timestamp: `Today · ${timestamp}`,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        batch.set(doc(db, 'users', uid, 'transactions', trdTxnId), {
-          id: trdTxnId,
-          userId: uid,
-          referenceId: generateTxnRef(),
-          title: `${commissionLabel} (${orderCode})`,
-          subtitle: `Instant profit credit on ${input.usdtQty} USDT buy`,
-          type: 'returns',
-          amount: commissionInr,
-          status: 'completed',
-          timestamp,
-          dateLabel: 'Today',
-          paymentMethod: 'BroPay Rewards',
-          orderCode,
-          categoryTag: 'Trading Reward',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      if (newbieBonus > 0) {
-        const firstRewId = makeDocId('rew-first');
-        const bonusTxnId = makeDocId('txn-first');
-        batch.set(doc(db, 'users', uid, 'rewards', firstRewId), {
-          id: firstRewId,
-          userId: uid,
-          title: 'First Buy Newbie Bonus',
-          category: 'First Buy',
-          amountInr: NEWBIE_FIRST_ORDER_BONUS_INR,
-          timestamp: `Today · ${timestamp}`,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        batch.set(doc(db, 'users', uid, 'transactions', bonusTxnId), {
-          id: bonusTxnId,
-          userId: uid,
-          referenceId: generateTxnRef(),
-          title: 'Newbie First Order Bonus',
-          subtitle: `Welcome reward on ${orderCode}`,
-          type: 'returns',
-          amount: NEWBIE_FIRST_ORDER_BONUS_INR,
-          status: 'completed',
-          timestamp,
-          dateLabel: 'Today',
-          paymentMethod: 'BroPay Rewards',
-          orderCode,
-          categoryTag: 'Newbie Bonus',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      if (referrerId && referrerExists) {
-        const isFirstOrder = user.referralFirstOrderRewarded !== true;
-        const commission = computeReferralOrderCommission({
-          orderAmountInr: input.subtotalInr,
-          isFirstCompletedOrder: isFirstOrder,
-        });
-        if (commission.totalCommissionInr > 0) {
-          const payoutId = makeDocId('refpay');
-          const payoutRef = generateTxnRef();
-          batch.set(doc(db, 'referralPayouts', payoutId), {
-            id: payoutId,
-            referenceId: payoutRef,
-            buyerId: uid,
-            buyerName: user.name.slice(0, 120),
-            referrerId,
-            orderCode,
-            orderAmountInr: input.subtotalInr,
-            flatBonusInr: commission.flatBonusInr,
-            percentCommissionInr: commission.percentCommissionInr,
-            totalCommissionInr: commission.totalCommissionInr,
-            isFirstOrder,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.update(doc(db, 'users', referrerId), {
-            walletBalanceInr: increment(commission.totalCommissionInr),
-            lastReferralRef: payoutId,
-            updatedAt: serverTimestamp(),
-          });
-          batch.set(doc(db, 'users', referrerId, 'transactions', payoutId), {
-            id: payoutId,
-            userId: referrerId,
-            referenceId: payoutRef,
-            title: isFirstOrder
-              ? `Referral Bonus · ${user.name} 1st Order`.slice(0, 160)
-              : `Referral Commission · ${user.name}`.slice(0, 160),
-            subtitle: isFirstOrder
-              ? `₹17 flat + 0.7% of ₹${input.subtotalInr.toLocaleString('en-IN')}`.slice(0, 200)
-              : `0.7% commission on ${orderCode}`.slice(0, 200),
-            type: 'returns',
-            amount: commission.totalCommissionInr,
-            status: 'completed',
-            timestamp,
-            dateLabel: 'Today',
-            paymentMethod: 'BroPay Rewards',
-            counterparty: user.name.slice(0, 120),
-            orderCode,
-            categoryTag: 'Referral Bonus',
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.set(doc(db, 'users', referrerId, 'rewards', payoutId), {
-            id: payoutId,
-            userId: referrerId,
-            title: isFirstOrder
-              ? `Team 1st Order Bonus (${user.name})`.slice(0, 160)
-              : `0.7% Team Order Reward (${user.name})`.slice(0, 160),
-            category: 'Referral Bonus',
-            amountInr: commission.totalCommissionInr,
-            timestamp: `Today · ${timestamp}`,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.set(doc(db, 'users', referrerId, 'notifications', payoutId), {
-            id: payoutId,
-            userId: referrerId,
-            title: `Earned ₹${commission.totalCommissionInr.toFixed(2)} Referral Cash`,
-            message: isFirstOrder
-              ? `${user.name} completed their 1st order! Credited ₹${commission.flatBonusInr} + ₹${commission.percentCommissionInr.toFixed(2)} (0.7%).`.slice(0, 500)
-              : `Earned 0.7% (₹${commission.percentCommissionInr.toFixed(2)}) on ${user.name}'s buy order ${orderCode}.`.slice(0, 500),
-            timeAgo: timestamp,
-            category: 'promo',
-            read: false,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-
       batch.set(doc(db, 'users', uid, 'notifications', notifId), {
         id: notifId,
         userId: uid,
-        title: `Bought ${input.usdtQty} USDT`,
-        message:
-          newbieBonus > 0
-            ? `Paid ₹${input.totalPayableInr.toLocaleString('en-IN')} INR (+₹${commissionInr.toFixed(2)} ${boostCalc.commissionPct.toFixed(1)}% commission + ₹${NEWBIE_FIRST_ORDER_BONUS_INR} Newbie Bonus credited!).`
-            : `Paid ₹${input.totalPayableInr.toLocaleString('en-IN')} INR (₹${input.buyRateInr.toFixed(2)}/USDT · +₹${commissionInr.toFixed(2)} ${boostCalc.commissionPct.toFixed(1)}% commission).`,
+        title: `Swapped ${swapQuote.usdtQty} USDT (${networkLabel})`,
+        message: `Converted ₹${swapQuote.totalPayableInr.toLocaleString('en-IN')} INR to ${swapQuote.usdtQty} USDT at market parity (₹${swapQuote.swapRateInr.toFixed(2)}/USDT).`,
         timeAgo: timestamp,
         category: 'investment',
         read: false,
@@ -3444,12 +3110,115 @@ export default function App() {
       setStatusResult({
         success: true,
         actionType: 'invest',
-        title: 'USDT Order Confirmed',
-        subtitle: `${input.usdtQty} USDT @ ₹${input.buyRateInr.toFixed(2)}/USDT (₹3 below market)`,
-        amount: input.totalPayableInr,
+        title: 'USDT Swap Completed',
+        subtitle: `${swapQuote.usdtQty} USDT (${networkLabel}) @ ₹${swapQuote.swapRateInr.toFixed(2)}/USDT`,
+        amount: swapQuote.totalPayableInr,
         referenceId: ref,
         timestamp,
-        paymentMethod: 'BroPay Wallet (INR)',
+        paymentMethod: 'BroPay Wallet (INR Parity)',
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+    }
+  };
+
+  const handleSellUsdtToInr = async (usdtQty: number, sellRateInr: number) => {
+    if (!firebaseUser) return;
+    if (
+      primaryAdminUser &&
+      (primaryAdminUser.accountStatus !== 'active' || primaryAdminUser.walletFrozen)
+    ) {
+      return;
+    }
+    const uid = firebaseUser.uid;
+    if (!Number.isFinite(usdtQty) || usdtQty <= 0 || usdtQty > usdtBalance) {
+      return;
+    }
+
+    const quote = calculateUsdtSellQuote({ usdtQty, sellRateInr });
+    const nextUsdt = Math.max(
+      0,
+      Math.round((usdtBalance - quote.usdtQty) * 100) / 100
+    );
+    const ref = generateTxnRef();
+    const timestamp = formatTimeNowLabel();
+    const txnId = makeDocId('txn-usdt-sell');
+    const notifId = makeDocId('notif');
+    const existingUsdtHolding = holdings.find((h) => h.planId === 'plan-usdt-buy');
+
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'users', uid), {
+        walletBalanceInr: increment(quote.netReceiveInr),
+        usdtBalance: nextUsdt,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (existingUsdtHolding) {
+        const currentUnits = existingUsdtHolding.units ?? 0;
+        const nextUnits = Math.max(
+          0,
+          Math.round((currentUnits - quote.usdtQty) * 100) / 100
+        );
+        if (nextUnits <= 0) {
+          batch.delete(doc(db, 'users', uid, 'holdings', existingUsdtHolding.id));
+        } else {
+          const soldRatio =
+            currentUnits > 0 ? Math.min(1, quote.usdtQty / currentUnits) : 1;
+          const nextInvested = Math.max(
+            0,
+            Math.round(existingUsdtHolding.investedAmount * (1 - soldRatio) * 100) / 100
+          );
+          batch.update(doc(db, 'users', uid, 'holdings', existingUsdtHolding.id), {
+            investedAmount: nextInvested,
+            currentValue: Math.round(nextUnits * sellRateInr * 100) / 100,
+            units: nextUnits,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      batch.set(doc(db, 'users', uid, 'transactions', txnId), {
+        id: txnId,
+        userId: uid,
+        referenceId: ref,
+        title: `Sold ${quote.usdtQty} USDT @ ₹${sellRateInr.toFixed(2)}`,
+        subtitle: 'Instant USDT to INR Wallet Settlement',
+        type: 'returns',
+        amount: quote.netReceiveInr,
+        status: 'completed',
+        timestamp,
+        dateLabel: 'Today',
+        paymentMethod: 'BroPay USDT Desk',
+        categoryTag: 'USDT Sell',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      batch.set(doc(db, 'users', uid, 'notifications', notifId), {
+        id: notifId,
+        userId: uid,
+        title: `Sold ${quote.usdtQty} USDT for ₹${quote.netReceiveInr.toLocaleString('en-IN')}`,
+        message: `Credited ₹${quote.netReceiveInr.toLocaleString('en-IN')} INR instantly at ₹${sellRateInr.toFixed(2)}/USDT (0% fee).`,
+        timeAgo: timestamp,
+        category: 'wallet',
+        read: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await batch.commit();
+
+      setStatusResult({
+        success: true,
+        status: 'success',
+        actionType: 'deposit',
+        title: 'USDT Sold to INR Wallet',
+        subtitle: `${quote.usdtQty} USDT settled @ ₹${sellRateInr.toFixed(2)}/USDT`,
+        amount: quote.netReceiveInr,
+        referenceId: ref,
+        timestamp,
+        paymentMethod: 'BroPay USDT Desk',
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
@@ -3468,8 +3237,27 @@ export default function App() {
       receiptFileName,
       receiptDataUrl,
     } = payload;
+    const cleanUtr = utr.trim();
     const ref = generateTxnRef();
     const timestamp = formatTimeNowLabel();
+
+    if (isDuplicateUtr(cleanUtr, adminOrders, transactions) || existingUtrs.includes(cleanUtr)) {
+      setStatusResult({
+        success: false,
+        status: 'failed',
+        actionType: 'invest',
+        title: 'Duplicate UTR Detected',
+        subtitle: `${order.orderCode} · UTR already submitted or settled`,
+        amount: order.totalPayableInr,
+        referenceId: ref,
+        timestamp,
+        paymentMethod: `${upiAppName} UPI`,
+        errorReason:
+          'This 12-digit UTR has already been used on another BroPay order. Please enter a unique bank UTR.',
+      });
+      return;
+    }
+
     const requestId = makeDocId('adm-ord');
     const txnId = makeDocId('txn');
     const notifId = makeDocId('notif');
@@ -3673,13 +3461,23 @@ export default function App() {
             typeof targetUserData?.welcomeOfferExpiresAt === 'number'
               ? targetUserData.welcomeOfferExpiresAt
               : undefined,
+          orderType: target.order.orderType,
         });
-        const tradingReward = boostCalc.totalCommissionInr;
+        const tradingReward = boostCalc.totalRewardWithBonusInr;
+        const cashBonusLabel =
+          boostCalc.cashBonusInr > 0
+            ? ` + ₹${boostCalc.cashBonusInr} Bonus`
+            : '';
         const rewardTitle = boostCalc.boostApplied
-          ? `${boostCalc.commissionPct.toFixed(1)}% Boosted Reward (${target.order.orderCode})`
-          : `${boostCalc.commissionPct.toFixed(1)}% Order Reward (${target.order.orderCode})`;
+          ? `${boostCalc.commissionPct.toFixed(1)}% Boosted Reward${cashBonusLabel} (${target.order.orderCode})`
+          : `${boostCalc.commissionPct.toFixed(1)}% Order Reward${cashBonusLabel} (${target.order.orderCode})`;
         const firstBuyBonus = alreadyClaimedFirstBuy ? 0 : NEWBIE_FIRST_ORDER_BONUS_INR;
-        const totalBonusCredit = Math.round((tradingReward + firstBuyBonus) * 100) / 100;
+        const settlement = calculatePrincipalPlusRewardCredit({
+          orderType: target.order.orderType,
+          orderAmountInr: target.order.amount,
+          tradingRewardInr: tradingReward,
+          firstBuyBonusInr: firstBuyBonus,
+        });
 
         const referrerId =
           typeof targetUserData?.referredByUserId === 'string' &&
@@ -3701,7 +3499,8 @@ export default function App() {
 
         if (target.order.orderType === 'USDT') {
           const qty = target.order.usdtQty ?? 0;
-          const marketRate = target.order.usdtMarketRateInr ?? 87;
+          const marketRate =
+            target.order.usdtMarketRateInr ?? orderFeedConfig.usdtMarketRateInr ?? 87;
           const marketValueInr = Math.round(qty * marketRate * 100) / 100;
           nextUsdt = Math.round((currentUsdt + qty) * 100) / 100;
 
@@ -3725,7 +3524,7 @@ export default function App() {
               id: holdId,
               userId: target.userId,
               planId: 'plan-usdt-buy',
-              planName: 'USDT Vault (₹3/USDT Off)',
+              planName: `USDT Vault (${target.order.network || 'TRC20'})`,
               category: 'USDT',
               investedAmount: target.order.amount,
               currentValue: marketValueInr,
@@ -3740,47 +3539,33 @@ export default function App() {
               updatedAt: serverTimestamp(),
             });
           }
-        } else {
-          const matchedPlan =
-            plans.find((p) => p.id === target.order.planId) ?? plans[0];
-          const existingPlanHolding = targetHoldingsSnap.docs.find(
-            (d) => d.data().planId === matchedPlan.id
-          );
-          if (existingPlanHolding) {
-            const hd = existingPlanHolding.data();
-            batch.update(existingPlanHolding.ref, {
-              investedAmount:
-                Math.round((Number(hd.investedAmount ?? 0) + target.order.amount) * 100) /
-                100,
-              currentValue:
-                Math.round((Number(hd.currentValue ?? 0) + target.order.amount) * 100) /
-                100,
-              updatedAt: serverTimestamp(),
-            });
-          } else {
-            const holdId = makeDocId('hold');
-            batch.set(doc(db, 'users', target.userId, 'holdings', holdId), {
-              id: holdId,
-              userId: target.userId,
-              planId: matchedPlan.id,
-              planName: matchedPlan.name,
-              category: matchedPlan.category,
-              investedAmount: target.order.amount,
-              currentValue: target.order.amount,
-              roiPct: matchedPlan.roiPct,
-              startDate: formatTodayDateLabel(),
-              maturityDate: `${matchedPlan.durationMonths}M Term`,
-              dayChangeAmount: 0,
-              risk: matchedPlan.risk,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          }
+        } else if (settlement.principalCreditInr > 0) {
+          // INR Order Settlement: credit FULL order principal + rewards directly into withdrawable INR wallet!
+          const principalTxnId = makeDocId('txn-princ');
+          batch.set(doc(db, 'users', target.userId, 'transactions', principalTxnId), {
+            id: principalTxnId,
+            userId: target.userId,
+            referenceId: generateTxnRef(),
+            title: `Order Principal Settled (${target.order.orderCode})`,
+            subtitle: `${target.order.shortName} · Credited to INR Wallet (UTR ${target.utr})`,
+            type: 'deposit',
+            amount: settlement.principalCreditInr,
+            status: 'completed',
+            timestamp,
+            dateLabel: 'Today',
+            paymentMethod: `${target.upiAppName} UPI`,
+            orderCode: target.order.orderCode,
+            utr: target.utr,
+            categoryTag: 'Order Principal',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
         }
 
         if (targetUserSnap.exists()) {
           const targetUserUpdates: Record<string, unknown> = {
-            walletBalanceInr: Math.round((currentWallet + totalBonusCredit) * 100) / 100,
+            walletBalanceInr:
+              Math.round((currentWallet + settlement.totalWalletCreditInr) * 100) / 100,
             usdtBalance: nextUsdt,
             firstBuyClaimed: true,
             updatedAt: serverTimestamp(),
@@ -3939,7 +3724,10 @@ export default function App() {
           id: notifId,
           userId: target.userId,
           title: `Order Approved (${target.order.orderCode})`,
-          message: `UTR ${target.utr} verified automatically. +₹${tradingReward.toFixed(2)} (${boostCalc.commissionPct.toFixed(1)}%${boostCalc.boostApplied ? ' Boosted' : ''}) credited.`,
+          message:
+            settlement.principalCreditInr > 0
+              ? `UTR ${target.utr} verified! ₹${settlement.principalCreditInr.toLocaleString('en-IN')} principal + ₹${tradingReward.toFixed(2)} (${boostCalc.commissionPct.toFixed(1)}%${boostCalc.boostApplied ? ' Boosted' : ''}${cashBonusLabel}) credited to INR Wallet.`
+              : `UTR ${target.utr} verified! ${target.order.usdtQty ?? 0} USDT (${target.order.network || 'TRC20'}) + ₹${tradingReward.toFixed(2)} (${boostCalc.commissionPct.toFixed(1)}%${boostCalc.boostApplied ? ' Boosted' : ''}${cashBonusLabel}) credited.`,
           timeAgo: timestamp,
           category: 'investment',
           read: false,
@@ -4300,6 +4088,9 @@ export default function App() {
         minOrderAmountInr: clean.minOrderAmountInr,
         maxOrderAmountInr: clean.maxOrderAmountInr,
         pointDiscountEnabled: clean.pointDiscountEnabled,
+        usdtMarketRateInr: clean.usdtMarketRateInr,
+        usdtBuyRateInr: clean.usdtBuyRateInr,
+        usdtSellRateInr: clean.usdtSellRateInr,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
@@ -4525,42 +4316,6 @@ export default function App() {
     }
   };
 
-  const handleInviteFriend = async (friendName: string, friendEmail: string) => {
-    if (!firebaseUser) return;
-    const uid = firebaseUser.uid;
-    const refId = makeDocId('ref');
-    const notifId = makeDocId('notif');
-    const timestamp = formatTimeNowLabel();
-    try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'users', uid, 'referrals', refId), {
-        id: refId,
-        userId: uid,
-        friendName: friendName.slice(0, 120),
-        friendEmail: friendEmail.slice(0, 160),
-        status: 'invited',
-        pointsAwarded: INVITE_BONUS_POINTS,
-        createdAtLabel: `${formatTodayDateLabel()} · ${timestamp}`,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'users', uid, 'notifications', notifId), {
-        id: notifId,
-        userId: uid,
-        title: `Referral invite sent to ${friendName}`,
-        message: `+${INVITE_BONUS_POINTS} bonus points credited. Earn +${JOIN_COMPLETION_BONUS_POINTS} more when they join!`,
-        timeAgo: timestamp,
-        category: 'promo',
-        read: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `users/${uid}/referrals/${refId}`);
-    }
-  };
-
   const handleCompleteReferralJoin = async (referralId: string) => {
     if (!isAdmin || !firebaseUser) return;
     const uid = firebaseUser.uid;
@@ -4579,60 +4334,6 @@ export default function App() {
       );
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/referrals/${referralId}`);
-    }
-  };
-
-  const handleRedeemReferralPoints = async () => {
-    if (!firebaseUser) return;
-    const uid = firebaseUser.uid;
-    const summary = computeReferralSummary(referrals, redeemedPoints);
-    if (summary.availablePoints < MIN_REDEEM_POINTS || summary.redeemableInr <= 0) {
-      return;
-    }
-    const ref = generateTxnRef();
-    const cash = summary.redeemableInr;
-    const pts = summary.availablePoints;
-    const timestamp = formatTimeNowLabel();
-    const txnId = makeDocId('txn');
-    const notifId = makeDocId('notif');
-
-    try {
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'users', uid), {
-        redeemedPoints: redeemedPoints + pts,
-        walletBalanceInr: Math.round((walletBalance + cash) * 100) / 100,
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'users', uid, 'transactions', txnId), {
-        id: txnId,
-        userId: uid,
-        referenceId: ref,
-        title: 'Referral Bonus Redeemed',
-        subtitle: `${pts} Bonus Points Converted`,
-        type: 'returns',
-        amount: cash,
-        status: 'completed',
-        timestamp,
-        dateLabel: 'Today',
-        paymentMethod: 'BroPay Rewards',
-        categoryTag: 'Referral Cash',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'users', uid, 'notifications', notifId), {
-        id: notifId,
-        userId: uid,
-        title: `₹${cash.toLocaleString('en-IN')} Referral Cash Credited`,
-        message: `Converted ${pts} BroPay bonus points (${ref}) to your wallet.`,
-        timeAgo: timestamp,
-        category: 'wallet',
-        read: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
     }
   };
 
@@ -4945,6 +4646,122 @@ export default function App() {
     }
   };
 
+  const handleDeleteAccountPermanently = async () => {
+    const authUser = auth.currentUser || firebaseUser;
+    if (!authUser) {
+      throw new Error('Your session has expired. Please sign in again to delete your account.');
+    }
+    const uid = authUser.uid;
+
+    // Refresh recent Google login on Web before destructive deletion so deleteUser() succeeds cleanly
+    if (!Capacitor.isNativePlatform()) {
+      const lastSignInMs = authUser.metadata?.lastSignInTime
+        ? new Date(authUser.metadata.lastSignInTime).getTime()
+        : 0;
+      if (!lastSignInMs || Date.now() - lastSignInMs > 4 * 60 * 1000) {
+        await reauthenticateWithPopup(authUser, googleProvider);
+      }
+    }
+
+    const refsToDelete: ReturnType<typeof doc>[] = [];
+    const subcollections = [
+      'transactions',
+      'holdings',
+      'paymentMethods',
+      'linkedUpiAccounts',
+      'priceAlerts',
+      'notifications',
+      'referrals',
+      'rewards',
+    ];
+
+    for (const sub of subcollections) {
+      const snap = await getDocs(collection(db, 'users', uid, sub));
+      snap.forEach((d) => refsToDelete.push(d.ref));
+    }
+
+    const [ordersSnap, withdrawalsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'orderRequests'), where('userId', '==', uid))),
+      getDocs(query(collection(db, 'withdrawalRequests'), where('userId', '==', uid))),
+    ]);
+    ordersSnap.forEach((d) => refsToDelete.push(d.ref));
+    withdrawalsSnap.forEach((d) => refsToDelete.push(d.ref));
+
+    const lookupEntries = buildUserLookupEntries({
+      phone: user.phone,
+      upiId: user.upiId,
+      linkedUpis: linkedUpiAccounts.map((a) => a.upiId),
+    });
+    for (const entry of lookupEntries) {
+      try {
+        const lkSnap = await getDoc(doc(db, 'recipientLookups', entry.lookupId));
+        if (lkSnap.exists() && lkSnap.data()?.userId === uid) {
+          refsToDelete.push(lkSnap.ref);
+        }
+      } catch {
+        // Skip inaccessible lookup record
+      }
+    }
+
+    const candidateRefCodes = new Set([
+      generateReferralCode(user.name),
+      generateReferralCode(authUser.displayName || user.name),
+    ]);
+    for (const codeId of candidateRefCodes) {
+      if (!codeId) continue;
+      try {
+        const refCodeSnap = await getDoc(doc(db, 'referralCodes', codeId));
+        if (refCodeSnap.exists() && refCodeSnap.data()?.userId === uid) {
+          refsToDelete.push(refCodeSnap.ref);
+        }
+      } catch {
+        // Skip inaccessible referral code record
+      }
+    }
+
+    refsToDelete.push(doc(db, 'users', uid));
+
+    // Commit deletions in safe chunks (<= 400 per Firestore WriteBatch)
+    for (let i = 0; i < refsToDelete.length; i += 400) {
+      const batch = writeBatch(db);
+      const chunk = refsToDelete.slice(i, i + 400);
+      for (const ref of chunk) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
+
+    try {
+      await deleteUser(authUser);
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/requires-recent-login') {
+        if (!Capacitor.isNativePlatform()) {
+          await reauthenticateWithPopup(authUser, googleProvider);
+          await deleteUser(authUser);
+        } else {
+          await signOut(auth).catch(() => {});
+          throw new Error(
+            'For security, please sign back in with Google and tap Delete Account once more.'
+          );
+        }
+      } else {
+        throw err;
+      }
+    }
+
+    try {
+      window.localStorage.removeItem('bropay_has_session');
+      window.localStorage.removeItem('bropay_biometric_lock');
+    } catch {
+      // ignore storage errors
+    }
+    resetUserScopedState();
+    setAuthStage('auth');
+    setActiveTab('home');
+    setIsVaultUnlocked(true);
+  };
+
   if (isNativeAuthBridge) {
     return <NativeAuthBridge initialState={nativeAuthBridgeState} />;
   }
@@ -4966,6 +4783,8 @@ export default function App() {
           <AppUpdateBanner
             updateInfo={appUpdateInfo}
             dismissed={false}
+            downloadProgress={apkDownloadProgress}
+            downloadStatusMessage={apkDownloadStatus}
             onDismiss={() => {}}
             onRefreshWeb={handleRefreshWeb}
             onDownloadApk={handleDownloadApk}
@@ -5018,6 +4837,8 @@ export default function App() {
                     setIsAdminView(false);
                     setWithdrawalViewOpen(false);
                     setHistoryViewOpen(false);
+                    setRewardsViewOpen(false);
+                    setUsdtViewOpen(false);
                     setActiveTab(item.id);
                   }}
                   aria-current={isActive ? 'page' : undefined}
@@ -5042,6 +4863,8 @@ export default function App() {
               onClick={() => {
                 setWithdrawalViewOpen(false);
                 setHistoryViewOpen(false);
+                setRewardsViewOpen(false);
+                setUsdtViewOpen(false);
                 setIsAdminView((prev) => !prev);
               }}
               data-testid="sidebar-admin-panel-btn"
@@ -5114,6 +4937,8 @@ export default function App() {
                 onClick={() => {
                   setWithdrawalViewOpen(false);
                   setHistoryViewOpen(false);
+                  setRewardsViewOpen(false);
+                  setUsdtViewOpen(false);
                   setIsAdminView((prev) => !prev);
                 }}
                 aria-label="Toggle Admin Panel"
@@ -5166,6 +4991,8 @@ export default function App() {
           <AppUpdateBanner
             updateInfo={appUpdateInfo}
             dismissed={updateBannerDismissed}
+            downloadProgress={apkDownloadProgress}
+            downloadStatusMessage={apkDownloadStatus}
             onDismiss={() => setUpdateBannerDismissed(true)}
             onRefreshWeb={handleRefreshWeb}
             onDownloadApk={handleDownloadApk}
@@ -5288,22 +5115,64 @@ export default function App() {
               onBack={() => setHistoryViewOpen(false)}
               onSelectTransaction={(txn) => setSelectedTransaction(txn)}
             />
+          ) : rewardsViewOpen ? (
+            <RewardsScreen
+              user={user}
+              firstBuyClaimed={firstBuyClaimed}
+              recentTransactions={transactions}
+              rewardHistory={rewardHistory}
+              onBack={() => setRewardsViewOpen(false)}
+              onClaimDailyCheckIn={() => {
+                void handleClaimDailyCheckIn();
+              }}
+              onClaimOrderMilestone={(targetCount) => {
+                void handleClaimOrderMilestone(targetCount);
+              }}
+              onOpenSellRewards={() => setSellRewardsOpen(true)}
+              onNavigateTab={handleNavigateTab}
+            />
+          ) : usdtViewOpen ? (
+            <UsdtWalletScreen
+              walletBalance={walletBalance}
+              usdtBalance={usdtBalance}
+              maskBalances={maskBalances}
+              onToggleMask={() => setMaskBalances((m) => !m)}
+              plans={plans}
+              upiPool={upiPool}
+              orderFeedConfig={orderFeedConfig}
+              welcomeOfferExpiresAt={user.welcomeOfferExpiresAt}
+              existingUtrs={existingUtrs}
+              accountStatus={primaryAdminUser?.accountStatus ?? 'active'}
+              walletFrozen={primaryAdminUser?.walletFrozen ?? false}
+              onBack={() => setUsdtViewOpen(false)}
+              onConfirmUsdtBuy={handleConfirmUsdtBuy}
+              onSellUsdtToInr={handleSellUsdtToInr}
+              onCompleteCaughtOrder={handleCompleteCaughtOrder}
+            />
           ) : (
             <>
               {activeTab === 'home' && (
                 <HomeScreen
                   user={user}
                   walletBalance={walletBalance}
+                  usdtBalance={usdtBalance}
                   maskBalances={maskBalances}
                   onToggleMask={() => setMaskBalances((m) => !m)}
                   portfolioSummary={portfolioSummary}
                   recentTransactions={transactions}
                   firstBuyClaimed={firstBuyClaimed}
-                  onClaimDailyCheckIn={() => {
-                    void handleClaimDailyCheckIn();
+                  orderFeedConfig={orderFeedConfig}
+                  onOpenRewards={() => {
+                    setWithdrawalViewOpen(false);
+                    setHistoryViewOpen(false);
+                    setUsdtViewOpen(false);
+                    setRewardsViewOpen(true);
                   }}
-                  onClaimOrderMilestone={(targetCount) => {
-                    void handleClaimOrderMilestone(targetCount);
+                  onOpenUsdtWallet={() => {
+                    setWithdrawalViewOpen(false);
+                    setHistoryViewOpen(false);
+                    setRewardsViewOpen(false);
+                    setUsdtViewOpen(true);
                   }}
                   onOpenSellRewards={() => setSellRewardsOpen(true)}
                   onNavigateTab={handleNavigateTab}
@@ -5325,6 +5194,7 @@ export default function App() {
                   todayCompletedOrders={todayOrderCounts.buySuccess}
                   upiPool={upiPool}
                   orderFeedConfig={orderFeedConfig}
+                  existingUtrs={existingUtrs}
                   accountStatus={primaryAdminUser?.accountStatus ?? 'active'}
                   walletFrozen={primaryAdminUser?.walletFrozen ?? false}
                   initialPlanId={selectedPlanId}
@@ -5337,6 +5207,12 @@ export default function App() {
                   onDeleteAlert={handleDeleteAlert}
                   onSimulateMarketMove={(bias) => handleSimulateMarketMove(bias)}
                   onNavigateTeam={() => setActiveTab('team')}
+                  onOpenUsdtWallet={() => {
+                    setWithdrawalViewOpen(false);
+                    setHistoryViewOpen(false);
+                    setRewardsViewOpen(false);
+                    setUsdtViewOpen(true);
+                  }}
                 />
               )}
 
@@ -5346,11 +5222,10 @@ export default function App() {
                   isAdmin={isAdmin}
                   referralCode={referralCode}
                   referrals={referrals}
+                  referralPayouts={referralPayouts}
                   redeemedPoints={redeemedPoints}
                   onBack={() => setActiveTab('home')}
-                  onInviteFriend={handleInviteFriend}
                   onCompleteReferralJoin={handleCompleteReferralJoin}
-                  onRedeemPoints={handleRedeemReferralPoints}
                 />
               )}
 
@@ -5390,6 +5265,8 @@ export default function App() {
                   appUpdateInfo={appUpdateInfo}
                   checkingAppUpdate={checkingAppUpdate}
                   updateCheckFeedback={updateCheckFeedback}
+                  apkDownloadProgress={apkDownloadProgress}
+                  apkDownloadStatus={apkDownloadStatus}
                   onCheckForUpdates={() => {
                     void runAppUpdateCheck({ forceRefresh: true, showFeedback: true });
                   }}
@@ -5404,6 +5281,7 @@ export default function App() {
                   }}
                   onOpenHistory={() => setHistoryViewOpen(true)}
                   onSelectTransaction={(txn) => setSelectedTransaction(txn)}
+                  onDeleteAccountPermanently={handleDeleteAccountPermanently}
                   onLogout={() => {
                     void handleLogout();
                   }}
@@ -5431,6 +5309,8 @@ export default function App() {
                 setIsAdminView(false);
                 setWithdrawalViewOpen(false);
                 setHistoryViewOpen(false);
+                setRewardsViewOpen(false);
+                setUsdtViewOpen(false);
                 setActiveTab(item.id);
               }}
               aria-current={isActive ? 'page' : undefined}
@@ -5462,11 +5342,11 @@ export default function App() {
           paymentMethods={paymentMethods}
           onClose={() => setWalletModalKind(null)}
           onVerifyRecipient={handleVerifyBroPayRecipient}
-          onSubmitDeposit={(amt, methodLabel) => {
-            void handleDeposit(amt, methodLabel);
+          onSubmitDeposit={() => {
+            void handleDeposit();
           }}
-          onSubmitWithdraw={(amt, methodLabel) => {
-            void handleWithdraw(amt, methodLabel);
+          onSubmitWithdraw={() => {
+            void handleWithdraw();
           }}
           onSubmitTransfer={(amt, recipient, note) => {
             void handleTransfer(amt, recipient, note);

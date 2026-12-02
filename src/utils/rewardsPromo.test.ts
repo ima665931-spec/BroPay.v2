@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   BOOSTED_ORDER_COMMISSION_PCT,
   DAILY_CHECKIN_REWARDS_INR,
+  DELETE_ACCOUNT_CONFIRM_PHRASE,
   NEW_USER_BOOST_MIN_ORDER_INR,
   computeBoostedOrderCommission,
   evaluateDailyCheckIn,
@@ -10,6 +11,7 @@ import {
   formatCountdownHms,
   getWelcomeBoostRemainingMs,
   isWelcomeBoostActive,
+  validateDeleteAccountConfirmation,
 } from './rewardsPromo';
 
 test('48h welcome boost gives +1.3% (5.0% total) only on orders >= ₹4,600 while timer active', () => {
@@ -110,3 +112,41 @@ test('evaluateOrderMilestones unlocks 3, 5, and 10 order bonuses once per day', 
   assert.equal(unlockedFive.totalClaimableInr, 60);
   assert.equal(unlockedFive.nextMilestone?.count, 10);
 });
+
+test('USDT orders earn 4.7% base + 2.3% boost (7.0%) plus ₹5 per ₹500 cash bonus', () => {
+  const now = 1_700_000_000_000;
+  const activeExpiry = now + 3600_000;
+
+  const boostedUsdt = computeBoostedOrderCommission({
+    amountInr: 1000,
+    welcomeOfferExpiresAt: activeExpiry,
+    nowMs: now,
+    orderType: 'USDT',
+  });
+  assert.equal(boostedUsdt.basePct, 4.7);
+  assert.equal(boostedUsdt.extraPct, 2.3);
+  assert.equal(boostedUsdt.totalPct, 7.0);
+  assert.equal(boostedUsdt.totalCommissionInr, 70);
+  assert.equal(boostedUsdt.cashBonusInr, 10);
+  assert.equal(boostedUsdt.totalRewardWithBonusInr, 80);
+
+  const regularUsdt = computeBoostedOrderCommission({
+    amountInr: 500,
+    welcomeOfferExpiresAt: now - 100,
+    nowMs: now,
+    orderType: 'USDT',
+  });
+  assert.equal(regularUsdt.boostApplied, false);
+  assert.equal(regularUsdt.totalPct, 4.7);
+  assert.equal(regularUsdt.totalCommissionInr, 23.5);
+  assert.equal(regularUsdt.cashBonusInr, 5);
+  assert.equal(regularUsdt.totalRewardWithBonusInr, 28.5);
+});
+
+test('validateDeleteAccountConfirmation enforces agreement and exact phrase', () => {
+  assert.equal(validateDeleteAccountConfirmation(false, DELETE_ACCOUNT_CONFIRM_PHRASE).ok, false);
+  assert.equal(validateDeleteAccountConfirmation(true, 'delete my account').ok, false);
+  assert.equal(validateDeleteAccountConfirmation(true, 'Delete My BroPay account Permanently ').ok, false);
+  assert.equal(validateDeleteAccountConfirmation(true, DELETE_ACCOUNT_CONFIRM_PHRASE).ok, true);
+});
+

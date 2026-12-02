@@ -59,6 +59,9 @@ import {
 import { formatCurrency } from '../utils/finance';
 import {
   DEFAULT_ORDER_FEED_CONFIG,
+  DEFAULT_USDT_BUY_RATE_INR,
+  DEFAULT_USDT_MARKET_PRICE_INR,
+  DEFAULT_USDT_SELL_RATE_INR,
   ORDER_COMMISSION_PCT,
   sanitizeOrderFeedConfig,
   type OrderFeedConfig,
@@ -163,6 +166,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     }
   };
   const [orderFilter, setOrderFilter] = useState<'all' | AdminOrderDecisionStatus>('all');
+  const [orderCurrencyFilter, setOrderCurrencyFilter] = useState<'all' | 'INR' | 'USDT'>('all');
   const [withdrawFilter, setWithdrawFilter] = useState<'all' | AdminOrderDecisionStatus>('all');
   const [userSearch, setUserSearch] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState<'all' | UserAccountStatus>('all');
@@ -219,7 +223,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   const [notifSending, setNotifSending] = useState(false);
   const [notifFeedback, setNotifFeedback] = useState('');
 
-  // Order Feed settings state
+  // Order Feed & Daily USDT Pricing settings state
   const effectiveFeedConfig = useMemo(
     () => sanitizeOrderFeedConfig(orderFeedConfig ?? DEFAULT_ORDER_FEED_CONFIG),
     [orderFeedConfig]
@@ -236,6 +240,15 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   const [feedPointDiscountEnabled, setFeedPointDiscountEnabled] = useState<boolean>(
     Boolean(effectiveFeedConfig.pointDiscountEnabled)
   );
+  const [feedUsdtMarketStr, setFeedUsdtMarketStr] = useState(() =>
+    String(effectiveFeedConfig.usdtMarketRateInr)
+  );
+  const [feedUsdtBuyStr, setFeedUsdtBuyStr] = useState(() =>
+    String(effectiveFeedConfig.usdtBuyRateInr)
+  );
+  const [feedUsdtSellStr, setFeedUsdtSellStr] = useState(() =>
+    String(effectiveFeedConfig.usdtSellRateInr)
+  );
   const [feedSaving, setFeedSaving] = useState(false);
   const [feedFeedback, setFeedFeedback] = useState('');
 
@@ -244,6 +257,9 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     setFeedMinStr(String(effectiveFeedConfig.minOrderAmountInr));
     setFeedMaxStr(String(effectiveFeedConfig.maxOrderAmountInr));
     setFeedPointDiscountEnabled(Boolean(effectiveFeedConfig.pointDiscountEnabled));
+    setFeedUsdtMarketStr(String(effectiveFeedConfig.usdtMarketRateInr));
+    setFeedUsdtBuyStr(String(effectiveFeedConfig.usdtBuyRateInr));
+    setFeedUsdtSellStr(String(effectiveFeedConfig.usdtSellRateInr));
   }, [effectiveFeedConfig]);
 
   const stats = useMemo(
@@ -251,10 +267,25 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     [users, orders, withdrawals, pool]
   );
 
+  const utrFrequency = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const o of orders) {
+      if (o.status === 'rejected') continue;
+      const key = o.utr.trim();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [orders]);
+
   const filteredOrders = useMemo(() => {
-    if (orderFilter === 'all') return orders;
-    return orders.filter((o) => o.status === orderFilter);
-  }, [orders, orderFilter]);
+    return orders.filter((o) => {
+      if (orderFilter !== 'all' && o.status !== orderFilter) return false;
+      if (orderCurrencyFilter !== 'all' && o.order.orderType !== orderCurrencyFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [orders, orderFilter, orderCurrencyFilter]);
 
   const filteredWithdrawals = useMemo(() => {
     if (withdrawFilter === 'all') return withdrawals;
@@ -420,6 +451,9 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     const countVal = Number(feedCountStr);
     const minVal = Number(feedMinStr);
     const maxVal = Number(feedMaxStr);
+    const marketRateVal = Number(feedUsdtMarketStr);
+    const buyRateVal = Number(feedUsdtBuyStr);
+    const sellRateVal = Number(feedUsdtSellStr);
     if (
       !Number.isFinite(countVal) ||
       !Number.isFinite(minVal) ||
@@ -431,21 +465,39 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       setFeedFeedback('Check values: min order must be >= ₹100 and <= max order.');
       return;
     }
+    if (
+      !Number.isFinite(marketRateVal) ||
+      !Number.isFinite(buyRateVal) ||
+      !Number.isFinite(sellRateVal) ||
+      marketRateVal < 50 ||
+      buyRateVal < 50 ||
+      sellRateVal < 50 ||
+      buyRateVal > marketRateVal ||
+      buyRateVal > sellRateVal
+    ) {
+      setFeedFeedback(
+        'Check USDT rates: Buy rate must be <= Market & Sell rate and >= ₹50/USDT.'
+      );
+      return;
+    }
     const sanitized = sanitizeOrderFeedConfig({
       visibleOrderCount: countVal,
       minOrderAmountInr: minVal,
       maxOrderAmountInr: maxVal,
       pointDiscountEnabled: feedPointDiscountEnabled,
+      usdtMarketRateInr: marketRateVal,
+      usdtBuyRateInr: buyRateVal,
+      usdtSellRateInr: sellRateVal,
     });
     setFeedSaving(true);
     setFeedFeedback('');
     try {
       await onSaveOrderFeedConfig(sanitized);
       setFeedFeedback(
-        `Saved: ${sanitized.visibleOrderCount} orders · ₹${sanitized.minOrderAmountInr.toLocaleString('en-IN')}–₹${sanitized.maxOrderAmountInr.toLocaleString('en-IN')} · Point System ${sanitized.pointDiscountEnabled ? 'ON (₹0.01–₹0.10 off)' : 'OFF'}.`
+        `Saved: ${sanitized.visibleOrderCount} orders · ₹${sanitized.minOrderAmountInr.toLocaleString('en-IN')}–₹${sanitized.maxOrderAmountInr.toLocaleString('en-IN')} · USDT Buy ₹${sanitized.usdtBuyRateInr} / Sell ₹${sanitized.usdtSellRateInr} · Point System ${sanitized.pointDiscountEnabled ? 'ON' : 'OFF'}.`
       );
     } catch {
-      setFeedFeedback('Could not update live order feed settings.');
+      setFeedFeedback('Could not update live order & USDT rate settings.');
     } finally {
       setFeedSaving(false);
     }
@@ -458,6 +510,9 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     const countVal = Number(feedCountStr);
     const minVal = Number(feedMinStr);
     const maxVal = Number(feedMaxStr);
+    const marketRateVal = Number(feedUsdtMarketStr);
+    const buyRateVal = Number(feedUsdtBuyStr);
+    const sellRateVal = Number(feedUsdtSellStr);
     const sanitized = sanitizeOrderFeedConfig({
       visibleOrderCount:
         Number.isFinite(countVal) && countVal >= 1
@@ -472,6 +527,15 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
           ? maxVal
           : effectiveFeedConfig.maxOrderAmountInr,
       pointDiscountEnabled: nextEnabled,
+      usdtMarketRateInr: Number.isFinite(marketRateVal)
+        ? marketRateVal
+        : effectiveFeedConfig.usdtMarketRateInr,
+      usdtBuyRateInr: Number.isFinite(buyRateVal)
+        ? buyRateVal
+        : effectiveFeedConfig.usdtBuyRateInr,
+      usdtSellRateInr: Number.isFinite(sellRateVal)
+        ? sellRateVal
+        : effectiveFeedConfig.usdtSellRateInr,
     });
     setFeedSaving(true);
     setFeedFeedback('');
@@ -610,24 +674,43 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       {activeTab === 'orders' && (
         <section aria-label="Order approval requests" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(['all', 'pending', 'accepted', 'rejected'] as const).map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => setOrderFilter(status)}
-                  className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold capitalize ${
-                    orderFilter === status
-                      ? 'bg-[#FFD600] text-[#0A0A0A]'
-                      : 'bg-white border border-neutral-200 text-neutral-600 hover:text-neutral-950'
-                  }`}
-                >
-                  {status}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['all', 'pending', 'accepted', 'rejected'] as const).map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setOrderFilter(status)}
+                    className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold capitalize ${
+                      orderFilter === status
+                        ? 'bg-[#FFD600] text-[#0A0A0A]'
+                        : 'bg-white border border-neutral-200 text-neutral-600 hover:text-neutral-950'
+                    }`}
+                  >
+                    {status}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-100 border border-neutral-200">
+                {(['all', 'INR', 'USDT'] as const).map((cur) => (
+                  <button
+                    key={cur}
+                    type="button"
+                    onClick={() => setOrderCurrencyFilter(cur)}
+                    data-testid={`admin-order-currency-${cur}`}
+                    className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-bold ${
+                      orderCurrencyFilter === cur
+                        ? 'bg-neutral-950 text-[#FFD600]'
+                        : 'text-neutral-600 hover:text-neutral-950'
+                    }`}
+                  >
+                    {cur === 'all' ? 'All Assets' : cur}
+                  </button>
+                ))}
+              </div>
             </div>
             <p className="text-xs text-neutral-500">
-              Review UTR, receipt, user IP/location &amp; pool UPI before settling
+              Review UTR, receipt, network, &amp; pool UPI before settling
             </p>
           </div>
 
@@ -642,6 +725,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
             <div className="space-y-3">
               {filteredOrders.map((req) => {
                 const isPending = req.status === 'pending';
+                const isDuplicate = (utrFrequency.get(req.utr.trim()) ?? 0) > 1;
                 const statusColor =
                   req.status === 'pending'
                     ? 'text-amber-700'
@@ -653,7 +737,9 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   <article
                     key={req.id}
                     data-testid={`admin-order-card-${req.utr}`}
-                    className="p-3.5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-2.5 overflow-hidden"
+                    className={`p-3.5 rounded-2xl bg-white border shadow-xs space-y-2.5 overflow-hidden ${
+                      isDuplicate ? 'border-red-300' : 'border-neutral-200'
+                    }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0 flex-1">
@@ -673,12 +759,22 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           <span className="text-neutral-500 tabular-nums whitespace-nowrap">
                             {req.submittedAt}
                           </span>
+                          {isDuplicate && (
+                            <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-bold text-[10px] whitespace-nowrap">
+                              Duplicate UTR Alert
+                            </span>
+                          )}
                         </div>
                         <h2 className="text-sm sm:text-base font-bold text-neutral-950 truncate">
                           {req.order.orderType === 'USDT'
-                            ? `USDT Buy · ${req.order.usdtQty ?? 0} USDT (Paid in INR)`
+                            ? `USDT Buy · ${req.order.usdtQty ?? 0} USDT (${req.order.network ?? 'TRC20'} @ ₹${(req.order.usdtBuyRateInr ?? effectiveFeedConfig.usdtBuyRateInr ?? DEFAULT_USDT_BUY_RATE_INR).toFixed(2)})`
                             : `INR Order · ${req.order.planName}`}
                         </h2>
+                        {req.order.orderType === 'USDT' && req.order.custodyAddress && (
+                          <p className="text-[11px] font-mono text-emerald-700 truncate">
+                            External Wallet ({req.order.network ?? 'TRC20'}): {req.order.custodyAddress}
+                          </p>
+                        )}
                       </div>
 
                       <div className="text-left sm:text-right shrink-0">
@@ -686,7 +782,9 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                           {formatCurrency(req.order.totalPayableInr)}
                         </p>
                         <p className="text-[11px] text-neutral-500 font-mono tabular-nums whitespace-nowrap">
-                          Order {formatCurrency(req.order.amount)} · +{ORDER_COMMISSION_PCT}% commission
+                          {req.order.orderType === 'USDT'
+                            ? `${req.order.usdtQty ?? 0} USDT · +${(req.order.commissionInr && req.order.commissionInr > 0 ? ((req.order.commissionInr / Math.max(1, req.order.amount)) * 100) : 4.7).toFixed(1)}% reward`
+                            : `Order ${formatCurrency(req.order.amount)} · Principal + ${ORDER_COMMISSION_PCT}% reward`}
                         </p>
                       </div>
                     </div>
@@ -728,7 +826,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                         <p className="text-[11px] text-neutral-500 uppercase tracking-wider">
                           12-Digit UTR &amp; Receipt
                         </p>
-                        <p className="font-mono text-sm font-extrabold text-amber-700 tracking-wider truncate tabular-nums">
+                        <p className={`font-mono text-sm font-extrabold tracking-wider truncate tabular-nums ${isDuplicate ? 'text-red-600' : 'text-amber-700'}`}>
                           UTR: {req.utr}
                         </p>
                         <div className="flex items-center gap-2 min-w-0">
@@ -1526,6 +1624,77 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
               </button>
             </div>
 
+            {/* Daily USDT OTC & Market Pricing */}
+            <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-3">
+              <div>
+                <p className="text-xs font-bold text-emerald-900">
+                  Daily USDT Pricing Controls (Live Across USDT Wallet &amp; Order Desk)
+                </p>
+                <p className="text-[11px] text-emerald-800/80 mt-0.5">
+                  Set today&apos;s USDT market benchmark, discounted OTC buy rate (via UPI QR), and instant USDT-to-INR sell rate.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="admin-usdt-market"
+                    className="block text-[11px] font-semibold text-neutral-700"
+                  >
+                    Market Price (₹/USDT)
+                  </label>
+                  <input
+                    id="admin-usdt-market"
+                    type="number"
+                    min={50}
+                    max={250}
+                    step="0.05"
+                    value={feedUsdtMarketStr}
+                    onChange={(e) => setFeedUsdtMarketStr(e.target.value)}
+                    data-testid="admin-usdt-market-input"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-emerald-200 focus:border-emerald-500 text-sm font-mono font-bold text-neutral-950 outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="admin-usdt-buy"
+                    className="block text-[11px] font-semibold text-neutral-700"
+                  >
+                    OTC Buy Rate (₹/USDT)
+                  </label>
+                  <input
+                    id="admin-usdt-buy"
+                    type="number"
+                    min={50}
+                    max={250}
+                    step="0.05"
+                    value={feedUsdtBuyStr}
+                    onChange={(e) => setFeedUsdtBuyStr(e.target.value)}
+                    data-testid="admin-usdt-buy-input"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-emerald-200 focus:border-emerald-500 text-sm font-mono font-bold text-emerald-700 outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="admin-usdt-sell"
+                    className="block text-[11px] font-semibold text-neutral-700"
+                  >
+                    Instant Sell Rate (₹/USDT)
+                  </label>
+                  <input
+                    id="admin-usdt-sell"
+                    type="number"
+                    min={50}
+                    max={250}
+                    step="0.05"
+                    value={feedUsdtSellStr}
+                    onChange={(e) => setFeedUsdtSellStr(e.target.value)}
+                    data-testid="admin-usdt-sell-input"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-emerald-200 focus:border-emerald-500 text-sm font-mono font-bold text-neutral-950 outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
             {feedFeedback && (
               <p
                 role="status"
@@ -1553,6 +1722,9 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   setFeedPointDiscountEnabled(
                     Boolean(DEFAULT_ORDER_FEED_CONFIG.pointDiscountEnabled)
                   );
+                  setFeedUsdtMarketStr(String(DEFAULT_USDT_MARKET_PRICE_INR));
+                  setFeedUsdtBuyStr(String(DEFAULT_USDT_BUY_RATE_INR));
+                  setFeedUsdtSellStr(String(DEFAULT_USDT_SELL_RATE_INR));
                 }}
                 className="min-h-[44px] px-4 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-700"
               >
@@ -1580,6 +1752,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 <dt className="text-neutral-500">Maximum INR Amount</dt>
                 <dd className="font-mono font-bold text-amber-700">
                   ₹{effectiveFeedConfig.maxOrderAmountInr.toLocaleString('en-IN')}
+                </dd>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-neutral-100">
+                <dt className="text-neutral-500">USDT Market / Buy / Sell</dt>
+                <dd className="font-mono font-bold text-emerald-700">
+                  ₹{effectiveFeedConfig.usdtMarketRateInr} / ₹{effectiveFeedConfig.usdtBuyRateInr} / ₹{effectiveFeedConfig.usdtSellRateInr}
                 </dd>
               </div>
               <div className="flex justify-between py-1.5">

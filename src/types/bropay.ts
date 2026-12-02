@@ -17,7 +17,24 @@ export interface OrderFeedConfig {
   minOrderAmountInr: number;
   maxOrderAmountInr: number;
   pointDiscountEnabled?: boolean;
+  usdtMarketRateInr?: number;
+  usdtBuyRateInr?: number;
+  usdtSellRateInr?: number;
   updatedAt?: string;
+}
+
+export interface ReferralPayoutEntry {
+  id: string;
+  referenceId: string;
+  buyerId: string;
+  buyerName: string;
+  orderCode: string;
+  orderAmountInr: number;
+  flatBonusInr: number;
+  percentCommissionInr: number;
+  totalCommissionInr: number;
+  isFirstOrder: boolean;
+  createdAtLabel: string;
 }
 
 export interface UserProfile {

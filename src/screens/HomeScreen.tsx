@@ -4,14 +4,12 @@ import {
   ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
-  CheckCircle2,
   Clock,
   Eye,
   EyeOff,
   Flame,
   Gift,
   Send,
-  Sparkles,
   TrendingUp,
   Users,
 } from 'lucide-react';
@@ -19,20 +17,33 @@ import heroEarnDailyImg from '../assets/images/hero_earn_daily_banner_1795954187
 import heroUsdtDiscountImg from '../assets/images/hero_usdt_discount_banner_1795954188182.jpg';
 import {
   FirstBuyRewardIcon,
+  InrCoinIcon,
   PendingHourglassIcon,
+  RealClaimedBadgeIcon,
+  RewardCrownIcon,
   SuccessTickIcon,
+  UsdtCoinIcon,
 } from '../components/BroPayStatusIcons';
 import { TransactionRow } from '../components/TransactionRow';
 import type { WalletActionKind } from '../components/WalletModals';
 import type {
   MainTab,
+  OrderFeedConfig,
   Transaction,
   UserProfile,
 } from '../types/bropay';
 import { computeTodayOrderCounts } from '../utils/bropaySections';
 import type { PortfolioSummary } from '../utils/finance';
 import { formatCompactCurrency, formatCurrency } from '../utils/finance';
-import { ORDER_COMMISSION_PCT } from '../utils/orders';
+import {
+  ORDER_COMMISSION_PCT,
+  USDT_BOOSTED_COMMISSION_PCT,
+  USDT_CASH_BONUS_PER_STEP_INR,
+  USDT_CASH_BONUS_STEP_INR,
+  USDT_DISCOUNT_INR,
+  USDT_MARKET_PRICE_INR,
+  USDT_ORDER_COMMISSION_PCT,
+} from '../utils/orders';
 import {
   NEWBIE_FIRST_ORDER_BONUS_INR,
   REFERRAL_BUY_COMMISSION_RATE,
@@ -43,9 +54,7 @@ import {
   DAILY_CHECKIN_REWARDS_INR,
   NEW_USER_BOOST_EXTRA_PCT,
   NEW_USER_BOOST_MIN_ORDER_INR,
-  ORDER_MILESTONES,
   evaluateDailyCheckIn,
-  evaluateOrderMilestones,
   formatCountdownHms,
   getWelcomeOfferRemaining,
 } from '../utils/rewardsPromo';
@@ -53,13 +62,15 @@ import {
 interface HomeScreenProps {
   user: UserProfile;
   walletBalance: number;
+  usdtBalance: number;
   maskBalances: boolean;
   onToggleMask: () => void;
   portfolioSummary: PortfolioSummary;
   recentTransactions: Transaction[];
   firstBuyClaimed: boolean;
-  onClaimDailyCheckIn: () => void;
-  onClaimOrderMilestone: (targetCount: number) => void;
+  orderFeedConfig?: OrderFeedConfig;
+  onOpenRewards: () => void;
+  onOpenUsdtWallet: () => void;
   onOpenSellRewards: () => void;
   onNavigateTab: (tab: MainTab, planId?: string) => void;
   onOpenWalletAction: (kind: WalletActionKind) => void;
@@ -91,13 +102,15 @@ const HERO_SLIDES = [
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   user,
   walletBalance,
+  usdtBalance,
   maskBalances,
   onToggleMask,
   portfolioSummary,
   recentTransactions,
   firstBuyClaimed,
-  onClaimDailyCheckIn,
-  onClaimOrderMilestone,
+  orderFeedConfig,
+  onOpenRewards,
+  onOpenUsdtWallet,
   onOpenSellRewards,
   onNavigateTab,
   onOpenWalletAction,
@@ -117,7 +130,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     return () => window.clearInterval(timer);
   }, [heroPaused]);
 
-  // 1-second timer for 48h welcome boost countdown
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
@@ -152,29 +164,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     };
   }, [user.dailyCheckInDate, user.dailyCheckInStreak, nowMs]);
 
-  const orderMilestones = useMemo(() => {
-    const evalResult = evaluateOrderMilestones({
-      todayCompletedOrders: todayCounts.buySuccess,
-      claimedDate: user.claimedOrderMilestonesDate,
-      claimedCount: user.claimedOrderMilestonesCount,
-      now: new Date(nowMs),
-    });
-    return ORDER_MILESTONES.map((tier) => {
-      const claimed = evalResult.effectiveClaimedCount >= tier.count;
-      const unlocked = todayCounts.buySuccess >= tier.count && !claimed;
-      return {
-        ...tier,
-        targetCount: tier.count,
-        claimed,
-        unlocked,
-      };
-    });
-  }, [
-    todayCounts.buySuccess,
-    user.claimedOrderMilestonesDate,
-    user.claimedOrderMilestonesCount,
-    nowMs,
-  ]);
+  const usdtMarketRate = orderFeedConfig?.usdtMarketRateInr ?? USDT_MARKET_PRICE_INR;
+  const usdtBuyRate =
+    orderFeedConfig?.usdtBuyRateInr ?? Math.max(1, usdtMarketRate - USDT_DISCOUNT_INR);
+  const usdtInrValue = Math.round(usdtBalance * usdtMarketRate * 100) / 100;
 
   const quickActions: {
     id: string;
@@ -185,14 +178,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   }[] = [
     {
       id: 'add-money',
-      label: 'Add Money',
+      label: 'Add',
       icon: ArrowDownLeft,
       onClick: () => onNavigateTab('order'),
       highlight: true,
     },
     {
       id: 'order-now',
-      label: 'Buy / Order',
+      label: 'Orders',
       icon: ArrowLeftRight,
       onClick: () => onNavigateTab('order'),
     },
@@ -204,7 +197,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     },
     {
       id: 'transfer',
-      label: 'Transfer',
+      label: 'Send',
       icon: Send,
       onClick: () => onOpenWalletAction('transfer'),
     },
@@ -224,51 +217,48 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {user.name}
           </h1>
         </div>
-        <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 whitespace-nowrap shrink-0">
-          Unlimited Payouts
-        </div>
       </div>
 
-      {/* SECTION 0: 48-Hour Limited Welcome Offer (+1.3% Extra on >= ₹4,600 Orders) */}
+      {/* SECTION 0: Compact 48-Hour Welcome Boost Strip */}
       {welcomeOffer.active && (
         <section
           aria-label="48 Hour Welcome Commission Boost"
           data-testid="welcome-boost-banner"
-          className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#141416] via-[#1C1A10] to-[#0A0A0A] text-white border border-amber-400/50 shadow-sm space-y-3"
+          className="px-3.5 py-2 rounded-xl bg-neutral-950 text-white border border-amber-400/50 shadow-xs flex items-center justify-between gap-2.5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-2 text-xs font-extrabold text-[#FFD600] uppercase tracking-wide">
-              <Flame className="w-4 h-4 shrink-0" />
-              <span>Limited Time · +{NEW_USER_BOOST_EXTRA_PCT.toFixed(1)}% Extra Commission</span>
-            </div>
-            <div
-              data-testid="welcome-boost-timer"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#FFD600]/15 border border-[#FFD600]/40 font-mono text-xs font-extrabold text-[#FFD600] tabular-nums"
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>{formatCountdownHms(welcomeOffer.remainingMs)}</span>
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <span className="w-7 h-7 rounded-lg bg-[#FFD600]/15 border border-[#FFD600]/40 flex items-center justify-center shrink-0">
+              <Flame className="w-3.5 h-3.5 text-[#FFD600]" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0 text-xs leading-tight">
+                <span className="font-extrabold text-[#FFD600] whitespace-nowrap">
+                  {BOOSTED_ORDER_COMMISSION_PCT.toFixed(1)}% Boost
+                </span>
+                <span aria-hidden="true" className="text-neutral-600">·</span>
+                <span className="text-neutral-200 truncate">
+                  +{NEW_USER_BOOST_EXTRA_PCT.toFixed(1)}% on ₹{NEW_USER_BOOST_MIN_ORDER_INR.toLocaleString('en-IN')}+
+                </span>
+              </div>
+              <div
+                data-testid="welcome-boost-timer"
+                className="flex items-center gap-1 text-[11px] font-mono font-bold text-amber-300 tabular-nums mt-0.5 leading-none"
+              >
+                <Clock className="w-3 h-3 shrink-0" />
+                <span>Ends in {formatCountdownHms(welcomeOffer.remainingMs)}</span>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <h2 className="text-base sm:text-lg font-extrabold text-white leading-snug">
-                Earn <span className="text-[#FFD600]">{BOOSTED_ORDER_COMMISSION_PCT.toFixed(1)}% Total Reward</span> on orders ₹{NEW_USER_BOOST_MIN_ORDER_INR.toLocaleString('en-IN')}+
-              </h2>
-              <p className="text-xs text-neutral-300 leading-relaxed">
-                Standard {ORDER_COMMISSION_PCT}% + {NEW_USER_BOOST_EXTRA_PCT.toFixed(1)}% welcome boost auto-credits to your wallet on approval before the timer expires.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('order')}
-              data-testid="welcome-boost-cta"
-              className="min-h-[42px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
-            >
-              <span>Grab ₹4,600+ Order</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('order')}
+            data-testid="welcome-boost-cta"
+            className="min-h-[34px] px-3 rounded-lg bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold inline-flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors"
+          >
+            <span>Order</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </section>
       )}
 
@@ -360,23 +350,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       </section>
 
-      {/* SECTION 2: Asset Balance & Portfolio Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+      {/* SECTION 2: Separated INR Wallet & USDT Wallet Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
+        {/* INR Wallet Card */}
         <section
-          aria-label="Asset Balance"
-          className="lg:col-span-7 min-w-0 p-4 sm:p-5 rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between overflow-hidden"
+          aria-label="INR Wallet"
+          data-testid="home-inr-wallet-card"
+          className="min-w-0 p-4 sm:p-5 rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between overflow-hidden"
         >
           <div className="flex items-start justify-between gap-2 min-w-0">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-xs leading-none text-neutral-500 min-w-0">
-                <span className="font-medium shrink-0">Asset Balance</span>
+                <span className="font-bold text-neutral-700 shrink-0">INR Wallet</span>
                 <span aria-hidden="true" className="text-neutral-300 shrink-0">·</span>
                 <span className="font-mono truncate">1 BROPAY = 1 INR</span>
               </div>
-              <div className="flex items-center gap-2.5 mt-2 min-w-0">
-                <span className="w-7 h-7 rounded-full bg-[#FFD600] text-[#0A0A0A] font-extrabold text-sm flex items-center justify-center shrink-0">
-                  ₹
-                </span>
+              <div className="flex items-center gap-2.5 mt-2.5 min-w-0">
+                <InrCoinIcon className="w-8 h-8 shrink-0" />
                 <p
                   data-testid="home-wallet-balance"
                   className="text-2xl sm:text-[28px] font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none truncate min-w-0"
@@ -384,7 +374,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   {formatCurrency(walletBalance, maskBalances)}
                 </p>
               </div>
-              <p className="text-xs text-neutral-500 leading-tight mt-1.5 truncate">
+              <p className="text-xs text-neutral-500 leading-tight mt-2 truncate">
                 IMPS &amp; UPI enabled · Zero top-up fee
               </p>
             </div>
@@ -406,7 +396,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   key={action.id}
                   type="button"
                   onClick={action.onClick}
-                  className={`min-h-[50px] px-1.5 py-2 rounded-xl flex flex-col items-center justify-center gap-1.5 transition-colors min-w-0 ${
+                  className={`min-h-[50px] px-2 py-2 rounded-xl flex flex-col items-center justify-center gap-1.5 transition-colors min-w-0 ${
                     action.highlight
                       ? 'bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A]'
                       : 'bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-neutral-950'
@@ -417,7 +407,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       action.highlight ? 'text-[#0A0A0A]' : 'text-amber-600'
                     }`}
                   />
-                  <span className="text-xs font-semibold leading-none tracking-tight text-center truncate max-w-full">
+                  <span className="text-xs font-semibold leading-none tracking-tight text-center whitespace-nowrap">
                     {action.label}
                   </span>
                 </button>
@@ -426,10 +416,63 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
         </section>
 
-        {/* Investment Portfolio Summary */}
+        {/* USDT Wallet Card */}
+        <section
+          aria-label="USDT Wallet"
+          data-testid="home-usdt-wallet-card"
+          className="min-w-0 p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#0F2A24] via-[#0C211D] to-[#081613] text-white border border-emerald-500/40 shadow-xs flex flex-col justify-between overflow-hidden"
+        >
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-xs leading-none text-emerald-200/80 min-w-0">
+                <span className="font-bold text-emerald-300 shrink-0">USDT Wallet</span>
+                <span aria-hidden="true" className="text-emerald-700 shrink-0">·</span>
+                <span className="font-mono truncate">
+                  ₹{usdtBuyRate.toFixed(2).replace(/\.00$/, '')}/USDT Buy
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5 mt-2.5 min-w-0">
+                <UsdtCoinIcon className="w-8 h-8 shrink-0" />
+                <p
+                  data-testid="home-usdt-balance"
+                  className="text-2xl sm:text-[28px] font-extrabold font-mono text-white tracking-tight tabular-nums leading-none truncate min-w-0"
+                >
+                  {maskBalances ? '••••• USDT' : `${usdtBalance.toFixed(2)} USDT`}
+                </p>
+              </div>
+              <p className="text-xs text-emerald-200 leading-tight mt-2 truncate">
+                Value: {formatCurrency(usdtInrValue, maskBalances)} · {welcomeOffer.active ? `${USDT_BOOSTED_COMMISSION_PCT.toFixed(1)}% Boost` : `${USDT_ORDER_COMMISSION_PCT}%`} + ₹{USDT_CASH_BONUS_PER_STEP_INR}/₹{USDT_CASH_BONUS_STEP_INR} bonus
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 mt-4">
+            <button
+              type="button"
+              onClick={onOpenUsdtWallet}
+              data-testid="home-open-usdt-wallet-btn"
+              className="min-h-[46px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#0A0A0A] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <span>Open USDT Wallet</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenUsdtWallet}
+              className="min-h-[46px] px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <ArrowLeftRight className="w-4 h-4 shrink-0 text-emerald-300" />
+              <span>Buy / Sell USDT</span>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {/* SECTION 2B: Investment Portfolio & Rewards Hub Shortcut */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
         <section
           aria-label="Investment Portfolio"
-          className="lg:col-span-5 min-w-0 p-4 sm:p-5 rounded-2xl bg-white border border-neutral-200 shadow-xs flex flex-col justify-between overflow-hidden"
+          className="min-w-0 p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs flex flex-col justify-between overflow-hidden"
         >
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-2">
@@ -447,7 +490,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
 
             <div className="flex items-baseline justify-between gap-2 mt-2 min-w-0">
-              <p className="text-2xl font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none truncate min-w-0">
+              <p className="text-xl font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none truncate min-w-0">
                 {formatCurrency(portfolioSummary.currentValue, maskBalances)}
               </p>
               <p className="text-xs font-mono font-semibold text-emerald-600 tabular-nums leading-none whitespace-nowrap shrink-0">
@@ -471,143 +514,50 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           </div>
         </section>
-      </div>
 
-      {/* SECTION 3: Daily Check-In (₹2–₹10) & Daily Order Milestones (+₹25 / +₹60 / +₹150) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-        {/* Daily Check-In Card */}
+        {/* Compact Rewards Hub Launcher (Full Check-In & Milestones in dedicated RewardsScreen) */}
         <section
-          aria-label="Daily Check-In Rewards"
-          data-testid="daily-checkin-card"
-          className="p-4 sm:p-5 rounded-2xl bg-white border border-amber-300/80 shadow-xs space-y-3"
+          aria-label="Rewards Hub"
+          data-testid="home-rewards-hub-card"
+          className="min-w-0 p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between gap-3"
         >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-700">
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>Daily Cash Check-In · Day {dailyCheckIn.displayStreakDay} of 7</span>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <RewardCrownIcon className="w-10 h-10 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-amber-700 truncate">
+                  Rewards Hub · Day {dailyCheckIn.displayStreakDay} Streak
+                </p>
+                <h2 className="text-base font-extrabold text-neutral-950 truncate mt-0.5">
+                  Daily Check-In &amp; Order Streaks
+                </h2>
               </div>
-              <h2 className="text-base font-extrabold text-neutral-950 mt-0.5">
-                {dailyCheckIn.claimedToday
-                  ? `₹${dailyCheckIn.todayRewardInr} Claimed Today`
-                  : `Claim +₹${dailyCheckIn.todayRewardInr} Instant Cash`}
-              </h2>
             </div>
+            {dailyCheckIn.claimedToday ? (
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 shrink-0 whitespace-nowrap">
+                <RealClaimedBadgeIcon className="w-4 h-4 shrink-0" />
+                <span>Claimed</span>
+              </span>
+            ) : (
+              <span className="text-xs font-mono font-extrabold text-amber-700 shrink-0 whitespace-nowrap">
+                +₹{dailyCheckIn.todayRewardInr} Ready
+              </span>
+            )}
+          </div>
 
+          <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-neutral-100">
+            <p className="text-xs text-neutral-600 truncate">
+              {todayCounts.buySuccess} orders today · Unlock up to +₹150 milestone cash
+            </p>
             <button
               type="button"
-              disabled={!dailyCheckIn.canClaim}
-              onClick={onClaimDailyCheckIn}
-              data-testid="claim-daily-checkin-btn"
-              className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition-colors ${
-                dailyCheckIn.canClaim
-                  ? 'bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A]'
-                  : 'bg-emerald-50 border border-emerald-200 text-emerald-700'
-              }`}
+              onClick={onOpenRewards}
+              data-testid="home-open-rewards-btn"
+              className="min-h-[38px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
             >
-              {dailyCheckIn.canClaim ? (
-                <>
-                  <Gift className="w-4 h-4" />
-                  <span>Claim ₹{dailyCheckIn.todayRewardInr}</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Claimed</span>
-                </>
-              )}
+              <span>Open Rewards</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </div>
-
-          <div className="grid grid-cols-7 gap-1.5">
-            {DAILY_CHECKIN_REWARDS_INR.map((amt, idx) => {
-              const dayNum = idx + 1;
-              const isCompleted = dailyCheckIn.claimedToday
-                ? dayNum <= dailyCheckIn.displayStreakDay
-                : dayNum < dailyCheckIn.displayStreakDay;
-              const isToday = dayNum === dailyCheckIn.displayStreakDay;
-              return (
-                <div
-                  key={dayNum}
-                  className={`py-2 px-1 rounded-xl border text-center ${
-                    isCompleted
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                      : isToday
-                      ? 'bg-amber-50 border-amber-400 text-amber-800'
-                      : 'bg-neutral-50 border-neutral-200 text-neutral-500'
-                  }`}
-                >
-                  <p className="text-[11px] font-semibold">D{dayNum}</p>
-                  <p className="text-xs font-extrabold font-mono mt-0.5">₹{amt}</p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Daily Order Streak Milestones */}
-        <section
-          aria-label="Daily Order Milestones"
-          data-testid="order-milestones-card"
-          className="p-4 sm:p-5 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-3"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-amber-700">
-                Daily Order Streak · {todayCounts.buySuccess} Completed Today
-              </p>
-              <h2 className="text-base font-extrabold text-neutral-950 mt-0.5">
-                Complete Orders, Unlock Cash Bonuses
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('order')}
-              className="text-xs font-bold text-amber-700 hover:underline shrink-0"
-            >
-              Buy Orders →
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            {orderMilestones.map((tier) => (
-              <div
-                key={tier.targetCount}
-                className={`p-2.5 rounded-xl border flex flex-col justify-between gap-2 ${
-                  tier.claimed
-                    ? 'bg-emerald-50 border-emerald-200'
-                    : tier.unlocked
-                    ? 'bg-amber-50 border-amber-400'
-                    : 'bg-neutral-50 border-neutral-200'
-                }`}
-              >
-                <div>
-                  <p className="text-xs font-bold text-neutral-950">{tier.label}</p>
-                  <p className="text-sm font-extrabold font-mono text-amber-700 mt-0.5">
-                    +₹{tier.bonusInr}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={!tier.unlocked || tier.claimed}
-                  onClick={() => onClaimOrderMilestone(tier.targetCount)}
-                  data-testid={`claim-milestone-${tier.targetCount}`}
-                  className={`min-h-[32px] w-full rounded-lg text-xs font-bold transition-colors ${
-                    tier.claimed
-                      ? 'bg-emerald-100 text-emerald-700'
-                      : tier.unlocked
-                      ? 'bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A]'
-                      : 'bg-neutral-200/70 text-neutral-500'
-                  }`}
-                >
-                  {tier.claimed
-                    ? 'Claimed'
-                    : tier.unlocked
-                    ? 'Claim'
-                    : `${Math.min(todayCounts.buySuccess, tier.targetCount)}/${tier.targetCount}`}
-                </button>
-              </div>
-            ))}
           </div>
         </section>
       </div>
@@ -702,51 +652,73 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
         <section
           aria-label="Trading Rewards"
-          className="min-w-0 p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-2 overflow-hidden"
+          className="min-w-0 p-4 rounded-2xl bg-gradient-to-br from-amber-50/70 via-white to-white border border-amber-200 shadow-xs flex flex-col justify-between gap-3 overflow-hidden"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-neutral-950 leading-none truncate">Trading Rewards</h2>
-            <span className="text-xs font-mono font-bold text-amber-700 tabular-nums leading-none shrink-0 whitespace-nowrap">
-              {ORDER_COMMISSION_PCT}% profit
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <InrCoinIcon className="w-9 h-9 shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-sm font-extrabold text-neutral-950 leading-tight truncate">
+                  Trading Rewards
+                </h2>
+                <p className="text-[11px] font-medium text-neutral-500 mt-0.5 truncate">
+                  UPI QR Instant Profit
+                </p>
+              </div>
+            </div>
+            <span className="px-2 py-1 rounded-lg bg-amber-100 border border-amber-300 text-[11px] font-mono font-extrabold text-amber-800 tabular-nums shrink-0 whitespace-nowrap">
+              {ORDER_COMMISSION_PCT}% – {BOOSTED_ORDER_COMMISSION_PCT.toFixed(1)}%
             </span>
           </div>
-          <p className="text-xs text-neutral-600 leading-relaxed">
-            Instant <span className="font-bold text-amber-700">{ORDER_COMMISSION_PCT}%</span> base reward (or <span className="font-bold text-emerald-700">5.0%</span> boosted) per settled order.
-          </p>
-          <div className="pt-2 border-t border-neutral-100 flex items-center gap-2 min-w-0">
-            <TrendingUp className="w-4 h-4 text-amber-600 shrink-0" />
-            <p className="text-xs text-neutral-600 leading-tight truncate">
-              ₹5k × 20 orders/day →{' '}
-              <span className="font-mono font-bold text-amber-700 tabular-nums">₹3,700+/day</span>
-            </p>
+
+          <div className="p-2.5 rounded-xl bg-white border border-neutral-200/80 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <TrendingUp className="w-4 h-4 text-amber-600 shrink-0" />
+              <span className="text-xs font-medium text-neutral-600 truncate">
+                20 × ₹5k orders/day
+              </span>
+            </div>
+            <span className="text-xs font-mono font-extrabold text-emerald-700 tabular-nums shrink-0 whitespace-nowrap">
+              ₹3,700+/day
+            </span>
           </div>
         </section>
 
         <section
           aria-label="Team Rewards"
-          className="min-w-0 p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs space-y-2 overflow-hidden"
+          className="min-w-0 p-4 rounded-2xl bg-gradient-to-br from-emerald-50/70 via-white to-white border border-emerald-200 shadow-xs flex flex-col justify-between gap-3 overflow-hidden"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-neutral-950 leading-none">Team Rewards</h2>
-            <span className="text-xs font-mono font-bold text-emerald-600 tabular-nums leading-none">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-extrabold text-neutral-950 leading-tight truncate">
+                  Team Rewards
+                </h2>
+                <p className="text-[11px] font-medium text-neutral-500 mt-0.5 truncate">
+                  Real Order Commission
+                </p>
+              </div>
+            </div>
+            <span className="px-2 py-1 rounded-lg bg-emerald-100 border border-emerald-300 text-[11px] font-mono font-extrabold text-emerald-800 tabular-nums shrink-0 whitespace-nowrap">
               ₹{REFERRAL_FIRST_ORDER_FLAT_INR} + {(REFERRAL_BUY_COMMISSION_RATE * 100).toFixed(1)}%
             </span>
           </div>
-          <p className="text-xs text-neutral-600 leading-relaxed">
-            Earn <span className="font-bold text-amber-700">₹{REFERRAL_FIRST_ORDER_FLAT_INR}</span> on friend&apos;s 1st order + <span className="font-bold text-amber-700">{(REFERRAL_BUY_COMMISSION_RATE * 100).toFixed(1)}%</span> on every buy order.
-          </p>
+
           <button
             type="button"
             onClick={() => onNavigateTab('team')}
-            className="w-full pt-2 border-t border-neutral-100 flex items-center justify-between gap-2 text-left hover:text-amber-700 transition-colors"
+            className="w-full p-2.5 rounded-xl bg-white border border-neutral-200 hover:border-emerald-400 flex items-center justify-between gap-2 text-left transition-colors"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <Users className="w-4 h-4 text-emerald-600 shrink-0" />
-              <p className="text-xs text-neutral-600 leading-tight truncate">
-                Invite via personal link → <span className="font-bold text-emerald-600">Team Tab</span>
-              </p>
-            </div>
-            <ArrowRight className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+            <span className="text-xs font-medium text-neutral-700 truncate">
+              Share invite link &amp; track payouts
+            </span>
+            <span className="text-xs font-extrabold text-emerald-700 inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+              <span>Team</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
           </button>
         </section>
 
@@ -767,13 +739,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </p>
               </div>
             </div>
-            <span
-              className={`text-xs font-mono font-extrabold tabular-nums shrink-0 ${
-                firstBuyClaimed ? 'text-emerald-600' : 'text-amber-700'
-              }`}
-            >
-              {firstBuyClaimed ? 'Claimed' : `+₹${NEWBIE_FIRST_ORDER_BONUS_INR}`}
-            </span>
+            {firstBuyClaimed ? (
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 shrink-0 whitespace-nowrap">
+                <RealClaimedBadgeIcon className="w-4 h-4 shrink-0" />
+                <span>Claimed</span>
+              </span>
+            ) : (
+              <span className="text-xs font-mono font-extrabold tabular-nums shrink-0 text-amber-700">
+                +₹{NEWBIE_FIRST_ORDER_BONUS_INR}
+              </span>
+            )}
           </div>
         </section>
       </div>

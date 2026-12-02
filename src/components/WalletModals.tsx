@@ -6,6 +6,7 @@ import {
   validateP2PRecipientForTransfer,
   type VerifiedBroPayRecipient,
 } from '../utils/transfer';
+import { MAX_WITHDRAWAL_INR } from '../utils/withdrawal';
 
 export type WalletActionKind = 'deposit' | 'withdraw' | 'transfer' | 'add-method';
 
@@ -163,42 +164,12 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
     const numericAmount = Number(amountStr);
 
     if (kind === 'deposit') {
-      const check = validateTransactionAmount({
-        amount: numericAmount,
-        minAmount: 100,
-        maxAmount: 200000,
-      });
-      if (!check.valid) {
-        setErrorMsg(check.error ?? 'Invalid deposit amount.');
-        return;
-      }
-      setErrorMsg('');
-      onSubmitDeposit(
-        numericAmount,
-        selectedMethod ? `${selectedMethod.label} (${selectedMethod.identifier})` : 'UPI',
-        false
-      );
+      setErrorMsg('Deposits are accepted exclusively via verified UPI QR Orders.');
       return;
     }
 
     if (kind === 'withdraw') {
-      const check = validateTransactionAmount({
-        amount: numericAmount,
-        minAmount: 100,
-        maxAmount: 100000,
-        availableBalance: walletBalance,
-        requireBalanceCheck: true,
-      });
-      if (!check.valid) {
-        setErrorMsg(check.error ?? 'Invalid withdrawal amount.');
-        return;
-      }
-      setErrorMsg('');
-      onSubmitWithdraw(
-        numericAmount,
-        selectedMethod ? `${selectedMethod.label} (${selectedMethod.identifier})` : 'Primary Bank',
-        false
-      );
+      setErrorMsg('Withdrawals must be submitted via your linked Primary Bank Account.');
       return;
     }
 
@@ -226,7 +197,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
       const check = validateTransactionAmount({
         amount: numericAmount,
         minAmount: 10,
-        maxAmount: 100000,
+        maxAmount: MAX_WITHDRAWAL_INR,
         availableBalance: walletBalance,
         requireBalanceCheck: true,
       });

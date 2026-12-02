@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ClipboardCheck,
   ChevronDown,
   ChevronRight,
@@ -16,6 +17,7 @@ import {
   RefreshCw,
   ScanFace,
   ShieldCheck,
+  Trash2,
   Wallet,
   X,
 } from 'lucide-react';
@@ -33,7 +35,12 @@ import type { BiometricMethod } from '../utils/biometric';
 import type { RewardHistoryEntry } from '../utils/bropaySections';
 import { formatCurrency } from '../utils/finance';
 import { enrollWebAuthnPasskey } from '../utils/nativeBiometric';
-import { getCustomVaultPin, setCustomVaultPin } from '../utils/rewardsPromo';
+import {
+  DELETE_ACCOUNT_CONFIRM_PHRASE,
+  getCustomVaultPin,
+  setCustomVaultPin,
+  validateDeleteAccountConfirmation,
+} from '../utils/rewardsPromo';
 
 type MyOrdersSheetKind = 'balance' | 'earn' | 'buy' | 'sell' | null;
 
@@ -50,6 +57,8 @@ interface ProfileScreenProps {
   appUpdateInfo?: AppUpdateCheckResult | null;
   checkingAppUpdate?: boolean;
   updateCheckFeedback?: string | null;
+  apkDownloadProgress?: number | null;
+  apkDownloadStatus?: string | null;
   onCheckForUpdates?: () => void;
   onDownloadApk?: (url: string) => void;
   onChangeBiometricMethod: (method: BiometricMethod) => void;
@@ -60,6 +69,7 @@ interface ProfileScreenProps {
   onOpenAdminPanel: () => void;
   onOpenHistory?: () => void;
   onSelectTransaction?: (txn: Transaction) => void;
+  onDeleteAccountPermanently?: () => Promise<void>;
   onLogout: () => void;
 }
 
@@ -76,6 +86,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   appUpdateInfo,
   checkingAppUpdate = false,
   updateCheckFeedback,
+  apkDownloadProgress = null,
+  apkDownloadStatus = null,
   onCheckForUpdates,
   onDownloadApk,
   onChangeBiometricMethod,
@@ -86,6 +98,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onOpenAdminPanel,
   onOpenHistory,
   onSelectTransaction,
+  onDeleteAccountPermanently,
   onLogout,
 }) => {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
@@ -93,6 +106,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [pinDraft, setPinDraft] = useState('');
   const [securityFeedback, setSecurityFeedback] = useState<string | null>(null);
   const [enrollingBiometric, setEnrollingBiometric] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteAgreed, setDeleteAgreed] = useState(false);
+  const [deletePhrase, setDeletePhrase] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const memberUid = useMemo(() => {
     const clean = user.id.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
@@ -344,7 +362,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3.5 mt-3.5 border-t border-neutral-200 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3.5 mt-3.5 border-t border-neutral-200 text-xs">
           <div className="min-w-0">
             <p className="text-xs text-neutral-500">BroPay UPI Handle</p>
             <p className="font-mono font-semibold text-neutral-950 mt-0.5 truncate">
@@ -355,14 +373,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <p className="text-xs text-neutral-500">Registered Phone</p>
             <p className="font-mono font-semibold text-neutral-950 mt-0.5 truncate">
               {user.phone || 'Not linked'}
-            </p>
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs text-neutral-500">Sell &amp; Payout Access</p>
-            <p className="font-semibold text-emerald-700 mt-0.5 truncate">
-              {user.dailyWithdrawalCountLimit || user.dailyWithdrawalAmountLimit || user.withdrawalRuleNote
-                ? 'See Withdrawal Tab'
-                : 'Unlimited'}
             </p>
           </div>
         </div>
@@ -569,6 +579,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 ? 'New Web update available — tap Check Updates or refresh.'
                 : 'Automatic update checks enabled for Web & Android APK.')}
           </p>
+          <div className="space-y-1">
+            {apkDownloadStatus && (
+              <p className="text-xs font-semibold text-amber-800">{apkDownloadStatus}</p>
+            )}
+            {typeof apkDownloadProgress === 'number' && (
+              <div className="w-full h-2 rounded-full bg-neutral-200 overflow-hidden mt-1.5">
+                <div
+                  className="h-full bg-[#FFD600] transition-all duration-200"
+                  style={{ width: `${Math.max(4, Math.min(100, apkDownloadProgress))}%` }}
+                />
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -602,16 +625,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onDownloadApk && (
               <button
                 type="button"
+                disabled={typeof apkDownloadProgress === 'number' && apkDownloadProgress < 100}
                 onClick={() =>
                   onDownloadApk(
                     appUpdateInfo.apkUpdate.downloadUrl || PUBLIC_APK_DOWNLOAD_URL
                   )
                 }
                 data-testid="profile-install-apk-update-btn"
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1.5"
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:opacity-60 text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Update APK</span>
+                <span>
+                  {typeof apkDownloadProgress === 'number' && apkDownloadProgress < 100
+                    ? `Downloading ${apkDownloadProgress}%`
+                    : 'Update APK'}
+                </span>
               </button>
             )
           )}
@@ -629,6 +657,36 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <span>LogOut</span>
         </button>
       </div>
+
+      {/* Permanent Account Deletion Danger Zone */}
+      {onDeleteAccountPermanently && (
+        <section
+          aria-label="Account Deletion"
+          data-testid="profile-delete-account-section"
+          className="p-4 rounded-2xl bg-red-50/70 border border-red-200 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-sm font-bold text-red-900">Delete BroPay Account</p>
+            <p className="text-xs text-red-700">
+              Permanently erase your wallet profile, linked payment handles, and login credentials.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteAgreed(false);
+              setDeletePhrase('');
+              setDeleteError('');
+              setDeleteModalOpen(true);
+            }}
+            data-testid="profile-open-delete-account-btn"
+            className="min-h-[40px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete Account</span>
+          </button>
+        </section>
+      )}
 
       {/* My Orders Interactive Records Sheet (Balance / Earn Record / Buy Order / Sell Order) */}
       {recordsSheet && (
@@ -752,6 +810,137 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </div>
       )}
 
+      {/* Permanent Account Deletion Modal */}
+      {deleteModalOpen && onDeleteAccountPermanently && (
+        <div
+          className="fixed inset-0 z-50 bg-neutral-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-modal-title"
+          data-testid="delete-account-modal"
+        >
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border border-red-200 shadow-2xl p-6 max-h-[90vh] overflow-y-auto space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 id="delete-account-modal-title" className="text-base font-extrabold text-neutral-950">
+                    Delete BroPay Account Permanently
+                  </h2>
+                  <p className="text-xs text-red-600 font-semibold">
+                    This action cannot be undone
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setDeleteModalOpen(false)}
+                aria-label="Close delete account dialog"
+                className="min-h-[38px] min-w-[38px] rounded-xl text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100 flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-1.5 leading-relaxed">
+              <p className="font-bold">What happens when you delete your account:</p>
+              <p>
+                • Your BroPay profile, wallet history, USDT &amp; INR balances, linked bank/UPI handles, and referral code will be permanently deleted.
+              </p>
+              <p>
+                • You will be signed out immediately and your Firebase authentication login will be removed.
+              </p>
+            </div>
+
+            <label className="flex items-start gap-2.5 text-xs text-neutral-800 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={deleteAgreed}
+                onChange={(e) => {
+                  setDeleteAgreed(e.target.checked);
+                  if (deleteError) setDeleteError('');
+                }}
+                data-testid="delete-account-agree-checkbox"
+                className="mt-0.5 w-4 h-4 accent-red-600 rounded shrink-0"
+              />
+              <span>
+                I understand and agree that deleting my BroPay account is permanent, irreversible, and removes all remaining balances and records.
+              </span>
+            </label>
+
+            <div className="space-y-1.5">
+              <label htmlFor="delete-phrase-input" className="block text-xs font-semibold text-neutral-800">
+                Type exact phrase:{' '}
+                <span className="font-mono font-bold text-red-700 select-all">
+                  {DELETE_ACCOUNT_CONFIRM_PHRASE}
+                </span>
+              </label>
+              <input
+                id="delete-phrase-input"
+                type="text"
+                value={deletePhrase}
+                onChange={(e) => {
+                  setDeletePhrase(e.target.value);
+                  if (deleteError) setDeleteError('');
+                }}
+                placeholder={DELETE_ACCOUNT_CONFIRM_PHRASE}
+                data-testid="delete-account-phrase-input"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-red-500 text-xs font-mono text-neutral-950 outline-none"
+              />
+            </div>
+
+            {deleteError && (
+              <p className="text-xs font-semibold text-red-600" role="alert">
+                {deleteError}
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setDeleteModalOpen(false)}
+                className="min-h-[44px] rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                data-testid="confirm-delete-account-btn"
+                onClick={async () => {
+                  const validation = validateDeleteAccountConfirmation(
+                    deleteAgreed,
+                    deletePhrase
+                  );
+                  if (!validation.ok) {
+                    setDeleteError(validation.error ?? 'Confirmation required.');
+                    return;
+                  }
+                  setDeleteError('');
+                  setDeletingAccount(true);
+                  try {
+                    await onDeleteAccountPermanently();
+                  } catch (err) {
+                    setDeleteError(
+                      err instanceof Error && err.message
+                        ? err.message
+                        : 'Unable to delete account right now. Please sign in again and retry.'
+                    );
+                    setDeletingAccount(false);
+                  }
+                }}
+                className="min-h-[44px] rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-extrabold"
+              >
+                {deletingAccount ? 'Deleting Account...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

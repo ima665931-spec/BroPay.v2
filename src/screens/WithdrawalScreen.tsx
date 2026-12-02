@@ -3,11 +3,10 @@ import {
   AlertCircle,
   ArrowLeft,
   Building2,
-  CreditCard,
   Plus,
   ShieldCheck,
-  Smartphone,
 } from 'lucide-react';
+import { BankOrUpiIcon } from '../components/BankIcons';
 import type { PaymentMethod } from '../types/bropay';
 import type { AdminWithdrawalRequest, UserAccountStatus } from '../utils/admin';
 import { formatCurrency } from '../utils/finance';
@@ -125,11 +124,15 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
     }
   }, [eligibility.eligible, eligibilityError]);
 
-  const renderMethodIcon = (kind: PaymentMethod['kind']) => {
-    if (kind === 'upi') return <Smartphone className="w-4 h-4 text-amber-600" />;
-    if (kind === 'bank') return <Building2 className="w-4 h-4 text-amber-600" />;
-    return <CreditCard className="w-4 h-4 text-amber-600" />;
-  };
+  const renderMethodIcon = (pm: Partial<PaymentMethod>) => (
+    <BankOrUpiIcon
+      kind={pm.kind}
+      label={pm.label}
+      provider={pm.provider}
+      identifier={pm.identifier}
+      size="sm"
+    />
+  );
 
   const handleToggleSwitch = async () => {
     if (!primaryMethod || submitting || activePending) return;
@@ -390,9 +393,7 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
                   {/* Top Row: Icon + Status + Toggle Switch on Primary */}
                   <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-neutral-200/75">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <div className="w-7 h-7 rounded-lg bg-white border border-neutral-200 flex items-center justify-center shrink-0">
-                        {renderMethodIcon(pm.kind)}
-                      </div>
+                      {renderMethodIcon(pm)}
                       <div className="flex items-center gap-1.5 min-w-0">
                         {isLiveWorking && (
                           <span
@@ -539,12 +540,19 @@ export const WithdrawalScreen: React.FC<WithdrawalScreenProps> = ({
                 className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-3 overflow-hidden"
               >
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <BankOrUpiIcon
+                    kind={req.methodKind}
+                    label={req.methodLabel}
+                    provider={req.methodProvider}
+                    identifier={req.methodIdentifier}
+                    size="sm"
+                  />
                   {req.status === 'pending' ? (
-                    <PendingHourglassIcon className="w-8 h-8 shrink-0" />
+                    <PendingHourglassIcon className="w-6 h-6 shrink-0" />
                   ) : req.status === 'accepted' ? (
-                    <SuccessTickIcon className="w-8 h-8 shrink-0" />
+                    <SuccessTickIcon className="w-6 h-6 shrink-0" />
                   ) : (
-                    <FailedCrossIcon className="w-8 h-8 shrink-0" />
+                    <FailedCrossIcon className="w-6 h-6 shrink-0" />
                   )}
 
                   <div className="min-w-0 flex-1">

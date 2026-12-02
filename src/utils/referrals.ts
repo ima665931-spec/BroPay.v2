@@ -161,10 +161,11 @@ export function computeReferralSummary(
   referrals: ReferralInvite[],
   redeemedPoints: number
 ): ReferralSummary {
-  const totalEarnedPoints = referrals.reduce((sum, r) => sum + r.pointsAwarded, 0);
+  const joinedReferrals = referrals.filter((r) => r.status === 'joined');
+  const totalEarnedPoints = joinedReferrals.reduce((sum, r) => sum + r.pointsAwarded, 0);
   const safeRedeemed = Math.max(0, Math.min(redeemedPoints, totalEarnedPoints));
   const availablePoints = totalEarnedPoints - safeRedeemed;
-  const joinedCount = referrals.filter((r) => r.status === 'joined').length;
+  const joinedCount = joinedReferrals.length;
   const invitedCount = referrals.filter((r) => r.status === 'invited').length;
   const redeemableInr = Math.floor(availablePoints * INR_PER_BONUS_POINT);
 

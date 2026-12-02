@@ -2,7 +2,9 @@ import type { LiveOrder } from './orders';
 import {
   ORDER_COMMISSION_PCT,
   USDT_DISCOUNT_INR,
+  USDT_ORDER_COMMISSION_PCT,
   calculateOrderFeeBreakdown,
+  calculateUsdtOrderCashBonus,
 } from './orders';
 
 export type UpiAppId =
@@ -48,6 +50,7 @@ export interface OrderInstrumentDetails {
   baseAmountInr: number;
   platformFeeInr: number;
   commissionInr: number;
+  cashBonusInr: number;
   pointDiscountInr: number;
   totalPayableInr: number;
 }
@@ -257,16 +260,18 @@ export function buildInstrumentDetails(
   const isUsdt = order.orderType === 'USDT';
   const codeDigits = order.orderCode.replace(/\D/g, '') || '4091';
   const usePointDiscount = pointDiscountEnabled ?? ((order.pointDiscountInr ?? 0) > 0);
+  const effectivePct =
+    commissionPctOverride ?? (isUsdt ? USDT_ORDER_COMMISSION_PCT : ORDER_COMMISSION_PCT);
   const breakdown = calculateOrderFeeBreakdown(order.amount, {
     pointDiscountEnabled: usePointDiscount,
     seedKey: order.orderCode || order.id,
+    commissionPct: effectivePct,
   });
-  const effectivePct = commissionPctOverride ?? ORDER_COMMISSION_PCT;
   const commissionInr =
     commissionPctOverride !== undefined
       ? Math.round(order.amount * (effectivePct / 100) * 100) / 100
-      : order.commissionInr ??
-        Math.round(order.amount * (ORDER_COMMISSION_PCT / 100) * 100) / 100;
+      : order.commissionInr ?? breakdown.commissionInr;
+  const cashBonusInr = isUsdt ? calculateUsdtOrderCashBonus(order.amount) : 0;
   const pointDiscountInr =
     pointDiscountEnabled === undefined
       ? order.pointDiscountInr ?? 0
@@ -276,22 +281,32 @@ export function buildInstrumentDetails(
       ? order.totalPayableInr
       : breakdown.totalPayableInr;
 
+  const usdtDiscount = Math.max(
+    0,
+    Math.round(((order.usdtMarketRateInr ?? 87) - (order.usdtBuyRateInr ?? 84)) * 100) / 100
+  );
+
   return {
-    instrumentCode: isUsdt ? `USDT-INR-P2P-${codeDigits}` : `BP-${order.planId.toUpperCase().slice(0, 10)}-${codeDigits}`,
+    instrumentCode: isUsdt
+      ? `USDT-${order.network ?? 'TRC20'}-${codeDigits}`
+      : `BP-${order.planId.toUpperCase().slice(0, 10)}-${codeDigits}`,
     isinOrEscrowRef: isUsdt
-      ? `ESCROW-USDT-${codeDigits} (₹${USDT_DISCOUNT_INR} Off Spot)`
+      ? `ESCROW-USDT-${order.network ?? 'TRC20'}-${codeDigits} (₹${usdtDiscount.toFixed(0)} Off Spot)`
       : `INE0BP${codeDigits}019 (Direct Treasury)`,
-    clearingRail: 'NPCI UPI 2.0 · Instant Escrow Pool',
+    clearingRail: isUsdt
+      ? `NPCI UPI 2.0 · ${order.network ?? 'TRC20'} Vault Bridge`
+      : 'NPCI UPI 2.0 · Instant Escrow Pool',
     settlementWindow: 'T+0 Atomic Credit (Post UTR Check)',
     counterpartyDesk: `${order.traderHandle} · BroPay Liquidity Node`,
     merchantCategory: isUsdt ? 'MCC 6051 · Digital Asset Desk' : 'MCC 6211 · Wealth Instrument',
     selectedUpiApp,
     orderSideLabel: isUsdt
-      ? `USDT Instant Buy (${order.usdtQty ?? 0} USDT @ ₹${(order.usdtBuyRateInr ?? 84).toFixed(2)})`
+      ? `USDT ${order.network ?? 'TRC20'} Buy (${order.usdtQty ?? 0} USDT @ ₹${(order.usdtBuyRateInr ?? 84).toFixed(2)})`
       : `${order.side} · ${order.planName} (${order.roiPct.toFixed(1)}% ROI)`,
     baseAmountInr: order.amount,
     platformFeeInr: 0,
     commissionInr,
+    cashBonusInr,
     pointDiscountInr,
     totalPayableInr,
   };
