@@ -61,6 +61,7 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
   const [pmLabel, setPmLabel] = useState('');
   const [pmIdentifier, setPmIdentifier] = useState('');
   const [pmProvider, setPmProvider] = useState('ICICI Bank');
+  const [modalStep, setModalStep] = useState<1 | 2>(1);
 
   const selectedMethod =
     paymentMethods.find((m) => m.id === selectedMethodId) ?? paymentMethods[0];
@@ -267,258 +268,403 @@ export const WalletActionModal: React.FC<WalletActionModalProps> = ({
 
         {kind === 'add-method' ? (
           <form onSubmit={handleNewMethodSubmit} className="space-y-4">
-            <div className="grid grid-cols-3 gap-2">
-              {(['upi', 'bank', 'card'] as const).map((k) => (
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-neutral-100 border border-neutral-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('');
+                  setModalStep(1);
+                }}
+                className={`min-h-[34px] rounded-lg text-xs font-extrabold transition-colors ${
+                  modalStep === 1 ? 'bg-neutral-950 text-[#FFD600]' : 'bg-emerald-600 text-white'
+                }`}
+              >
+                {modalStep > 1 ? '✓ 1. Type & Bank' : '1. Type & Bank'}
+              </button>
+              <button
+                type="button"
+                disabled={modalStep < 2}
+                className={`min-h-[34px] rounded-lg text-xs font-extrabold transition-colors ${
+                  modalStep === 2 ? 'bg-neutral-950 text-[#FFD600]' : 'text-neutral-500'
+                }`}
+              >
+                2. Account Details
+              </button>
+            </div>
+
+            {modalStep === 1 ? (
+              <div className="space-y-4">
+                <div>
+                  <p className="text-xs font-medium text-neutral-700 mb-1.5">Method Category</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['upi', 'bank', 'card'] as const).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setPmKind(k)}
+                        className={`min-h-[44px] rounded-xl text-xs font-bold uppercase transition-colors ${
+                          pmKind === k
+                            ? 'bg-[#FFD600] text-[#0A0A0A]'
+                            : 'bg-neutral-50 text-neutral-600 border border-neutral-200 hover:text-neutral-950'
+                        }`}
+                      >
+                        {k}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="pm-provider" className="block text-xs font-medium text-neutral-700 mb-1.5">
+                    Bank / Network
+                  </label>
+                  <input
+                    id="pm-provider"
+                    type="text"
+                    value={pmProvider}
+                    onChange={(e) => setPmProvider(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
+                  />
+                </div>
+
                 <button
-                  key={k}
                   type="button"
-                  onClick={() => setPmKind(k)}
-                  className={`min-h-[44px] rounded-xl text-xs font-bold uppercase transition-colors ${
-                    pmKind === k
-                      ? 'bg-[#FFD600] text-[#0A0A0A]'
-                      : 'bg-neutral-50 text-neutral-600 border border-neutral-200 hover:text-neutral-950'
-                  }`}
+                  onClick={() => {
+                    if (!pmProvider.trim()) {
+                      setErrorMsg('Enter your bank or UPI provider name.');
+                      return;
+                    }
+                    setErrorMsg('');
+                    setModalStep(2);
+                  }}
+                  className="w-full min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-sm transition-colors"
                 >
-                  {k}
+                  Continue to Account Details →
                 </button>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="pm-label" className="block text-xs font-medium text-neutral-700 mb-1.5">
+                    Label ({pmKind.toUpperCase()} · {pmProvider})
+                  </label>
+                  <input
+                    id="pm-label"
+                    type="text"
+                    value={pmLabel}
+                    onChange={(e) => setPmLabel(e.target.value)}
+                    placeholder={pmKind === 'upi' ? 'PhonePe UPI' : 'ICICI Savings'}
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="pm-label" className="block text-xs font-medium text-neutral-700 mb-1.5">
-                Label
-              </label>
-              <input
-                id="pm-label"
-                type="text"
-                value={pmLabel}
-                onChange={(e) => setPmLabel(e.target.value)}
-                placeholder={pmKind === 'upi' ? 'PhonePe UPI' : 'ICICI Savings'}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
-              />
-            </div>
+                <div>
+                  <label htmlFor="pm-id" className="block text-xs font-medium text-neutral-700 mb-1.5">
+                    {pmKind === 'upi'
+                      ? 'UPI Handle'
+                      : pmKind === 'bank'
+                      ? 'Account Number & IFSC'
+                      : 'Last 4 Digits'}
+                  </label>
+                  <input
+                    id="pm-id"
+                    type="text"
+                    value={pmIdentifier}
+                    onChange={(e) => setPmIdentifier(e.target.value)}
+                    placeholder={
+                      pmKind === 'upi'
+                        ? 'name@ybl'
+                        : pmKind === 'bank'
+                        ? 'A/C •••• 7731 · ICIC000012'
+                        : '•••• •••• •••• 4412'
+                    }
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="pm-id" className="block text-xs font-medium text-neutral-700 mb-1.5">
-                {pmKind === 'upi'
-                  ? 'UPI Handle'
-                  : pmKind === 'bank'
-                  ? 'Account Number & IFSC'
-                  : 'Last 4 Digits'}
-              </label>
-              <input
-                id="pm-id"
-                type="text"
-                value={pmIdentifier}
-                onChange={(e) => setPmIdentifier(e.target.value)}
-                placeholder={
-                  pmKind === 'upi'
-                    ? 'name@ybl'
-                    : pmKind === 'bank'
-                    ? 'A/C •••• 7731 · ICIC000012'
-                    : '•••• •••• •••• 4412'
-                }
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
-              />
-            </div>
+                {errorMsg && (
+                  <p className="text-xs text-red-600" role="alert">
+                    {errorMsg}
+                  </p>
+                )}
 
-            <div>
-              <label htmlFor="pm-provider" className="block text-xs font-medium text-neutral-700 mb-1.5">
-                Bank / Network
-              </label>
-              <input
-                id="pm-provider"
-                type="text"
-                value={pmProvider}
-                onChange={(e) => setPmProvider(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
-              />
-            </div>
-
-            {errorMsg && (
-              <p className="text-xs text-red-600" role="alert">
-                {errorMsg}
-              </p>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg('');
+                      setModalStep(1);
+                    }}
+                    className="min-h-[48px] rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 font-bold text-xs"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    type="submit"
+                    className="col-span-2 min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-sm transition-colors"
+                  >
+                    Save Payment Method
+                  </button>
+                </div>
+              </div>
             )}
-
-            <button
-              type="submit"
-              className="w-full min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-sm transition-colors"
-            >
-              Save Payment Method
-            </button>
           </form>
         ) : (
           <form onSubmit={(e) => void handleWalletSubmit(e)} className="space-y-4">
             {kind === 'transfer' && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="transfer-recipient"
-                    className="block text-xs font-medium text-neutral-700"
-                  >
-                    Recipient (@bropay / UPI ID / Mobile)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => void handleManualVerify()}
-                    disabled={checkingRecipient || recipient.trim().length < 3}
-                    data-testid="verify-recipient-btn"
-                    className="text-[11px] font-bold text-amber-700 hover:underline disabled:opacity-40"
-                  >
-                    {checkingRecipient ? 'Checking...' : 'Run Security Check'}
-                  </button>
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-neutral-100 border border-neutral-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg('');
+                    setModalStep(1);
+                  }}
+                  className={`min-h-[34px] rounded-lg text-xs font-extrabold transition-colors ${
+                    modalStep === 1 ? 'bg-neutral-950 text-[#FFD600]' : 'bg-emerald-600 text-white'
+                  }`}
+                >
+                  {modalStep > 1 ? '✓ 1. Recipient' : '1. Verify Recipient'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!verifiedRecipient}
+                  onClick={() => verifiedRecipient && setModalStep(2)}
+                  className={`min-h-[34px] rounded-lg text-xs font-extrabold transition-colors ${
+                    modalStep === 2 ? 'bg-neutral-950 text-[#FFD600]' : 'text-neutral-500 disabled:opacity-60'
+                  }`}
+                >
+                  2. Amount &amp; Send
+                </button>
+              </div>
+            )}
+
+            {kind === 'transfer' && modalStep === 1 && (
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="transfer-recipient"
+                      className="block text-xs font-medium text-neutral-700"
+                    >
+                      Recipient (@bropay / UPI ID / Mobile)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void handleManualVerify()}
+                      disabled={checkingRecipient || recipient.trim().length < 3}
+                      data-testid="verify-recipient-btn"
+                      className="text-[11px] font-bold text-amber-700 hover:underline disabled:opacity-40"
+                    >
+                      {checkingRecipient ? 'Checking...' : 'Run Security Check'}
+                    </button>
+                  </div>
+
+                  <input
+                    id="transfer-recipient"
+                    type="text"
+                    value={recipient}
+                    onChange={(e) => {
+                      setRecipient(e.target.value);
+                      if (errorMsg) setErrorMsg('');
+                    }}
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
+                    placeholder="user@bropay, upi@okicici, or 9876543210"
+                  />
+
+                  {checkingRecipient && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>Verifying recipient on BroPay directory...</span>
+                    </div>
+                  )}
+
+                  {!checkingRecipient && verifiedRecipient && (
+                    <div
+                      data-testid="verified-recipient-badge"
+                      className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span className="font-semibold truncate">{recipientCheckMsg}</span>
+                    </div>
+                  )}
+
+                  {!checkingRecipient && recipientCheckFailed && recipientCheckMsg && (
+                    <div
+                      data-testid="failed-recipient-badge"
+                      className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2"
+                    >
+                      <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
+                      <span>{recipientCheckMsg}</span>
+                    </div>
+                  )}
+
+                  {!checkingRecipient && !verifiedRecipient && !recipientCheckFailed && (
+                    <p className="text-[11px] text-neutral-500 flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>Security check confirms the recipient exists on BroPay before transfer.</span>
+                    </p>
+                  )}
                 </div>
 
-                <input
-                  id="transfer-recipient"
-                  type="text"
-                  value={recipient}
-                  onChange={(e) => {
-                    setRecipient(e.target.value);
-                    if (errorMsg) setErrorMsg('');
-                  }}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
-                  placeholder="user@bropay, upi@okicici, or 9876543210"
-                />
-
-                {/* Live Security Verification Status Pill Box */}
-                {checkingRecipient && (
-                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span>Verifying recipient on BroPay directory...</span>
-                  </div>
-                )}
-
-                {!checkingRecipient && verifiedRecipient && (
-                  <div
-                    data-testid="verified-recipient-badge"
-                    className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2"
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span className="font-semibold truncate">{recipientCheckMsg}</span>
-                  </div>
-                )}
-
-                {!checkingRecipient && recipientCheckFailed && recipientCheckMsg && (
-                  <div
-                    data-testid="failed-recipient-badge"
-                    className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2"
-                  >
-                    <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
-                    <span>{recipientCheckMsg}</span>
-                  </div>
-                )}
-
-                {!checkingRecipient && !verifiedRecipient && !recipientCheckFailed && (
-                  <p className="text-[11px] text-neutral-500 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span>Security check confirms the recipient exists on BroPay before transfer.</span>
+                {errorMsg && (
+                  <p className="text-xs text-red-600" role="alert">
+                    {errorMsg}
                   </p>
                 )}
-              </div>
-            )}
 
-            <div>
-              <label
-                htmlFor="wallet-amount"
-                className="block text-xs font-medium text-neutral-700 mb-1.5"
-              >
-                Amount (INR)
-              </label>
-              <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-amber-600">
-                  ₹
-                </span>
-                <input
-                  id="wallet-amount"
-                  type="number"
-                  min={1}
-                  step="any"
-                  value={amountStr}
-                  onChange={(e) => {
-                    setAmountStr(e.target.value);
-                    if (errorMsg) setErrorMsg('');
+                <button
+                  type="button"
+                  disabled={!verifiedRecipient || checkingRecipient}
+                  onClick={() => {
+                    if (!verifiedRecipient) return;
+                    setErrorMsg('');
+                    setModalStep(2);
                   }}
-                  className="w-full min-h-[52px] pl-9 pr-4 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xl font-bold font-mono text-neutral-950 tabular-nums outline-none"
-                />
+                  data-testid="transfer-step1-next-btn"
+                  className="w-full min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-200 disabled:text-neutral-500 text-[#0A0A0A] font-bold text-sm transition-colors"
+                >
+                  {verifiedRecipient
+                    ? `Continue to Amount (${verifiedRecipient.displayName}) →`
+                    : 'Verify Recipient to Continue'}
+                </button>
               </div>
+            )}
 
-              <div className="grid grid-cols-4 gap-2 mt-2.5">
-                {PRESET_AMOUNTS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setAmountStr(String(preset))}
-                    className="min-h-[38px] rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-mono text-neutral-700 tabular-nums transition-colors"
+            {(kind !== 'transfer' || modalStep === 2) && (
+              <div className="space-y-4">
+                {kind === 'transfer' && verifiedRecipient && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between gap-2">
+                    <span className="font-semibold truncate">
+                      To: {verifiedRecipient.displayName} ({verifiedRecipient.handleLabel})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setModalStep(1)}
+                      className="font-bold text-emerald-700 hover:underline shrink-0"
+                    >
+                      Change
+                    </button>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="wallet-amount"
+                    className="block text-xs font-medium text-neutral-700 mb-1.5"
                   >
-                    +₹{preset.toLocaleString('en-IN')}
+                    Amount (INR)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-amber-600">
+                      ₹
+                    </span>
+                    <input
+                      id="wallet-amount"
+                      type="number"
+                      min={1}
+                      step="any"
+                      value={amountStr}
+                      onChange={(e) => {
+                        setAmountStr(e.target.value);
+                        if (errorMsg) setErrorMsg('');
+                      }}
+                      className="w-full min-h-[52px] pl-9 pr-4 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-xl font-bold font-mono text-neutral-950 tabular-nums outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2 mt-2.5">
+                    {PRESET_AMOUNTS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAmountStr(String(preset))}
+                        className="min-h-[38px] rounded-lg bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-mono text-neutral-700 tabular-nums transition-colors"
+                      >
+                        +₹{preset.toLocaleString('en-IN')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {kind !== 'transfer' && (
+                  <div>
+                    <label
+                      htmlFor="payment-method-select"
+                      className="block text-xs font-medium text-neutral-700 mb-1.5"
+                    >
+                      {kind === 'deposit' ? 'Pay Using' : 'Destination Account'}
+                    </label>
+                    <select
+                      id="payment-method-select"
+                      value={selectedMethodId}
+                      onChange={(e) => setSelectedMethodId(e.target.value)}
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
+                    >
+                      {paymentMethods.map((pm) => (
+                        <option key={pm.id} value={pm.id}>
+                          {pm.label} — {pm.identifier}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {kind === 'transfer' && (
+                  <div>
+                    <label
+                      htmlFor="transfer-note"
+                      className="block text-xs font-medium text-neutral-700 mb-1.5"
+                    >
+                      Note (Optional)
+                    </label>
+                    <input
+                      id="transfer-note"
+                      type="text"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Rent split, settlement, invoice..."
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
+                    />
+                  </div>
+                )}
+
+                {errorMsg && (
+                  <p className="text-xs text-red-600" role="alert">
+                    {errorMsg}
+                  </p>
+                )}
+
+                <div className={kind === 'transfer' ? 'grid grid-cols-3 gap-2' : ''}>
+                  {kind === 'transfer' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErrorMsg('');
+                        setModalStep(1);
+                      }}
+                      className="min-h-[48px] rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 font-bold text-xs"
+                    >
+                      ← Back
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={kind === 'transfer' && (!verifiedRecipient || checkingRecipient)}
+                    className={`${
+                      kind === 'transfer' ? 'col-span-2' : 'w-full'
+                    } min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-200 disabled:text-neutral-500 text-[#0A0A0A] font-bold text-sm transition-colors`}
+                  >
+                    {kind === 'deposit'
+                      ? 'Proceed to Add Money'
+                      : kind === 'withdraw'
+                      ? 'Confirm Bank Withdrawal'
+                      : verifiedRecipient
+                      ? `Send to ${verifiedRecipient.displayName}`
+                      : 'Verify Recipient to Send'}
                   </button>
-                ))}
-              </div>
-            </div>
-
-            {kind !== 'transfer' && (
-              <div>
-                <label
-                  htmlFor="payment-method-select"
-                  className="block text-xs font-medium text-neutral-700 mb-1.5"
-                >
-                  {kind === 'deposit' ? 'Pay Using' : 'Destination Account'}
-                </label>
-                <select
-                  id="payment-method-select"
-                  value={selectedMethodId}
-                  onChange={(e) => setSelectedMethodId(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
-                >
-                  {paymentMethods.map((pm) => (
-                    <option key={pm.id} value={pm.id}>
-                      {pm.label} — {pm.identifier}
-                    </option>
-                  ))}
-                </select>
+                </div>
               </div>
             )}
-
-            {kind === 'transfer' && (
-              <div>
-                <label
-                  htmlFor="transfer-note"
-                  className="block text-xs font-medium text-neutral-700 mb-1.5"
-                >
-                  Note (Optional)
-                </label>
-                <input
-                  id="transfer-note"
-                  type="text"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Rent split, settlement, invoice..."
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-amber-500 text-sm text-neutral-950 outline-none"
-                />
-              </div>
-            )}
-
-            {errorMsg && (
-              <p className="text-xs text-red-600" role="alert">
-                {errorMsg}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={kind === 'transfer' && (!verifiedRecipient || checkingRecipient)}
-              className="w-full min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-200 disabled:text-neutral-500 text-[#0A0A0A] font-bold text-sm transition-colors"
-            >
-              {kind === 'deposit'
-                ? 'Proceed to Add Money'
-                : kind === 'withdraw'
-                ? 'Confirm Bank Withdrawal'
-                : verifiedRecipient
-                ? `Send to ${verifiedRecipient.displayName}`
-                : 'Verify Recipient to Send'}
-            </button>
           </form>
         )}
       </div>

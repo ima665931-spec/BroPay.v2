@@ -5,7 +5,6 @@ import {
   KeyRound,
   Lock,
   LogOut,
-  ScanFace,
   ShieldCheck,
 } from 'lucide-react';
 import { BroPayLogo } from './BroPayLogo';
@@ -23,16 +22,14 @@ import { getCustomVaultPin } from '../utils/rewardsPromo';
 
 interface BiometricLockGateProps {
   user: UserProfile;
-  method: BiometricMethod;
-  onChangeMethod: (method: BiometricMethod) => void;
+  method?: BiometricMethod;
   onUnlock: () => void;
   onLogout: () => void;
 }
 
 export const BiometricLockGate: React.FC<BiometricLockGateProps> = ({
   user,
-  method,
-  onChangeMethod,
+  method = 'fingerprint',
   onUnlock,
   onLogout,
 }) => {
@@ -44,7 +41,6 @@ export const BiometricLockGate: React.FC<BiometricLockGateProps> = ({
   const [isNative, setIsNative] = useState<boolean>(false);
 
   const methodLabel = resolveBiometricMethodLabel(method);
-  const MethodIcon = method === 'face' ? ScanFace : Fingerprint;
 
   useEffect(() => {
     let active = true;
@@ -120,7 +116,7 @@ export const BiometricLockGate: React.FC<BiometricLockGateProps> = ({
       <main className="w-full max-w-md mx-auto my-8">
         <section className="rounded-3xl bg-white border border-amber-300/80 shadow-sm p-6 sm:p-8 text-center">
           <div className="w-20 h-20 mx-auto rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mb-5">
-            <MethodIcon
+            <Fingerprint
               className={`w-10 h-10 text-amber-600 ${scanning ? 'animate-pulse' : ''}`}
             />
           </div>
@@ -134,51 +130,11 @@ export const BiometricLockGate: React.FC<BiometricLockGateProps> = ({
             <span className="text-neutral-900 font-medium">{user.name}</span>.
           </p>
 
-          {/* Hardware sensor preference */}
-          <div
-            role="group"
-            aria-label="Select biometric unlock sensor"
-            className="mt-5 grid grid-cols-2 gap-2 p-1 rounded-xl bg-neutral-100 border border-neutral-200"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setErrorMsg(null);
-                onChangeMethod('face');
-              }}
-              aria-pressed={method === 'face'}
-              className={`min-h-[42px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                method === 'face'
-                  ? 'bg-[#FFD600] text-[#0A0A0A] shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-950'
-              }`}
-            >
-              <ScanFace className="w-4 h-4" />
-              <span>Face Unlock</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setErrorMsg(null);
-                onChangeMethod('fingerprint');
-              }}
-              aria-pressed={method === 'fingerprint'}
-              className={`min-h-[42px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                method === 'fingerprint'
-                  ? 'bg-[#FFD600] text-[#0A0A0A] shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-950'
-              }`}
-            >
-              <Fingerprint className="w-4 h-4" />
-              <span>Fingerprint</span>
-            </button>
-          </div>
-
           {!biometricAvailable && (
             <p className="mt-3 text-xs text-amber-700 font-medium">
               {isNative
-                ? 'Enroll Face Unlock or Fingerprint in Android Settings, or unlock using your 4-digit Vault PIN below.'
-                : 'No hardware sensor detected in this browser. Register a device passkey in Profile or use your 4-digit Vault PIN.'}
+                ? 'Enroll your Fingerprint in Android Settings, or unlock using your 4-digit Vault PIN below.'
+                : 'No fingerprint sensor detected in this browser. Register a device passkey in Profile or use your 4-digit Vault PIN.'}
             </p>
           )}
 
@@ -203,7 +159,7 @@ export const BiometricLockGate: React.FC<BiometricLockGateProps> = ({
                 data-testid="biometric-unlock-btn"
                 className="w-full min-h-[48px] px-5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:opacity-70 text-[#0A0A0A] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
               >
-                <MethodIcon className="w-4 h-4" />
+                <Fingerprint className="w-4 h-4" />
                 <span>{scanning ? `Waiting for ${methodLabel}...` : `Unlock with ${methodLabel}`}</span>
               </button>
 

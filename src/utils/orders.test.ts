@@ -25,6 +25,7 @@ import {
   isDuplicateUtr,
   sanitizeOrderFeedConfig,
   tickLiveOrderFeed,
+  validateUsdtTransfer,
 } from './orders';
 
 test('calculateOrderFeeBreakdown charges 0% fee and computes 3.7% user commission', () => {
@@ -63,10 +64,10 @@ test('Point System reduces paying amount by ₹0.01–₹0.10 when enabled (e.g.
   );
 });
 
-test('calculateUsdtBuyQuote prices USDT ₹3 below market with 4.7% commission and ₹5 per ₹500 cash bonus', () => {
+test('calculateUsdtBuyQuote prices USDT ₹3 below market with 1.7% commission and ₹5 per ₹500 cash bonus', () => {
   assert.equal(USDT_MARKET_PRICE_INR, 87);
   assert.equal(USDT_DISCOUNT_INR, 3);
-  assert.equal(USDT_ORDER_COMMISSION_PCT, 4.7);
+  assert.equal(USDT_ORDER_COMMISSION_PCT, 1.7);
 
   assert.equal(calculateUsdtOrderCashBonus(499), 0);
   assert.equal(calculateUsdtOrderCashBonus(500), 5);
@@ -79,8 +80,8 @@ test('calculateUsdtBuyQuote prices USDT ₹3 below market with 4.7% commission a
   assert.equal(quote.subtotalInr, 4200);
   assert.equal(quote.savingsInr, 150);
   assert.equal(quote.platformFeeInr, 0);
-  assert.equal(quote.commissionPct, 4.7);
-  assert.equal(quote.commissionInr, 197.4);
+  assert.equal(quote.commissionPct, 1.7);
+  assert.equal(quote.commissionInr, 71.4);
   assert.equal(quote.cashBonusInr, 40);
   assert.equal(quote.totalPayableInr, 4200);
 
@@ -295,11 +296,11 @@ test('calculatePrincipalPlusRewardCredit credits full INR order principal + rewa
   const usdtCredit = calculatePrincipalPlusRewardCredit({
     orderType: 'USDT',
     orderAmountInr: 4200,
-    tradingRewardInr: 237.4,
+    tradingRewardInr: 111.4,
     firstBuyBonusInr: 0,
   });
   assert.equal(usdtCredit.principalCreditInr, 0);
-  assert.equal(usdtCredit.totalWalletCreditInr, 237.4);
+  assert.equal(usdtCredit.totalWalletCreditInr, 111.4);
 });
 
 test('5-minute QR expiry timer, duplicate UTR guard, and USDT network options work as specified', () => {
@@ -375,5 +376,69 @@ test('sanitizeOrderFeedConfig & tickLiveOrderFeed manage USDT order types, netwo
     forceOrderType: 'USDT',
   });
   assert.equal(afterPause.orders.length, 0);
+});
+
+test('sanitizeOrderFeedConfig enforces minUsdtOrderQty / maxUsdtOrderQty bounds in live USDT orders', () => {
+  const cfg = sanitizeOrderFeedConfig({
+    visibleOrderCount: 6,
+    minOrderAmountInr: 500,
+    maxOrderAmountInr: 125000,
+    minUsdtOrderQty: 25,
+    maxUsdtOrderQty: 80,
+    usdtOrdersEnabled: true,
+  });
+  assert.equal(cfg.minUsdtOrderQty, 25);
+  assert.equal(cfg.maxUsdtOrderQty, 80);
+
+  const usdtOrders = createInitialLiveOrders(INVESTMENT_PLANS, 6, cfg, 'USDT');
+  assert.equal(usdtOrders.length, 6);
+  for (const ord of usdtOrders) {
+    assert.ok(
+      (ord.usdtQty ?? 0) >= 25 && (ord.usdtQty ?? 0) <= 80,
+      `Expected usdtQty in 25..80, got ${ord.usdtQty}`
+    );
+  }
+
+  const swappedBounds = sanitizeOrderFeedConfig({
+    minUsdtOrderQty: 200,
+    maxUsdtOrderQty: 50,
+  });
+  assert.equal(swappedBounds.minUsdtOrderQty, 200);
+  assert.equal(swappedBounds.maxUsdtOrderQty, 200);
+});
+
+test('validateUsdtTransfer validates network address format and available balance', () => {
+  const trcBad = validateUsdtTransfer({
+    usdtQty: 10,
+    availableUsdtBalance: 50,
+    network: 'TRC20',
+    toAddress: '0x7B90BroPayVaultB5C891e4aF02c3d8E92f41A',
+  });
+  assert.equal(trcBad.ok, false);
+
+  const trcOk = validateUsdtTransfer({
+    usdtQty: 20,
+    availableUsdtBalance: 50,
+    network: 'TRC20',
+    toAddress: 'TBroPayVault9xK4mN2pQ7wR8vT3yL6zM1uC',
+  });
+  assert.equal(trcOk.ok, true);
+  assert.equal(trcOk.cleanQty, 20);
+
+  const evmOk = validateUsdtTransfer({
+    usdtQty: 15,
+    availableUsdtBalance: 50,
+    network: 'BEP20',
+    toAddress: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+  });
+  assert.equal(evmOk.ok, true);
+
+  const overBal = validateUsdtTransfer({
+    usdtQty: 75,
+    availableUsdtBalance: 50,
+    network: 'ERC20',
+    toAddress: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+  });
+  assert.equal(overBal.ok, false);
 });
 

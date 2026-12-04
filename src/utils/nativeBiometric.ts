@@ -97,8 +97,8 @@ export async function enrollWebAuthnPasskey(userId: string, userName: string): P
   error?: string;
 }> {
   if (Capacitor.isNativePlatform()) {
-    // Native Android uses device-enrolled Face Unlock / Fingerprint automatically via BiometricPrompt.
-    return authenticateBiometricUnlock('Register Face / Fingerprint', 'Confirm your device sensor for BroPay');
+    // Native Android uses device-enrolled Fingerprint automatically via BiometricPrompt.
+    return authenticateBiometricUnlock('Verify Fingerprint', 'Place your finger on the sensor for BroPay');
   }
 
   if (
@@ -109,7 +109,7 @@ export async function enrollWebAuthnPasskey(userId: string, userName: string): P
   ) {
     return {
       ok: false,
-      error: 'WebAuthn biometric passkeys are not supported in this browser. Use your 4-digit Vault PIN instead.',
+      error: 'WebAuthn fingerprint passkeys are not supported in this browser. Use your 4-digit Vault PIN instead.',
     };
   }
 
@@ -141,20 +141,20 @@ export async function enrollWebAuthnPasskey(userId: string, userName: string): P
     })) as PublicKeyCredential | null;
 
     if (!cred) {
-      return { ok: false, error: 'Biometric setup was cancelled.' };
+      return { ok: false, error: 'Fingerprint setup was cancelled.' };
     }
 
     window.localStorage.setItem(WEBAUTHN_CRED_KEY, toBase64Url(cred.rawId));
     return { ok: true };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to register device biometrics.';
+    const msg = err instanceof Error ? err.message : 'Unable to register device fingerprint.';
     return { ok: false, error: msg };
   }
 }
 
 export async function authenticateBiometricUnlock(
   title = 'Unlock BroPay Vault',
-  subtitle = 'Verify with Face Unlock or Fingerprint'
+  subtitle = 'Verify using your Fingerprint'
 ): Promise<{
   ok: boolean;
   error?: string;

@@ -85,13 +85,6 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
       ? preferred
       : availableNetworks[0].id;
   });
-  const [custodyMode, setCustodyMode] = useState<'vault' | 'external'>(
-    order.custodyAddress ? 'external' : 'vault'
-  );
-  const [custodyAddress, setCustodyAddress] = useState(
-    order.custodyAddress ?? ''
-  );
-  const [custodyError, setCustodyError] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrExpiresAtMs, setQrExpiresAtMs] = useState<number>(0);
   const [qrTickNowMs, setQrTickNowMs] = useState<number>(() => Date.now());
@@ -135,13 +128,9 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
         ? {
             ...order,
             network: selectedNetwork,
-            custodyAddress:
-              custodyMode === 'external' && custodyAddress.trim()
-                ? custodyAddress.trim()
-                : undefined,
           }
         : order,
-    [order, selectedNetwork, custodyMode, custodyAddress]
+    [order, selectedNetwork]
   );
 
   const instrumentDetails = useMemo(
@@ -497,64 +486,9 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
                   })}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCustodyMode('vault');
-                      setCustodyError('');
-                    }}
-                    className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold ${
-                      custodyMode === 'vault'
-                        ? 'bg-neutral-950 border-neutral-950 text-[#FFD600]'
-                        : 'bg-white border-neutral-200 text-neutral-700'
-                    }`}
-                  >
-                    BroPay USDT Vault
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCustodyMode('external')}
-                    className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold ${
-                      custodyMode === 'external'
-                        ? 'bg-neutral-950 border-neutral-950 text-[#FFD600]'
-                        : 'bg-white border-neutral-200 text-neutral-700'
-                    }`}
-                  >
-                    External Wallet
-                  </button>
+                <div className="px-3 py-2 rounded-xl bg-white border border-emerald-200 text-xs font-semibold text-emerald-800">
+                  Credited directly to your BroPay USDT Wallet
                 </div>
-
-                {custodyMode === 'external' && (
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="checkout-custody-addr"
-                      className="block text-[11px] font-semibold text-neutral-700"
-                    >
-                      Destination {selectedNetwork} Wallet Address
-                    </label>
-                    <input
-                      id="checkout-custody-addr"
-                      type="text"
-                      value={custodyAddress}
-                      onChange={(e) => {
-                        setCustodyAddress(e.target.value);
-                        if (custodyError) setCustodyError('');
-                      }}
-                      placeholder={
-                        selectedNetwork === 'TRC20'
-                          ? 'Enter TRON address (starts with T...)'
-                          : 'Enter 0x EVM wallet address'
-                      }
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-emerald-500 text-xs font-mono text-neutral-950 outline-none"
-                    />
-                    {custodyError && (
-                      <p className="text-[11px] text-red-600" role="alert">
-                        {custodyError}
-                      </p>
-                    )}
-                  </div>
-                )}
               </div>
             )}
 
@@ -666,17 +600,7 @@ export const OrderBuyCheckoutModal: React.FC<OrderBuyCheckoutModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (order.orderType === 'USDT' && custodyMode === 'external') {
-                    const cleanAddr = custodyAddress.trim();
-                    if (cleanAddr.length < 16) {
-                      setCustodyError('Enter a valid destination wallet address or select BroPay USDT Vault.');
-                      return;
-                    }
-                  }
-                  setCustodyError('');
-                  setStep('preparing');
-                }}
+                onClick={() => setStep('preparing')}
                 className="flex-1 min-h-[48px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <span>Pay {formatCurrency(effectivePayableInr)} Now</span>

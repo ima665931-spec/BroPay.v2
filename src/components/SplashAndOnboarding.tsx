@@ -111,7 +111,8 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
               {isWebBrowser && (
                 <a
                   href={PUBLIC_APK_DOWNLOAD_URL}
-                  download="BroPay-Android.apk"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   data-testid="onboarding-download-apk-link"
                   className="min-h-[38px] px-3 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-xs font-bold text-amber-800 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
                 >
@@ -345,7 +346,8 @@ export const SplashAndOnboarding: React.FC<SplashAndOnboardingProps> = ({
 
               <a
                 href={PUBLIC_APK_DOWNLOAD_URL}
-                download="BroPay-Android.apk"
+                target="_blank"
+                rel="noopener noreferrer"
                 data-testid="auth-download-apk-btn"
                 className="min-h-[42px] px-4 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-[#FFD600] text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 whitespace-nowrap transition-colors"
               >

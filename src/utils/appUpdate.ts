@@ -177,7 +177,8 @@ export function evaluateApkUpdateStatus(input: {
 
   const hasUpdate = hasNewerBuild || (installedBuild === 0 && hasNewerSemver);
   const forceUpdate =
-    manifestMinBuild > 0 && installedBuild > 0 && installedBuild < manifestMinBuild;
+    hasUpdate ||
+    (manifestMinBuild > 0 && installedBuild > 0 && installedBuild < manifestMinBuild);
 
   const downloadUrl =
     input.githubRelease?.downloadUrl ||

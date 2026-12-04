@@ -33,8 +33,7 @@ import type {
   UserProfile,
 } from '../types/bropay';
 import { computeTodayOrderCounts } from '../utils/bropaySections';
-import type { PortfolioSummary } from '../utils/finance';
-import { formatCompactCurrency, formatCurrency } from '../utils/finance';
+import { formatCurrency } from '../utils/finance';
 import {
   ORDER_COMMISSION_PCT,
   USDT_BOOSTED_COMMISSION_PCT,
@@ -65,7 +64,6 @@ interface HomeScreenProps {
   usdtBalance: number;
   maskBalances: boolean;
   onToggleMask: () => void;
-  portfolioSummary: PortfolioSummary;
   recentTransactions: Transaction[];
   firstBuyClaimed: boolean;
   orderFeedConfig?: OrderFeedConfig;
@@ -105,7 +103,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   usdtBalance,
   maskBalances,
   onToggleMask,
-  portfolioSummary,
   recentTransactions,
   firstBuyClaimed,
   orderFeedConfig,
@@ -209,10 +206,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* Greeting row */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 min-w-0 text-xs text-neutral-500 leading-tight">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 text-xs text-neutral-500 leading-tight">
             <span className="truncate min-w-0 font-mono">{user.upiId}</span>
             <span aria-hidden="true" className="text-neutral-300 shrink-0">·</span>
             <span className="shrink-0 whitespace-nowrap font-semibold text-emerald-600">Verified</span>
+            <span aria-hidden="true" className="text-neutral-300 shrink-0">·</span>
+            <span
+              data-testid="home-daily-limit"
+              className="shrink-0 whitespace-nowrap font-mono font-semibold text-amber-700"
+            >
+              Limit ₹2,00,000/day
+            </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-neutral-950 tracking-tight leading-tight truncate mt-0.5">
             {user.name}
@@ -463,105 +467,57 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               className="min-h-[46px] px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <ArrowLeftRight className="w-4 h-4 shrink-0 text-emerald-300" />
-              <span>Buy / Sell USDT</span>
+              <span>Buy / Transfer</span>
             </button>
           </div>
         </section>
       </div>
 
-      {/* SECTION 2B: Investment Portfolio & Rewards Hub Shortcut */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
-        <section
-          aria-label="Investment Portfolio"
-          className="min-w-0 p-4 rounded-2xl bg-white border border-neutral-200 shadow-xs flex flex-col justify-between overflow-hidden"
-        >
-          <div className="min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-neutral-500 leading-none truncate">
-                Investment Portfolio
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('order')}
-                className="text-xs font-bold text-amber-700 hover:underline inline-flex items-center gap-1 leading-none py-0.5 shrink-0 whitespace-nowrap"
-              >
-                <span>Order Now</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="flex items-baseline justify-between gap-2 mt-2 min-w-0">
-              <p className="text-xl font-extrabold font-mono text-neutral-950 tracking-tight tabular-nums leading-none truncate min-w-0">
-                {formatCurrency(portfolioSummary.currentValue, maskBalances)}
-              </p>
-              <p className="text-xs font-mono font-semibold text-emerald-600 tabular-nums leading-none whitespace-nowrap shrink-0">
-                +{formatCompactCurrency(portfolioSummary.totalPnL, maskBalances)} ({portfolioSummary.returnPct.toFixed(2)}%)
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 pt-3 mt-3 border-t border-neutral-100">
+      {/* SECTION 2B: Compact Rewards Hub Launcher */}
+      <section
+        aria-label="Rewards Hub"
+        data-testid="home-rewards-hub-card"
+        className="min-w-0 p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between gap-3"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <RewardCrownIcon className="w-10 h-10 shrink-0" />
             <div className="min-w-0">
-              <p className="text-xs text-neutral-500 leading-none truncate">Total Invested</p>
-              <p className="text-sm font-bold font-mono text-neutral-950 tabular-nums leading-tight mt-1 truncate">
-                {formatCompactCurrency(portfolioSummary.totalInvested, maskBalances)}
+              <p className="text-xs font-bold text-amber-700 truncate">
+                Rewards Hub · Day {dailyCheckIn.displayStreakDay} Streak
               </p>
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs text-neutral-500 leading-none truncate">Today&rsquo;s Gain</p>
-              <p className="text-sm font-bold font-mono text-emerald-600 tabular-nums leading-tight mt-1 truncate">
-                +{formatCompactCurrency(portfolioSummary.dayChange, maskBalances)}
-              </p>
+              <h2 className="text-base font-extrabold text-neutral-950 truncate mt-0.5">
+                Daily Check-In &amp; Order Streaks
+              </h2>
             </div>
           </div>
-        </section>
+          {dailyCheckIn.claimedToday ? (
+            <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 shrink-0 whitespace-nowrap">
+              <RealClaimedBadgeIcon className="w-4 h-4 shrink-0" />
+              <span>Claimed</span>
+            </span>
+          ) : (
+            <span className="text-xs font-mono font-extrabold text-amber-700 shrink-0 whitespace-nowrap">
+              +₹{dailyCheckIn.todayRewardInr} Ready
+            </span>
+          )}
+        </div>
 
-        {/* Compact Rewards Hub Launcher (Full Check-In & Milestones in dedicated RewardsScreen) */}
-        <section
-          aria-label="Rewards Hub"
-          data-testid="home-rewards-hub-card"
-          className="min-w-0 p-4 rounded-2xl bg-white border border-amber-300/80 shadow-xs flex flex-col justify-between gap-3"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <RewardCrownIcon className="w-10 h-10 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-amber-700 truncate">
-                  Rewards Hub · Day {dailyCheckIn.displayStreakDay} Streak
-                </p>
-                <h2 className="text-base font-extrabold text-neutral-950 truncate mt-0.5">
-                  Daily Check-In &amp; Order Streaks
-                </h2>
-              </div>
-            </div>
-            {dailyCheckIn.claimedToday ? (
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 shrink-0 whitespace-nowrap">
-                <RealClaimedBadgeIcon className="w-4 h-4 shrink-0" />
-                <span>Claimed</span>
-              </span>
-            ) : (
-              <span className="text-xs font-mono font-extrabold text-amber-700 shrink-0 whitespace-nowrap">
-                +₹{dailyCheckIn.todayRewardInr} Ready
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-neutral-100">
-            <p className="text-xs text-neutral-600 truncate">
-              {todayCounts.buySuccess} orders today · Unlock up to +₹150 milestone cash
-            </p>
-            <button
-              type="button"
-              onClick={onOpenRewards}
-              data-testid="home-open-rewards-btn"
-              className="min-h-[38px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
-            >
-              <span>Open Rewards</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </section>
-      </div>
+        <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-neutral-100">
+          <p className="text-xs text-neutral-600 truncate">
+            {todayCounts.buySuccess} orders today · Unlock up to +₹150 milestone cash
+          </p>
+          <button
+            type="button"
+            onClick={onOpenRewards}
+            data-testid="home-open-rewards-btn"
+            className="min-h-[38px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
+          >
+            <span>Open Rewards</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </section>
 
       {/* SECTION 4: Sell Rewards Bar */}
       <section

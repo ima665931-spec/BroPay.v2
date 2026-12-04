@@ -46,7 +46,7 @@ public class BiometricAuthPlugin extends Plugin {
     @PluginMethod
     public void authenticate(PluginCall call) {
         String title = call.getString("title", "Unlock BroPay Vault");
-        String subtitle = call.getString("subtitle", "Verify using Face Unlock, Fingerprint, or device lock");
+        String subtitle = call.getString("subtitle", "Verify using your Fingerprint");
         String negativeButton = call.getString("negativeButtonText", "Use Vault PIN");
 
         if (getActivity() == null) {

@@ -23,6 +23,8 @@ export interface OrderFeedConfig {
   usdtBuyRateInr?: number;
   usdtSellRateInr?: number;
   usdtOrdersEnabled?: boolean;
+  minUsdtOrderQty?: number;
+  maxUsdtOrderQty?: number;
   usdtEnabledNetworks?: UsdtNetworkType[];
   updatedAt?: string;
 }
@@ -173,6 +175,7 @@ export interface StatusResult {
   title: string;
   subtitle: string;
   amount: number;
+  amountLabel?: string;
   referenceId: string;
   timestamp: string;
   paymentMethod: string;

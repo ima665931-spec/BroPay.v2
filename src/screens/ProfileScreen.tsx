@@ -15,7 +15,6 @@ import {
   LogOut,
   Receipt,
   RefreshCw,
-  ScanFace,
   ShieldCheck,
   Trash2,
   Wallet,
@@ -31,7 +30,6 @@ import {
   PUBLIC_APK_DOWNLOAD_URL,
   type AppUpdateCheckResult,
 } from '../utils/appUpdate';
-import type { BiometricMethod } from '../utils/biometric';
 import type { RewardHistoryEntry } from '../utils/bropaySections';
 import { formatCurrency } from '../utils/finance';
 import { enrollWebAuthnPasskey } from '../utils/nativeBiometric';
@@ -49,7 +47,6 @@ interface ProfileScreenProps {
   isAdmin: boolean;
   walletBalance: number;
   settings: AppSettings;
-  biometricMethod: BiometricMethod;
   rewardHistory: RewardHistoryEntry[];
   transactions: Transaction[];
   appVersionLabel?: string;
@@ -61,9 +58,9 @@ interface ProfileScreenProps {
   apkDownloadStatus?: string | null;
   onCheckForUpdates?: () => void;
   onDownloadApk?: (url: string) => void;
-  onChangeBiometricMethod: (method: BiometricMethod) => void;
   onLockVaultNow: () => void;
   onUpdateSetting: (key: keyof AppSettings) => void;
+  onToggleBiometricLock?: () => Promise<{ ok: boolean; error?: string }>;
   onOpenServiceModal: () => void;
   onOpenOrderCheck: () => void;
   onOpenAdminPanel: () => void;
@@ -78,7 +75,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   isAdmin,
   walletBalance,
   settings,
-  biometricMethod,
   rewardHistory,
   transactions,
   appVersionLabel = 'v1.0.1',
@@ -90,9 +86,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   apkDownloadStatus = null,
   onCheckForUpdates,
   onDownloadApk,
-  onChangeBiometricMethod,
   onLockVaultNow,
   onUpdateSetting,
+  onToggleBiometricLock,
   onOpenServiceModal,
   onOpenOrderCheck,
   onOpenAdminPanel,
@@ -106,6 +102,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [pinDraft, setPinDraft] = useState('');
   const [securityFeedback, setSecurityFeedback] = useState<string | null>(null);
   const [enrollingBiometric, setEnrollingBiometric] = useState(false);
+  const [togglingBiometricLock, setTogglingBiometricLock] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteAgreed, setDeleteAgreed] = useState(false);
   const [deletePhrase, setDeletePhrase] = useState('');
@@ -152,8 +149,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   }[] = [
     {
       key: 'biometricLock',
-      label: 'Biometric App Lock',
-      description: 'Require Face ID or Fingerprint before opening BroPay',
+      label: 'Fingerprint App Lock',
+      description: 'Require Fingerprint before opening BroPay',
     },
     {
       key: 'pushAlerts',
@@ -400,8 +397,34 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       role="switch"
                       aria-checked={enabled}
                       aria-label={row.label}
-                      onClick={() => onUpdateSetting(row.key)}
-                      className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                      disabled={row.key === 'biometricLock' && togglingBiometricLock}
+                      data-testid={`setting-switch-${row.key}`}
+                      onClick={async () => {
+                        if (row.key === 'biometricLock' && onToggleBiometricLock) {
+                          setTogglingBiometricLock(true);
+                          setSecurityFeedback(
+                            enabled
+                              ? 'Scan fingerprint to turn off App Lock...'
+                              : 'Scan fingerprint to set up App Lock...'
+                          );
+                          const res = await onToggleBiometricLock();
+                          setTogglingBiometricLock(false);
+                          if (!res.ok) {
+                            setSecurityFeedback(
+                              res.error || 'Fingerprint verification cancelled or failed.'
+                            );
+                          } else {
+                            setSecurityFeedback(
+                              enabled
+                                ? 'Fingerprint App Lock turned OFF.'
+                                : 'Fingerprint verified! App Lock is now ON.'
+                            );
+                          }
+                          return;
+                        }
+                        onUpdateSetting(row.key);
+                      }}
+                      className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 disabled:opacity-60 ${
                         enabled ? 'bg-[#FFD600]' : 'bg-neutral-200'
                       }`}
                     >
@@ -415,36 +438,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     </button>
                   </div>
 
+                  {row.key === 'biometricLock' && securityFeedback && (
+                    <p
+                      data-testid="biometric-lock-feedback"
+                      className="text-xs font-semibold text-amber-800"
+                    >
+                      {securityFeedback}
+                    </p>
+                  )}
+
                   {row.key === 'biometricLock' && enabled && (
                     <div className="space-y-2.5 pt-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-neutral-100 border border-neutral-200">
-                          <button
-                            type="button"
-                            onClick={() => onChangeBiometricMethod('face')}
-                            aria-pressed={biometricMethod === 'face'}
-                            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                              biometricMethod === 'face'
-                                ? 'bg-[#FFD600] text-[#0A0A0A]'
-                                : 'text-neutral-600 hover:text-neutral-950'
-                            }`}
-                          >
-                            <ScanFace className="w-3.5 h-3.5" />
-                            <span>Face Unlock</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onChangeBiometricMethod('fingerprint')}
-                            aria-pressed={biometricMethod === 'fingerprint'}
-                            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                              biometricMethod === 'fingerprint'
-                                ? 'bg-[#FFD600] text-[#0A0A0A]'
-                                : 'text-neutral-600 hover:text-neutral-950'
-                            }`}
-                          >
-                            <Fingerprint className="w-3.5 h-3.5" />
-                            <span>Fingerprint</span>
-                          </button>
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-neutral-900">
+                          <Fingerprint className="w-3.5 h-3.5 text-amber-700" />
+                          <span>Fingerprint Biometric Active</span>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -458,14 +466,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                               setEnrollingBiometric(false);
                               setSecurityFeedback(
                                 res.ok
-                                  ? 'Device Face Unlock / Fingerprint passkey verified & active!'
-                                  : res.error || 'Could not enable hardware biometrics.'
+                                  ? 'Device Fingerprint passkey verified & active!'
+                                  : res.error || 'Could not verify Fingerprint sensor.'
                               );
                             }}
                             className="min-h-[36px] px-3 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-bold text-neutral-800 inline-flex items-center gap-1.5"
                           >
                             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>{enrollingBiometric ? 'Testing...' : 'Verify Sensor'}</span>
+                            <span>{enrollingBiometric ? 'Testing...' : 'Verify Fingerprint'}</span>
                           </button>
 
                           <button
@@ -511,10 +519,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                           Save PIN
                         </button>
                       </form>
-
-                      {securityFeedback && (
-                        <p className="text-xs font-semibold text-amber-800">{securityFeedback}</p>
-                      )}
                     </div>
                   )}
                 </div>
@@ -613,6 +617,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           {!isNativeApp ? (
             <a
               href={appUpdateInfo?.apkUpdate.downloadUrl || PUBLIC_APK_DOWNLOAD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               download="BroPay-Android.apk"
               data-testid="profile-download-apk-btn"
               className="min-h-[38px] px-3.5 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] text-xs font-bold inline-flex items-center gap-1.5"

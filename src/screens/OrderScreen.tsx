@@ -58,7 +58,6 @@ import {
   USDT_NETWORK_OPTIONS,
   USDT_ORDER_COMMISSION_PCT,
   applyPointSystemToOrder,
-  calculateInternalUsdtSwapQuote,
   calculateOrderFeeBreakdown,
   calculateUsdtBuyQuote,
   calculateUsdtOrderCashBonus,
@@ -102,17 +101,6 @@ interface OrderScreenProps {
     totalPayableInr: number,
     simulateFailure: boolean
   ) => void;
-  onConfirmUsdtBuy: (input: {
-    usdtQty: number;
-    marketRateInr: number;
-    buyRateInr: number;
-    subtotalInr: number;
-    platformFeeInr: number;
-    totalPayableInr: number;
-    network?: UsdtNetwork;
-    custodyAddress?: string;
-    simulateFailure: boolean;
-  }) => void;
   onCompleteCaughtOrder: (payload: CaughtOrderCompletionPayload) => void;
   onCreateAlert: (input: {
     plan: InvestmentPlan;
@@ -161,7 +149,6 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   initialPlanId,
   onClearInitialPlan,
   onConfirmInvestment,
-  onConfirmUsdtBuy,
   onCompleteCaughtOrder,
   onCreateAlert,
   onToggleAlertStatus,
@@ -176,7 +163,6 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   );
   const usdtMarketRate = safeFeedConfig.usdtMarketRateInr;
   const usdtBuyRate = safeFeedConfig.usdtBuyRateInr;
-  const usdtSellRate = safeFeedConfig.usdtSellRateInr;
   const usdtOrdersEnabled = safeFeedConfig.usdtOrdersEnabled;
   const enabledUsdtNetworkOptions = useMemo(() => {
     const filtered = USDT_NETWORK_OPTIONS.filter((n) =>
@@ -247,13 +233,18 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
   const [investError, setInvestError] = useState('');
 
   // USDT Instant Buy calculator & institutional rail state
-  const [usdtQtyStr, setUsdtQtyStr] = useState('50');
+  const [usdtBuyStep, setUsdtBuyStep] = useState<1 | 2 | 3>(1);
+  const [usdtQtyStr, setUsdtQtyStr] = useState(() =>
+    String(
+      Math.min(
+        safeFeedConfig.maxUsdtOrderQty,
+        Math.max(safeFeedConfig.minUsdtOrderQty, 50)
+      )
+    )
+  );
   const [usdtNetwork, setUsdtNetwork] = useState<UsdtNetwork>(
     () => enabledUsdtNetworkOptions[0].id
   );
-  const [usdtCustodyMode, setUsdtCustodyMode] = useState<'vault' | 'external'>('vault');
-  const [usdtCustodyAddress, setUsdtCustodyAddress] = useState('');
-  const [usdtSimulateFailure, setUsdtSimulateFailure] = useState(false);
   const [usdtError, setUsdtError] = useState('');
 
   useEffect(() => {
@@ -300,7 +291,9 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
             o.usdtMarketRateInr === safeFeedConfig.usdtMarketRateInr &&
             (!o.network || safeFeedConfig.usdtEnabledNetworks.includes(o.network)) &&
             o.amount >= safeFeedConfig.minOrderAmountInr &&
-            o.amount <= safeFeedConfig.maxOrderAmountInr
+            o.amount <= safeFeedConfig.maxOrderAmountInr &&
+            (o.usdtQty ?? 0) >= safeFeedConfig.minUsdtOrderQty &&
+            (o.usdtQty ?? 0) <= safeFeedConfig.maxUsdtOrderQty
         )
         .map((o) => applyPointSystemToOrder(o, safeFeedConfig.pointDiscountEnabled));
 
@@ -318,6 +311,8 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
     safeFeedConfig.visibleOrderCount,
     safeFeedConfig.minOrderAmountInr,
     safeFeedConfig.maxOrderAmountInr,
+    safeFeedConfig.minUsdtOrderQty,
+    safeFeedConfig.maxUsdtOrderQty,
     safeFeedConfig.pointDiscountEnabled,
     safeFeedConfig.usdtMarketRateInr,
     safeFeedConfig.usdtBuyRateInr,
@@ -477,7 +472,9 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
           o.usdtMarketRateInr === safeFeedConfig.usdtMarketRateInr &&
           (!o.network || safeFeedConfig.usdtEnabledNetworks.includes(o.network)) &&
           o.amount >= safeFeedConfig.minOrderAmountInr &&
-          o.amount <= safeFeedConfig.maxOrderAmountInr
+          o.amount <= safeFeedConfig.maxOrderAmountInr &&
+          (o.usdtQty ?? 0) >= safeFeedConfig.minUsdtOrderQty &&
+          (o.usdtQty ?? 0) <= safeFeedConfig.maxUsdtOrderQty
       )
       .map((o) => applyPointSystemToOrder(o, safeFeedConfig.pointDiscountEnabled));
     return onlyUsdt.slice(0, safeFeedConfig.visibleOrderCount);
@@ -540,16 +537,6 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
         seedKey: `usdt-${usdtQtyStr}`,
       }),
     [usdtQtyStr, safeFeedConfig.pointDiscountEnabled, usdtMarketRate, usdtBuyRate]
-  );
-
-  const usdtInternalSwapQuote = useMemo(
-    () =>
-      calculateInternalUsdtSwapQuote({
-        usdtQty: Number(usdtQtyStr) || 0,
-        marketRateInr: usdtMarketRate,
-        sellRateInr: usdtSellRate,
-      }),
-    [usdtQtyStr, usdtMarketRate, usdtSellRate]
   );
 
   const projectedPlanOutcome = useMemo(() => {
@@ -629,16 +616,12 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       return;
     }
     const numericQty = Number(usdtQtyStr);
-    if (!Number.isFinite(numericQty) || numericQty < 1) {
-      setUsdtError('Enter a valid quantity of at least 1 USDT.');
+    if (!Number.isFinite(numericQty) || numericQty < safeFeedConfig.minUsdtOrderQty) {
+      setUsdtError(`Minimum USDT order is ${safeFeedConfig.minUsdtOrderQty} USDT.`);
       return;
     }
-    if (numericQty > 10000) {
-      setUsdtError('Maximum single order limit is 10,000 USDT.');
-      return;
-    }
-    if (usdtCustodyMode === 'external' && usdtCustodyAddress.trim().length < 16) {
-      setUsdtError('Enter a valid destination wallet address or select BroPay USDT Vault.');
+    if (numericQty > safeFeedConfig.maxUsdtOrderQty) {
+      setUsdtError(`Maximum USDT order is ${safeFeedConfig.maxUsdtOrderQty} USDT.`);
       return;
     }
     setUsdtError('');
@@ -661,74 +644,12 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
       usdtMarketRateInr: usdtQuote.marketRateInr,
       usdtBuyRateInr: usdtQuote.discountedBuyRateInr,
       network: usdtNetwork,
-      custodyAddress:
-        usdtCustodyMode === 'external' && usdtCustodyAddress.trim()
-          ? usdtCustodyAddress.trim()
-          : undefined,
-      roiPct: 3.57,
+      roiPct: USDT_ORDER_COMMISSION_PCT,
       traderHandle: '@bropay.otc',
       ageSeconds: 0,
     };
 
     handleCatchOrder(instantUsdtOrder);
-  };
-
-  const handleUsdtWalletSubmit = () => {
-    const numericQty = Number(usdtQtyStr);
-    if (!Number.isFinite(numericQty) || numericQty < 1) {
-      setUsdtError('Enter a valid quantity of at least 1 USDT.');
-      return;
-    }
-    if (numericQty > 10000) {
-      setUsdtError('Maximum single order limit is 10,000 USDT.');
-      return;
-    }
-
-    const swapQuote = calculateInternalUsdtSwapQuote({
-      usdtQty: numericQty,
-      marketRateInr: usdtMarketRate,
-      sellRateInr: usdtSellRate,
-    });
-
-    if (swapQuote.totalPayableInr > walletBalance) {
-      setUsdtError(
-        `Insufficient INR balance. Wallet parity swap requires ${formatCurrency(
-          swapQuote.totalPayableInr
-        )} (0% arbitrage spread).`
-      );
-      return;
-    }
-
-    setUsdtError('');
-    if (!usdtSimulateFailure) {
-      fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderType: 'USDT',
-          usdtQty: swapQuote.usdtQty,
-          network: usdtNetwork,
-          side: 'BUY',
-        }),
-      }).catch(() => {
-        // Non-blocking
-      });
-    }
-
-    onConfirmUsdtBuy({
-      usdtQty: swapQuote.usdtQty,
-      marketRateInr: usdtMarketRate,
-      buyRateInr: swapQuote.swapRateInr,
-      subtotalInr: swapQuote.totalPayableInr,
-      platformFeeInr: 0,
-      totalPayableInr: swapQuote.totalPayableInr,
-      network: usdtNetwork,
-      custodyAddress:
-        usdtCustodyMode === 'external' && usdtCustodyAddress.trim()
-          ? usdtCustodyAddress.trim()
-          : undefined,
-      simulateFailure: usdtSimulateFailure,
-    });
   };
 
   return (
@@ -1051,7 +972,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                       : `${USDT_ORDER_COMMISSION_PCT}% Base Commission`} + ₹{USDT_CASH_BONUS_PER_STEP_INR}/₹{USDT_CASH_BONUS_STEP_INR} Bonus
                   </p>
                   <p className="text-xs text-neutral-200 truncate">
-                    OTC Buy @ ₹{usdtBuyRate} or Sell USDT instantly @ ₹{usdtSellRate}
+                    OTC Buy @ ₹{usdtBuyRate} · Transfer USDT via TRC20/BEP20/ERC20
                   </p>
                 </div>
               </div>
@@ -1069,7 +990,7 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
           <section
             aria-label="BroPay USDT Buy Desk"
             data-testid="usdt-workspace-card"
-            className="p-4 rounded-2xl bg-white border border-emerald-300/80 shadow-xs space-y-3"
+            className="p-4 rounded-2xl bg-white border border-emerald-300/80 shadow-xs space-y-3.5"
           >
             {/* 2-Column Price Comparison */}
             <div className="grid grid-cols-2 gap-2.5">
@@ -1103,131 +1024,270 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
               </span>
             </div>
 
-            {/* Institutional Network & Custody Selector */}
-            <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-neutral-900">1. Select Settlement Network</span>
-                <span className="font-semibold text-emerald-700">₹0 Gas Covered</span>
+            {!usdtOrdersEnabled && (
+              <div
+                role="status"
+                className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900"
+              >
+                USDT OTC buy orders are currently paused by Admin.
               </div>
-              {!usdtOrdersEnabled && (
-                <div
-                  role="status"
-                  className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900"
-                >
-                  USDT OTC buy orders are currently paused by Admin.
-                </div>
-              )}
-              <div className="grid grid-cols-3 gap-2">
-                {enabledUsdtNetworkOptions.map((net) => {
-                  const active = usdtNetwork === net.id;
-                  return (
-                    <button
-                      key={net.id}
-                      type="button"
-                      onClick={() => setUsdtNetwork(net.id)}
-                      data-testid={`order-usdt-net-${net.id}`}
-                      className={`p-2 rounded-xl border text-left transition-colors ${
-                        active
-                          ? 'bg-neutral-950 border-neutral-950 text-[#FFD600]'
-                          : 'bg-white border-neutral-200 text-neutral-800 hover:border-emerald-400'
-                      }`}
-                    >
-                      <p className="text-xs font-extrabold">{net.label}</p>
-                      <p
-                        className={`text-[10px] truncate ${
-                          active ? 'text-neutral-300' : 'text-neutral-500'
-                        }`}
-                      >
-                        {net.etaLabel}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
+            )}
 
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setUsdtCustodyMode('vault')}
-                  className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold ${
-                    usdtCustodyMode === 'vault'
-                      ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'bg-white border-neutral-200 text-neutral-700'
-                  }`}
-                >
-                  BroPay USDT Vault
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUsdtCustodyMode('external')}
-                  className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold ${
-                    usdtCustodyMode === 'external'
-                      ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'bg-white border-neutral-200 text-neutral-700'
-                  }`}
-                >
-                  External Wallet
-                </button>
-              </div>
-
-              {usdtCustodyMode === 'external' && (
-                <input
-                  type="text"
-                  value={usdtCustodyAddress}
-                  onChange={(e) => setUsdtCustodyAddress(e.target.value)}
-                  placeholder={
-                    usdtNetwork === 'TRC20'
-                      ? 'Destination TRON address (T...)'
-                      : 'Destination 0x EVM wallet address'
-                  }
-                  aria-label="External USDT custody address"
-                  className="w-full min-h-[38px] px-3 rounded-xl bg-white border border-neutral-200 focus:border-emerald-500 text-xs font-mono text-neutral-950 outline-none"
-                />
-              )}
-            </div>
-
-            {/* Transfer (USDT) Input */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs leading-none">
-                <label htmlFor="usdt-qty-input" className="font-semibold text-neutral-950">
-                  2. Buy Amount (USDT)
-                </label>
-                <span className="text-neutral-500">
-                  Save ₹{usdtDiscountPerCoin.toFixed(0)}/USDT · UPI QR OTC
-                </span>
-              </div>
-              <div className="relative">
-                <input
-                  id="usdt-qty-input"
-                  type="number"
-                  min={1}
-                  step="any"
-                  value={usdtQtyStr}
-                  onChange={(e) => setUsdtQtyStr(e.target.value)}
-                  placeholder="Enter USDT amount"
-                  className="w-full min-h-[42px] pl-3.5 pr-16 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-emerald-500 text-sm font-bold font-mono text-neutral-950 tabular-nums outline-none"
-                />
-                <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-700">
-                  USDT
-                </span>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2">
-                {[10, 25, 50, 100].map((qty) => (
+            {/* Systematic 3-Step Indicator */}
+            <div
+              role="list"
+              aria-label="Order USDT Buy Steps"
+              className="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-neutral-100 border border-neutral-200"
+            >
+              {[
+                { step: 1 as const, label: '1. Network' },
+                { step: 2 as const, label: '2. Quantity' },
+                { step: 3 as const, label: '3. UPI QR' },
+              ].map((item) => {
+                const active = usdtBuyStep === item.step;
+                const completed = usdtBuyStep > item.step;
+                return (
                   <button
-                    key={qty}
+                    key={item.step}
                     type="button"
-                    onClick={() => setUsdtQtyStr(String(qty))}
-                    className="min-h-[32px] rounded-lg bg-neutral-50 border border-neutral-200 hover:border-emerald-500 text-xs font-mono font-semibold text-neutral-800 tabular-nums"
+                    role="listitem"
+                    disabled={item.step > usdtBuyStep}
+                    onClick={() => {
+                      if (item.step < usdtBuyStep) {
+                        setUsdtError('');
+                        setUsdtBuyStep(item.step);
+                      }
+                    }}
+                    data-testid={`order-usdt-step-tab-${item.step}`}
+                    className={`min-h-[34px] px-2 rounded-lg text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-neutral-950 text-[#FFD600]'
+                        : completed
+                        ? 'bg-emerald-600 text-white'
+                        : 'text-neutral-500 disabled:opacity-65'
+                    }`}
                   >
-                    {qty} USDT
+                    {completed ? `✓ ${item.label.slice(3)}` : item.label}
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
 
-            {/* Commission & Pay in INR Readouts */}
-            {(() => {
+            {/* STEP 1: Settlement Network & Custody */}
+            {usdtBuyStep === 1 && (
+              <div className="space-y-3" data-testid="order-usdt-step-1">
+                <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-neutral-900">Step 1 · Select Settlement Network</span>
+                    <span className="font-semibold text-emerald-700">₹0 Gas Covered</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {enabledUsdtNetworkOptions.map((net) => {
+                      const active = usdtNetwork === net.id;
+                      return (
+                        <button
+                          key={net.id}
+                          type="button"
+                          onClick={() => setUsdtNetwork(net.id)}
+                          data-testid={`order-usdt-net-${net.id}`}
+                          className={`p-2 rounded-xl border text-left transition-colors ${
+                            active
+                              ? 'bg-neutral-950 border-neutral-950 text-[#FFD600]'
+                              : 'bg-white border-neutral-200 text-neutral-800 hover:border-emerald-400'
+                          }`}
+                        >
+                          <p className="text-xs font-extrabold">{net.label}</p>
+                          <p
+                            className={`text-[10px] truncate ${
+                              active ? 'text-neutral-300' : 'text-neutral-500'
+                            }`}
+                          >
+                            {net.etaLabel}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-[11px] text-emerald-800 bg-emerald-50/70 border border-emerald-200 rounded-lg px-2.5 py-2 font-medium">
+                    Purchased USDT is credited directly to your BroPay USDT Wallet. You can transfer it to another wallet anytime.
+                  </p>
+                </div>
+
+                {usdtError && (
+                  <p className="text-xs text-red-600" role="alert">
+                    {usdtError}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!usdtOrdersEnabled}
+                  onClick={() => {
+                    setUsdtError('');
+                    setUsdtBuyStep(2);
+                  }}
+                  data-testid="order-usdt-step1-next-btn"
+                  className="w-full min-h-[44px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-200 disabled:text-neutral-500 text-[#0A0A0A] font-extrabold text-xs sm:text-sm transition-colors"
+                >
+                  {usdtOrdersEnabled ? `Continue (${usdtNetwork}) →` : 'USDT OTC Paused'}
+                </button>
+              </div>
+            )}
+
+            {/* STEP 2: Quantity & Live Quote */}
+            {usdtBuyStep === 2 && (
+              <div className="space-y-3" data-testid="order-usdt-step-2">
+                <div className="px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-emerald-900 truncate">
+                    {usdtNetwork} · BroPay USDT Wallet
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setUsdtBuyStep(1)}
+                    className="font-bold text-emerald-700 hover:underline shrink-0"
+                  >
+                    Change
+                  </button>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs leading-none">
+                    <label htmlFor="usdt-qty-input" className="font-semibold text-neutral-950">
+                      Step 2 · Buy Amount (USDT)
+                    </label>
+                    <span className="text-neutral-500 font-mono tabular-nums">
+                      Limit: {safeFeedConfig.minUsdtOrderQty}–{safeFeedConfig.maxUsdtOrderQty} USDT
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="usdt-qty-input"
+                      type="number"
+                      min={safeFeedConfig.minUsdtOrderQty}
+                      max={safeFeedConfig.maxUsdtOrderQty}
+                      step="any"
+                      value={usdtQtyStr}
+                      onChange={(e) => {
+                        setUsdtQtyStr(e.target.value);
+                        if (usdtError) setUsdtError('');
+                      }}
+                      placeholder={`Enter ${safeFeedConfig.minUsdtOrderQty}–${safeFeedConfig.maxUsdtOrderQty} USDT`}
+                      className="w-full min-h-[42px] pl-3.5 pr-16 rounded-xl bg-neutral-50 border border-neutral-200 focus:border-emerald-500 text-sm font-bold font-mono text-neutral-950 tabular-nums outline-none"
+                    />
+                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-700">
+                      USDT
+                    </span>
+                  </div>
+
+                  {(() => {
+                    const presets = [10, 25, 50, 100, 250, 500].filter(
+                      (q) => q >= safeFeedConfig.minUsdtOrderQty && q <= safeFeedConfig.maxUsdtOrderQty
+                    ).slice(0, 4);
+                    const chips =
+                      presets.length > 0
+                        ? presets
+                        : [safeFeedConfig.minUsdtOrderQty, safeFeedConfig.maxUsdtOrderQty];
+                    return (
+                      <div className={`grid gap-2 ${chips.length === 2 ? 'grid-cols-2' : 'grid-cols-4'}`}>
+                        {chips.map((qty) => (
+                          <button
+                            key={qty}
+                            type="button"
+                            onClick={() => {
+                              setUsdtQtyStr(String(qty));
+                              if (usdtError) setUsdtError('');
+                            }}
+                            className="min-h-[32px] rounded-lg bg-neutral-50 border border-neutral-200 hover:border-emerald-500 text-xs font-mono font-semibold text-neutral-800 tabular-nums"
+                          >
+                            {qty} USDT
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {(() => {
+                  const boostCalc = computeBoostedOrderCommission({
+                    amountInr: usdtQuote.subtotalInr,
+                    welcomeOfferExpiresAt,
+                    nowMs,
+                    orderType: 'USDT',
+                  });
+                  return (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="px-3 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 min-w-0">
+                        <p className="text-[11px] text-neutral-500 leading-none truncate">
+                          INR Reward ({boostCalc.commissionPct.toFixed(1)}% + ₹{USDT_CASH_BONUS_PER_STEP_INR}/₹{USDT_CASH_BONUS_STEP_INR})
+                        </p>
+                        <p className="text-xs font-bold font-mono text-emerald-700 tabular-nums leading-tight mt-1 truncate">
+                          +{formatCurrency(boostCalc.totalRewardWithBonusInr)}{' '}
+                          <span className="text-neutral-500 font-normal">
+                            ({boostCalc.cashBonusInr > 0 ? `incl ₹${boostCalc.cashBonusInr}` : 'to INR wallet'})
+                          </span>
+                        </p>
+                      </div>
+                      <div className="px-3 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 min-w-0">
+                        <p className="text-[11px] text-neutral-500 leading-none truncate">
+                          {usdtQuote.pointDiscountInr > 0
+                            ? `QR Payable (Point -₹${usdtQuote.pointDiscountInr.toFixed(2)})`
+                            : 'QR Payable (INR · 0% Fee)'}
+                        </p>
+                        <p
+                          className="text-sm font-extrabold font-mono text-amber-700 tabular-nums leading-tight mt-1 whitespace-nowrap"
+                          data-testid="usdt-total-payable-inr"
+                        >
+                          {formatCurrency(usdtQuote.totalPayableInr)}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {usdtError && (
+                  <p className="text-xs text-red-600" role="alert">
+                    {usdtError}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUsdtError('');
+                      setUsdtBuyStep(1);
+                    }}
+                    className="min-h-[42px] rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-bold transition-colors"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const numericQty = Number(usdtQtyStr);
+                      if (!Number.isFinite(numericQty) || numericQty < safeFeedConfig.minUsdtOrderQty) {
+                        setUsdtError(`Minimum USDT order is ${safeFeedConfig.minUsdtOrderQty} USDT.`);
+                        return;
+                      }
+                      if (numericQty > safeFeedConfig.maxUsdtOrderQty) {
+                        setUsdtError(`Maximum USDT order is ${safeFeedConfig.maxUsdtOrderQty} USDT.`);
+                        return;
+                      }
+                      setUsdtError('');
+                      setUsdtBuyStep(3);
+                    }}
+                    data-testid="order-usdt-step2-next-btn"
+                    className="col-span-2 min-h-[42px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] text-[#0A0A0A] font-extrabold text-xs sm:text-sm transition-colors"
+                  >
+                    Review UPI QR Checkout →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 3: UPI QR OTC Checkout Summary */}
+            {usdtBuyStep === 3 && (() => {
               const boostCalc = computeBoostedOrderCommission({
                 amountInr: usdtQuote.subtotalInr,
                 welcomeOfferExpiresAt,
@@ -1235,66 +1295,69 @@ export const OrderScreen: React.FC<OrderScreenProps> = ({
                 orderType: 'USDT',
               });
               return (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="px-3 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 min-w-0">
-                      <p className="text-[11px] text-neutral-500 leading-none truncate">
-                        UPI QR Bonus ({boostCalc.commissionPct.toFixed(1)}% + ₹{USDT_CASH_BONUS_PER_STEP_INR}/₹{USDT_CASH_BONUS_STEP_INR})
+                <div className="space-y-3" data-testid="order-usdt-step-3">
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between text-xs">
+                    <div>
+                      <p className="font-extrabold text-neutral-950">
+                        {usdtQuote.usdtQty} USDT · {usdtNetwork}
                       </p>
-                      <p className="text-xs font-bold font-mono text-emerald-700 tabular-nums leading-tight mt-1 truncate">
-                        +{formatCurrency(boostCalc.totalRewardWithBonusInr)}{' '}
-                        <span className="text-neutral-500 font-normal">
-                          ({boostCalc.cashBonusInr > 0 ? `incl ₹${boostCalc.cashBonusInr}` : 'instant'})
-                        </span>
+                      <p className="text-neutral-500 mt-0.5">
+                        Credited to BroPay USDT Wallet · Rewards to INR Wallet
                       </p>
                     </div>
-                    <div className="px-3 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 min-w-0">
-                      <p className="text-[11px] text-neutral-500 leading-none truncate">
-                        {usdtQuote.pointDiscountInr > 0
-                          ? `QR Payable (Point -₹${usdtQuote.pointDiscountInr.toFixed(2)})`
-                          : 'QR Payable (INR · 0% Fee)'}
-                      </p>
-                      <p
-                        className="text-sm font-extrabold font-mono text-amber-700 tabular-nums leading-tight mt-1 whitespace-nowrap"
-                        data-testid="usdt-total-payable-inr"
-                      >
-                        {formatCurrency(usdtQuote.totalPayableInr)}
-                      </p>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setUsdtBuyStep(2)}
+                      className="font-bold text-amber-700 hover:underline shrink-0"
+                    >
+                      Edit Qty
+                    </button>
                   </div>
-                  <p className="text-[11px] text-neutral-500">
-                    INR Wallet parity swap rate: ₹{usdtInternalSwapQuote.swapRateInr.toFixed(2)}/USDT ({formatCurrency(usdtInternalSwapQuote.totalPayableInr)}) · 0 OTC bonus spread.
-                  </p>
+
+                  <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-400 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-neutral-950">
+                        UPI QR OTC Checkout
+                      </span>
+                      <span className="text-xs font-mono font-extrabold text-amber-800 tabular-nums">
+                        {formatCurrency(usdtQuote.totalPayableInr)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-emerald-700 font-semibold">
+                      Credited after verification: {usdtQuote.usdtQty} USDT + {formatCurrency(boostCalc.totalRewardWithBonusInr)} ({boostCalc.commissionPct.toFixed(1)}% + bonus) in INR Wallet
+                    </p>
+                  </div>
+
+                  {usdtError && (
+                    <p className="text-xs text-red-600" role="alert">
+                      {usdtError}
+                    </p>
+                  )}
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUsdtError('');
+                        setUsdtBuyStep(2);
+                      }}
+                      className="min-h-[42px] rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-bold transition-colors"
+                    >
+                      ← Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleUsdtUpiCheckout}
+                      disabled={!usdtOrdersEnabled}
+                      data-testid="usdt-confirm-upi-btn"
+                      className="col-span-2 w-full min-h-[42px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-200 disabled:text-neutral-500 text-[#0A0A0A] font-extrabold text-xs sm:text-sm transition-colors"
+                    >
+                      {usdtOrdersEnabled ? `Pay via UPI QR (${usdtNetwork})` : 'USDT OTC Paused'}
+                    </button>
+                  </div>
                 </div>
               );
             })()}
-
-            {usdtError && (
-              <p className="text-xs text-red-600" role="alert">
-                {usdtError}
-              </p>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleUsdtUpiCheckout}
-                disabled={!usdtOrdersEnabled}
-                data-testid="usdt-confirm-upi-btn"
-                className="w-full min-h-[42px] rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:bg-neutral-200 disabled:text-neutral-500 text-[#0A0A0A] font-extrabold text-xs sm:text-sm transition-colors"
-              >
-                {usdtOrdersEnabled ? `Buy via UPI QR (${usdtNetwork})` : 'USDT OTC Paused'}
-              </button>
-              <button
-                type="button"
-                onClick={handleUsdtWalletSubmit}
-                disabled={!usdtOrdersEnabled}
-                data-testid="usdt-confirm-wallet-btn"
-                className="w-full min-h-[42px] rounded-xl bg-neutral-50 hover:bg-neutral-100 disabled:opacity-50 border border-neutral-200 hover:border-amber-400 text-neutral-950 font-bold text-xs transition-colors truncate px-3"
-              >
-                Swap INR Wallet ({formatCurrency(usdtInternalSwapQuote.totalPayableInr)})
-              </button>
-            </div>
           </section>
 
           {/* Well-Designed Live USDT Orders */}

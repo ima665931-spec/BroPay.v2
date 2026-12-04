@@ -489,6 +489,8 @@
         "usdtMarketRateInr": { "type": "number" },
         "usdtBuyRateInr": { "type": "number" },
         "usdtSellRateInr": { "type": "number" },
+        "minUsdtOrderQty": { "type": "number" },
+        "maxUsdtOrderQty": { "type": "number" },
         "usdtOrdersEnabled": { "type": "boolean" },
         "usdtEnabledNetworks": {
           "type": "array",

@@ -355,7 +355,7 @@ export const StatusResultModal: React.FC<StatusResultModalProps> = ({
               : 'text-red-600'
           }`}
         >
-          {formatCurrency(result.amount)}
+          {result.amountLabel ?? formatCurrency(result.amount)}
         </p>
 
         {!result.success && result.errorReason && (

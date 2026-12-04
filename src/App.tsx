@@ -33,11 +33,8 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowLeftRight,
-  Bell,
   BellRing,
   Home,
-  Lock,
-  ShieldCheck,
   User,
   Users,
   Wallet,
@@ -46,6 +43,11 @@ import {
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { BiometricLockGate } from './components/BiometricLockGate';
 import { BroPayLogo } from './components/BroPayLogo';
+import {
+  AdminShieldBadgeIcon,
+  NotificationBellBadgeIcon,
+  VaultLockBadgeIcon,
+} from './components/BroPayStatusIcons';
 import { CompleteProfileModal } from './components/CompleteProfileModal';
 import { FloatingTelegramSupport } from './components/FloatingTelegramSupport';
 import { NativeAuthBridge } from './components/NativeAuthBridge';
@@ -108,12 +110,10 @@ import {
   formatAlertCondition,
 } from './utils/alerts';
 import {
-  nextLockStateOnToggle,
   shouldEngageBiometricGate,
-  type BiometricMethod,
 } from './utils/biometric';
+import { authenticateBiometricUnlock } from './utils/nativeBiometric';
 import {
-  computePortfolioSummary,
   formatCurrency,
   generateTxnRef,
 } from './utils/finance';
@@ -133,11 +133,11 @@ import {
 } from './utils/bropaySections';
 import {
   DEFAULT_ORDER_FEED_CONFIG,
-  calculateInternalUsdtSwapQuote,
+  USDT_ORDER_COMMISSION_PCT,
   calculatePrincipalPlusRewardCredit,
-  calculateUsdtSellQuote,
   isDuplicateUtr,
   sanitizeOrderFeedConfig,
+  validateUsdtTransfer,
   type LiveOrder,
   type UsdtNetwork,
 } from './utils/orders';
@@ -147,14 +147,18 @@ import {
   getCurrentWebVersion,
   type AppUpdateCheckResult,
 } from './utils/appUpdate';
-import { downloadAndInstallApkNative } from './utils/nativeApkUpdater';
+import {
+  downloadAndInstallApkNative,
+  getPendingApkStatusNative,
+  openExternalApkDownloadNative,
+  retryInstallDownloadedApkNative,
+} from './utils/nativeApkUpdater';
 import {
   buildNativeAuthBridgeUrl,
   createNativeAuthState,
   parseNativeAuthCallbackUrl,
 } from './utils/nativeAuth';
 import {
-  JOIN_COMPLETION_BONUS_POINTS,
   NEWBIE_FIRST_ORDER_BONUS_INR,
   REFERRAL_BUY_COMMISSION_RATE,
   REFERRAL_FIRST_ORDER_FLAT_INR,
@@ -378,15 +382,6 @@ export default function App() {
     }
   };
 
-  const readStoredBiometricMethod = (): BiometricMethod => {
-    try {
-      const saved = window.localStorage.getItem('bropay_biometric_method');
-      return saved === 'fingerprint' ? 'fingerprint' : 'face';
-    } catch {
-      return 'face';
-    }
-  };
-
   const readReturningSession = (): boolean => {
     try {
       return window.localStorage.getItem('bropay_has_session') === 'true';
@@ -418,9 +413,6 @@ export default function App() {
   const [upiPool, setUpiPool] = useState<PoolUpiAccount[]>(UPI_POOL);
   const [auditLog, setAuditLog] = useState<AdminAuditEntry[]>([]);
 
-  const [biometricMethod, setBiometricMethod] = useState<BiometricMethod>(() =>
-    typeof window !== 'undefined' ? readStoredBiometricMethod() : 'face'
-  );
   const [isVaultUnlocked, setIsVaultUnlocked] = useState<boolean>(
     () =>
       !shouldEngageBiometricGate({
@@ -507,6 +499,7 @@ export default function App() {
   const [apkDownloadStatus, setApkDownloadStatus] = useState<string | null>(
     null
   );
+  const [apkReadyToInstall, setApkReadyToInstall] = useState<boolean>(false);
   const [appVersionLabel, setAppVersionLabel] = useState<string>(
     () => `v${getCurrentWebVersion()}`
   );
@@ -518,6 +511,9 @@ export default function App() {
   const ordersHydratedRef = useRef<boolean>(false);
   const queuedStatusPopupRef = useRef<StatusResult | null>(null);
   const isAdminViewRef = useRef(false);
+  const transferringRef = useRef(false);
+  const transferringUsdtRef = useRef(false);
+  const claimingRewardRef = useRef(false);
   const pendingNativeAuthRef = useRef<{
     state: string;
     resolve: () => void;
@@ -543,11 +539,6 @@ export default function App() {
   const referralCode = useMemo(
     () => generateReferralCode(user.name),
     [user.name]
-  );
-
-  const portfolioSummary = useMemo(
-    () => computePortfolioSummary(holdings),
-    [holdings]
   );
 
   const unreadCount = useMemo(
@@ -831,48 +822,109 @@ export default function App() {
     [isNativeAuthBridge]
   );
 
-  const handleDownloadApk = useCallback((url: string) => {
-    const targetUrl = url || PUBLIC_APK_DOWNLOAD_URL;
-    if (Capacitor.isNativePlatform()) {
-      setApkDownloadProgress(0);
-      setApkDownloadStatus('Connecting to BroPay update server...');
-      void downloadAndInstallApkNative(targetUrl, (event) => {
-        if (event.state === 'starting') {
-          setApkDownloadProgress(0);
-          setApkDownloadStatus('Downloading BroPay update...');
-        } else if (event.state === 'downloading') {
-          setApkDownloadProgress(event.percent);
-          setApkDownloadStatus(`Downloading update (${event.percent}%)...`);
-        } else if (event.state === 'ready') {
-          setApkDownloadProgress(100);
-          setApkDownloadStatus('Opening Android Package Installer...');
-        } else if (event.state === 'error') {
-          setApkDownloadProgress(null);
-          setApkDownloadStatus('Download interrupted. Tap Update to retry.');
+  const handleDownloadApk = useCallback(
+    async (url: string) => {
+      const targetUrl = url || PUBLIC_APK_DOWNLOAD_URL;
+      if (Capacitor.isNativePlatform()) {
+        if (apkReadyToInstall) {
+          try {
+            const pending = await getPendingApkStatusNative();
+            if (pending.ready) {
+              const retryRes = await retryInstallDownloadedApkNative();
+              if (retryRes.started) {
+                setApkDownloadProgress(100);
+                setApkDownloadStatus('Installer opened — tap Install to complete update.');
+                return;
+              }
+              if (retryRes.needsPermission) {
+                setApkReadyToInstall(true);
+                setApkDownloadProgress(100);
+                setApkDownloadStatus(
+                  'Enable "Install unknown apps" for BroPay in Android Settings, then return here.'
+                );
+                return;
+              }
+            }
+          } catch {
+            // Fall through to fresh download if cached installer check fails
+          }
+          setApkReadyToInstall(false);
         }
-      })
-        .then((res) => {
-          if (res.needsPermission) {
+
+        setApkDownloadProgress(0);
+        setApkDownloadStatus('Connecting to BroPay update server...');
+        void downloadAndInstallApkNative(targetUrl, (event) => {
+          if (event.state === 'starting') {
+            setApkReadyToInstall(false);
+            setApkDownloadProgress(0);
+            setApkDownloadStatus('Downloading BroPay update...');
+          } else if (event.state === 'downloading') {
+            setApkDownloadProgress(event.percent);
+            setApkDownloadStatus(`Downloading update (${event.percent}%)...`);
+          } else if (event.state === 'ready') {
+            setApkReadyToInstall(true);
+            setApkDownloadProgress(100);
+            setApkDownloadStatus('Opening Android Package Installer...');
+          } else if (event.state === 'error') {
+            setApkReadyToInstall(false);
             setApkDownloadProgress(null);
-            setApkDownloadStatus(
-              'Enable "Install unknown apps" for BroPay in Android Settings, then tap Update again.'
-            );
-          } else if (!res.started) {
-            setApkDownloadProgress(null);
-            setApkDownloadStatus('Could not start installer automatically. Please retry.');
-          } else {
-            setApkDownloadStatus('Installer opened — tap Install to complete update.');
+            setApkDownloadStatus('Download interrupted. Tap Update or use System Browser.');
           }
         })
-        .catch(() => {
-          setApkDownloadProgress(null);
-          setApkDownloadStatus('Update download failed. Check your connection and retry.');
-        });
+          .then((res) => {
+            if (res.needsPermission) {
+              setApkReadyToInstall(true);
+              setApkDownloadProgress(100);
+              setApkDownloadStatus(
+                'Enable "Install unknown apps" for BroPay in Android Settings — installer will auto-open when you return.'
+              );
+            } else if (!res.started) {
+              setApkDownloadProgress(null);
+              setApkDownloadStatus(
+                'Could not start installer automatically. Try System Browser below.'
+              );
+            } else {
+              setApkReadyToInstall(true);
+              setApkDownloadProgress(100);
+              setApkDownloadStatus('Installer opened — tap Install to complete update.');
+            }
+          })
+          .catch(() => {
+            setApkReadyToInstall(false);
+            setApkDownloadProgress(null);
+            setApkDownloadStatus(
+              'In-app download failed. Use System Browser fallback below or retry.'
+            );
+          });
+        return;
+      }
+
+      const anchor = document.createElement('a');
+      anchor.href = targetUrl;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+    },
+    [apkReadyToInstall]
+  );
+
+  const handleOpenBrowserApkDownload = useCallback((url: string) => {
+    const targetUrl = url || PUBLIC_APK_DOWNLOAD_URL;
+    if (Capacitor.isNativePlatform()) {
+      void openExternalApkDownloadNative(targetUrl).then((opened) => {
+        if (!opened) {
+          setApkDownloadStatus('Could not open System Browser. Please retry Update.');
+        } else {
+          setApkDownloadStatus('Opened direct APK link in your default Android browser.');
+        }
+      });
       return;
     }
     const anchor = document.createElement('a');
     anchor.href = targetUrl;
-    anchor.download = 'BroPay-Android.apk';
+    anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
     document.body.appendChild(anchor);
     anchor.click();
@@ -887,9 +939,30 @@ export default function App() {
     if (isNativeAuthBridge) return;
     void runAppUpdateCheck();
 
+    const checkPendingApkInstallOnResume = async () => {
+      if (!Capacitor.isNativePlatform()) return;
+      try {
+        const pending = await getPendingApkStatusNative();
+        if (pending.ready) {
+          setApkReadyToInstall(true);
+          if (pending.canInstall) {
+            setApkDownloadProgress(100);
+            setApkDownloadStatus('Opening Android Package Installer...');
+            const retryRes = await retryInstallDownloadedApkNative();
+            if (retryRes.started) {
+              setApkDownloadStatus('Installer opened — tap Install to complete update.');
+            }
+          }
+        }
+      } catch {
+        // Non-blocking native resume check
+      }
+    };
+
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         void runAppUpdateCheck();
+        void checkPendingApkInstallOnResume();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -899,6 +972,7 @@ export default function App() {
       void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive) {
           void runAppUpdateCheck();
+          void checkPendingApkInstallOnResume();
         }
       })
         .then((handle) => {
@@ -1846,6 +1920,8 @@ export default function App() {
             usdtBuyRateInr: d.usdtBuyRateInr,
             usdtSellRateInr: d.usdtSellRateInr,
             usdtOrdersEnabled: d.usdtOrdersEnabled,
+            minUsdtOrderQty: d.minUsdtOrderQty,
+            maxUsdtOrderQty: d.maxUsdtOrderQty,
             usdtEnabledNetworks: d.usdtEnabledNetworks,
           });
           setOrderFeedConfig(nextCfg);
@@ -2095,31 +2171,40 @@ export default function App() {
     setIsVaultUnlocked(false);
   };
 
-  const handleChangeBiometricMethod = (method: BiometricMethod) => {
-    setBiometricMethod(method);
-    try {
-      window.localStorage.setItem('bropay_biometric_method', method);
-    } catch {
-      // ignore
+  const handleToggleBiometricLock = async (): Promise<{
+    ok: boolean;
+    error?: string;
+  }> => {
+    const turningOff = settings.biometricLock;
+    const authRes = await authenticateBiometricUnlock(
+      turningOff ? 'Disable Fingerprint Lock' : 'Enable Fingerprint Lock',
+      turningOff
+        ? 'Verify your fingerprint to turn off BroPay App Lock'
+        : 'Verify your fingerprint once to activate BroPay App Lock'
+    );
+    if (!authRes.ok) {
+      return {
+        ok: false,
+        error:
+          authRes.error ||
+          'Fingerprint verification failed. App Lock setting was not changed.',
+      };
     }
+
+    const nextEnabled = !turningOff;
+    setSettings((prev) => ({ ...prev, biometricLock: nextEnabled }));
+    setIsVaultUnlocked(true);
+    try {
+      window.localStorage.setItem('bropay_biometric_lock', String(nextEnabled));
+    } catch {
+      // ignore storage errors
+    }
+    return { ok: true };
   };
 
   const handleToggleSetting = (key: keyof AppSettings) => {
     if (key === 'biometricLock') {
-      const next = nextLockStateOnToggle(
-        settings.biometricLock,
-        isVaultUnlocked
-      );
-      setSettings((prev) => ({ ...prev, biometricLock: next.biometricLock }));
-      setIsVaultUnlocked(next.isVaultUnlocked);
-      try {
-        window.localStorage.setItem(
-          'bropay_biometric_lock',
-          String(next.biometricLock)
-        );
-      } catch {
-        // ignore
-      }
+      void handleToggleBiometricLock();
       return;
     }
     setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -2702,10 +2787,29 @@ export default function App() {
     note: string
   ) => {
     setWalletModalKind(null);
-    if (!firebaseUser) return;
+    if (!firebaseUser || transferringRef.current) return;
     const uid = firebaseUser.uid;
     const ref = generateTxnRef();
     const timestamp = formatTimeNowLabel();
+
+    if (!Number.isFinite(amount) || amount < 10 || amount > walletBalance) {
+      setStatusResult({
+        success: false,
+        status: 'failed',
+        actionType: 'transfer',
+        title: 'Invalid Transfer Amount',
+        subtitle: 'Wallet Balance Check Failed',
+        amount: Number.isFinite(amount) ? amount : 0,
+        referenceId: ref,
+        timestamp,
+        paymentMethod: 'BroPay Wallet',
+        errorReason:
+          amount > walletBalance
+            ? 'Insufficient INR wallet balance for this transfer.'
+            : 'Minimum P2P transfer amount is ₹10.',
+      });
+      return;
+    }
 
     if (primaryAdminUser?.accountStatus !== 'active' || primaryAdminUser?.walletFrozen) {
       setStatusResult({
@@ -2748,6 +2852,7 @@ export default function App() {
     const nextBalance = Math.max(0, Math.round((walletBalance - amount) * 100) / 100);
     const transferId = makeDocId('p2p');
     const senderTxnId = makeDocId('txn');
+    transferringRef.current = true;
 
     try {
       const batch = writeBatch(db);
@@ -2869,6 +2974,8 @@ export default function App() {
         return;
       }
       handleFirestoreError(err, OperationType.WRITE, `p2pTransfers/${transferId}`);
+    } finally {
+      transferringRef.current = false;
     }
   };
 
@@ -2982,17 +3089,12 @@ export default function App() {
     }
   };
 
-  const handleConfirmUsdtBuy = async (input: {
+  const handleTransferUsdtToWallet = async (input: {
     usdtQty: number;
-    marketRateInr: number;
-    buyRateInr: number;
-    subtotalInr: number;
-    platformFeeInr: number;
-    totalPayableInr: number;
-    network?: UsdtNetwork;
-    custodyAddress?: string;
+    network: UsdtNetwork;
+    toAddress: string;
   }) => {
-    if (!firebaseUser) return;
+    if (!firebaseUser || transferringUsdtRef.current) return;
     if (
       primaryAdminUser &&
       (primaryAdminUser.accountStatus !== 'active' || primaryAdminUser.walletFrozen)
@@ -3000,158 +3102,45 @@ export default function App() {
       return;
     }
     const uid = firebaseUser.uid;
-    const swapQuote = calculateInternalUsdtSwapQuote({
+    const check = validateUsdtTransfer({
       usdtQty: input.usdtQty,
-      marketRateInr: orderFeedConfig.usdtMarketRateInr,
-      sellRateInr: orderFeedConfig.usdtSellRateInr,
+      availableUsdtBalance: usdtBalance,
+      network: input.network,
+      toAddress: input.toAddress,
     });
-    if (swapQuote.usdtQty <= 0 || swapQuote.totalPayableInr <= 0 || swapQuote.totalPayableInr > walletBalance) {
+    if (!check.ok) {
       setStatusResult({
         success: false,
         status: 'failed',
-        actionType: 'invest',
-        title: 'Insufficient INR Balance',
-        subtitle: 'Internal USDT swap requires sufficient INR wallet balance',
-        amount: swapQuote.totalPayableInr,
+        actionType: 'transfer',
+        title: 'USDT Transfer Failed',
+        subtitle: 'Check wallet address format and USDT balance',
+        amount: 0,
+        amountLabel: `${check.cleanQty.toFixed(2)} USDT`,
         referenceId: generateTxnRef(),
         timestamp: formatTimeNowLabel(),
-        paymentMethod: 'BroPay Wallet (INR)',
-        errorReason: 'Available INR wallet balance is lower than the parity swap amount.',
+        paymentMethod: `USDT (${input.network})`,
+        errorReason: check.error || 'Invalid USDT transfer request.',
       });
       return;
     }
 
-    const ref = generateTxnRef();
-    const timestamp = formatTimeNowLabel();
-    const orderCode = `SWAP-${ref.slice(-4)}`;
-    const networkLabel = input.network || 'TRC20';
-    // Zero-arbitrage market parity swap: no discount, no commission, no newbie/referral bonus.
-    const nextBalance = Math.max(
-      0,
-      Math.round((walletBalance - swapQuote.totalPayableInr) * 100) / 100
-    );
-    const nextUsdt = Math.round((usdtBalance + swapQuote.usdtQty) * 100) / 100;
-    const existingHolding = holdings.find((h) => h.planId === 'plan-usdt-buy');
-    const txnId = makeDocId('txn');
-    const notifId = makeDocId('notif');
-
-    try {
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'users', uid), {
-        walletBalanceInr: nextBalance,
-        usdtBalance: nextUsdt,
-        updatedAt: serverTimestamp(),
-      });
-
-      if (existingHolding) {
-        batch.update(doc(db, 'users', uid, 'holdings', existingHolding.id), {
-          investedAmount:
-            Math.round((existingHolding.investedAmount + swapQuote.totalPayableInr) * 100) / 100,
-          currentValue:
-            Math.round((existingHolding.currentValue + swapQuote.totalPayableInr) * 100) / 100,
-          units: Math.round(((existingHolding.units ?? 0) + swapQuote.usdtQty) * 100) / 100,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        const holdId = makeDocId('hold-usdt');
-        batch.set(doc(db, 'users', uid, 'holdings', holdId), {
-          id: holdId,
-          userId: uid,
-          planId: 'plan-usdt-buy',
-          planName: `USDT Vault (${networkLabel})`,
-          category: 'USDT',
-          investedAmount: swapQuote.totalPayableInr,
-          currentValue: swapQuote.totalPayableInr,
-          roiPct: 0,
-          startDate: formatTodayDateLabel(),
-          maturityDate: 'Instant Liquidity',
-          dayChangeAmount: 0,
-          risk: 'Low',
-          units: swapQuote.usdtQty,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      batch.set(doc(db, 'users', uid, 'transactions', txnId), {
-        id: txnId,
-        userId: uid,
-        referenceId: ref,
-        title: `Swapped ${swapQuote.usdtQty} USDT @ ₹${swapQuote.swapRateInr.toFixed(2)}`,
-        subtitle: `INR Wallet → USDT (${networkLabel} · Market Parity)`,
-        type: 'invest',
-        amount: -swapQuote.totalPayableInr,
-        status: 'completed',
-        timestamp,
-        dateLabel: 'Today',
-        paymentMethod: 'BroPay Wallet (INR)',
-        note: `Market parity swap @ ₹${swapQuote.swapRateInr.toFixed(2)}/USDT · ${networkLabel}${
-          input.custodyAddress ? ` · Custody: ${input.custodyAddress.slice(0, 42)}` : ''
-        }`,
-        orderCode,
-        feeInr: 0,
-        categoryTag: 'USDT Wallet Swap',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      batch.set(doc(db, 'users', uid, 'notifications', notifId), {
-        id: notifId,
-        userId: uid,
-        title: `Swapped ${swapQuote.usdtQty} USDT (${networkLabel})`,
-        message: `Converted ₹${swapQuote.totalPayableInr.toLocaleString('en-IN')} INR to ${swapQuote.usdtQty} USDT at market parity (₹${swapQuote.swapRateInr.toFixed(2)}/USDT).`,
-        timeAgo: timestamp,
-        category: 'investment',
-        read: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      await batch.commit();
-
-      setStatusResult({
-        success: true,
-        actionType: 'invest',
-        title: 'USDT Swap Completed',
-        subtitle: `${swapQuote.usdtQty} USDT (${networkLabel}) @ ₹${swapQuote.swapRateInr.toFixed(2)}/USDT`,
-        amount: swapQuote.totalPayableInr,
-        referenceId: ref,
-        timestamp,
-        paymentMethod: 'BroPay Wallet (INR Parity)',
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
-    }
-  };
-
-  const handleSellUsdtToInr = async (usdtQty: number, sellRateInr: number) => {
-    if (!firebaseUser) return;
-    if (
-      primaryAdminUser &&
-      (primaryAdminUser.accountStatus !== 'active' || primaryAdminUser.walletFrozen)
-    ) {
-      return;
-    }
-    const uid = firebaseUser.uid;
-    if (!Number.isFinite(usdtQty) || usdtQty <= 0 || usdtQty > usdtBalance) {
-      return;
-    }
-
-    const quote = calculateUsdtSellQuote({ usdtQty, sellRateInr });
     const nextUsdt = Math.max(
       0,
-      Math.round((usdtBalance - quote.usdtQty) * 100) / 100
+      Math.round((usdtBalance - check.cleanQty) * 100) / 100
     );
     const ref = generateTxnRef();
     const timestamp = formatTimeNowLabel();
-    const txnId = makeDocId('txn-usdt-sell');
+    const txnId = makeDocId('txn-usdt-xfer');
     const notifId = makeDocId('notif');
     const existingUsdtHolding = holdings.find((h) => h.planId === 'plan-usdt-buy');
+    const marketRate = sanitizeOrderFeedConfig(orderFeedConfig).usdtMarketRateInr;
+    const shortAddr = `${check.cleanAddress.slice(0, 8)}...${check.cleanAddress.slice(-6)}`;
+    transferringUsdtRef.current = true;
 
     try {
       const batch = writeBatch(db);
       batch.update(doc(db, 'users', uid), {
-        walletBalanceInr: increment(quote.netReceiveInr),
         usdtBalance: nextUsdt,
         updatedAt: serverTimestamp(),
       });
@@ -3160,20 +3149,20 @@ export default function App() {
         const currentUnits = existingUsdtHolding.units ?? 0;
         const nextUnits = Math.max(
           0,
-          Math.round((currentUnits - quote.usdtQty) * 100) / 100
+          Math.round((currentUnits - check.cleanQty) * 100) / 100
         );
         if (nextUnits <= 0) {
           batch.delete(doc(db, 'users', uid, 'holdings', existingUsdtHolding.id));
         } else {
-          const soldRatio =
-            currentUnits > 0 ? Math.min(1, quote.usdtQty / currentUnits) : 1;
+          const sentRatio =
+            currentUnits > 0 ? Math.min(1, check.cleanQty / currentUnits) : 1;
           const nextInvested = Math.max(
             0,
-            Math.round(existingUsdtHolding.investedAmount * (1 - soldRatio) * 100) / 100
+            Math.round(existingUsdtHolding.investedAmount * (1 - sentRatio) * 100) / 100
           );
           batch.update(doc(db, 'users', uid, 'holdings', existingUsdtHolding.id), {
             investedAmount: nextInvested,
-            currentValue: Math.round(nextUnits * sellRateInr * 100) / 100,
+            currentValue: Math.round(nextUnits * marketRate * 100) / 100,
             units: nextUnits,
             updatedAt: serverTimestamp(),
           });
@@ -3184,15 +3173,17 @@ export default function App() {
         id: txnId,
         userId: uid,
         referenceId: ref,
-        title: `Sold ${quote.usdtQty} USDT @ ₹${sellRateInr.toFixed(2)}`,
-        subtitle: 'Instant USDT to INR Wallet Settlement',
-        type: 'returns',
-        amount: quote.netReceiveInr,
+        title: `Transferred ${check.cleanQty.toFixed(2)} USDT (${input.network})`,
+        subtitle: `Sent to ${shortAddr} · ₹0 Gas`,
+        type: 'transfer',
+        amount: 0,
         status: 'completed',
         timestamp,
         dateLabel: 'Today',
-        paymentMethod: 'BroPay USDT Desk',
-        categoryTag: 'USDT Sell',
+        paymentMethod: `BroPay USDT (${input.network})`,
+        counterparty: check.cleanAddress.slice(0, 160),
+        note: `${check.cleanQty.toFixed(2)} USDT on ${input.network} to ${check.cleanAddress}`.slice(0, 300),
+        categoryTag: 'USDT Transfer',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -3200,8 +3191,8 @@ export default function App() {
       batch.set(doc(db, 'users', uid, 'notifications', notifId), {
         id: notifId,
         userId: uid,
-        title: `Sold ${quote.usdtQty} USDT for ₹${quote.netReceiveInr.toLocaleString('en-IN')}`,
-        message: `Credited ₹${quote.netReceiveInr.toLocaleString('en-IN')} INR instantly at ₹${sellRateInr.toFixed(2)}/USDT (0% fee).`,
+        title: `Transferred ${check.cleanQty.toFixed(2)} USDT (${input.network})`,
+        message: `Dispatched ${check.cleanQty.toFixed(2)} USDT via ${input.network} to ${shortAddr}.`,
         timeAgo: timestamp,
         category: 'wallet',
         read: false,
@@ -3214,16 +3205,19 @@ export default function App() {
       setStatusResult({
         success: true,
         status: 'success',
-        actionType: 'deposit',
-        title: 'USDT Sold to INR Wallet',
-        subtitle: `${quote.usdtQty} USDT settled @ ₹${sellRateInr.toFixed(2)}/USDT`,
-        amount: quote.netReceiveInr,
+        actionType: 'transfer',
+        title: 'USDT Transfer Dispatched',
+        subtitle: `${check.cleanQty.toFixed(2)} USDT sent via ${input.network} to ${shortAddr}`,
+        amount: 0,
+        amountLabel: `${check.cleanQty.toFixed(2)} USDT`,
         referenceId: ref,
         timestamp,
-        paymentMethod: 'BroPay USDT Desk',
+        paymentMethod: `BroPay USDT (${input.network})`,
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+    } finally {
+      transferringUsdtRef.current = false;
     }
   };
 
@@ -3530,7 +3524,7 @@ export default function App() {
               category: 'USDT',
               investedAmount: target.order.amount,
               currentValue: marketValueInr,
-              roiPct: 3.57,
+              roiPct: USDT_ORDER_COMMISSION_PCT,
               startDate: formatTodayDateLabel(),
               maturityDate: 'Instant Liquidity',
               dayChangeAmount:
@@ -4094,6 +4088,8 @@ export default function App() {
         usdtBuyRateInr: clean.usdtBuyRateInr,
         usdtSellRateInr: clean.usdtSellRateInr,
         usdtOrdersEnabled: clean.usdtOrdersEnabled,
+        minUsdtOrderQty: clean.minUsdtOrderQty,
+        maxUsdtOrderQty: clean.maxUsdtOrderQty,
         usdtEnabledNetworks: clean.usdtEnabledNetworks,
         updatedAt: serverTimestamp(),
       });
@@ -4119,7 +4115,7 @@ export default function App() {
       body: JSON.stringify(clean),
     }).catch(() => {});
     await appendAudit(
-      `Updated order feed: ${clean.visibleOrderCount} orders, ₹${clean.minOrderAmountInr.toLocaleString('en-IN')}–₹${clean.maxOrderAmountInr.toLocaleString('en-IN')}, USDT Buy ₹${clean.usdtBuyRateInr.toFixed(2)} / Sell ₹${clean.usdtSellRateInr.toFixed(2)} / Market ₹${clean.usdtMarketRateInr.toFixed(2)}, USDT Desk ${clean.usdtOrdersEnabled ? `ON (${clean.usdtEnabledNetworks.join('/')})` : 'PAUSED'}, Point System ${clean.pointDiscountEnabled ? 'ON' : 'OFF'}`,
+      `Updated order feed: ${clean.visibleOrderCount} orders, ₹${clean.minOrderAmountInr.toLocaleString('en-IN')}–₹${clean.maxOrderAmountInr.toLocaleString('en-IN')}, USDT Limits ${clean.minUsdtOrderQty}–${clean.maxUsdtOrderQty} USDT, USDT Buy ₹${clean.usdtBuyRateInr.toFixed(2)} / Sell ₹${clean.usdtSellRateInr.toFixed(2)} / Market ₹${clean.usdtMarketRateInr.toFixed(2)}, USDT Desk ${clean.usdtOrdersEnabled ? `ON (${clean.usdtEnabledNetworks.join('/')})` : 'PAUSED'}, Point System ${clean.pointDiscountEnabled ? 'ON' : 'OFF'}`,
       'Order Feed Config'
     );
   };
@@ -4186,55 +4182,6 @@ export default function App() {
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `upiPool/${poolId}`);
-    }
-  };
-
-  const handleRedeemHolding = async (holding: ActiveInvestment) => {
-    if (!firebaseUser) return;
-    const uid = firebaseUser.uid;
-    const ref = generateTxnRef();
-    const redeemValue = holding.currentValue;
-    const nextBalance = Math.round((walletBalance + redeemValue) * 100) / 100;
-    const timestamp = formatTimeNowLabel();
-    const txnId = makeDocId('txn');
-
-    try {
-      const batch = writeBatch(db);
-      batch.delete(doc(db, 'users', uid, 'holdings', holding.id));
-      batch.update(doc(db, 'users', uid), {
-        walletBalanceInr: nextBalance,
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'users', uid, 'transactions', txnId), {
-        id: txnId,
-        userId: uid,
-        referenceId: ref,
-        title: `Redeemed ${holding.planName}`,
-        subtitle: 'Portfolio Redemption',
-        type: 'returns',
-        amount: redeemValue,
-        status: 'completed',
-        timestamp,
-        dateLabel: 'Today',
-        paymentMethod: 'BroPay Wallet',
-        categoryTag: 'Redemption',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-
-      setStatusResult({
-        success: true,
-        actionType: 'redeem',
-        title: 'Holding Redeemed',
-        subtitle: `${holding.planName} credited to wallet`,
-        amount: redeemValue,
-        referenceId: ref,
-        timestamp,
-        paymentMethod: 'BroPay Wallet',
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}/holdings/${holding.id}`);
     }
   };
 
@@ -4320,29 +4267,8 @@ export default function App() {
     }
   };
 
-  const handleCompleteReferralJoin = async (referralId: string) => {
-    if (!isAdmin || !firebaseUser) return;
-    const uid = firebaseUser.uid;
-    const found = referrals.find((r) => r.id === referralId);
-    if (!found || found.status === 'joined') return;
-    try {
-      await updateDoc(doc(db, 'users', uid, 'referrals', referralId), {
-        status: 'joined',
-        pointsAwarded: found.pointsAwarded + JOIN_COMPLETION_BONUS_POINTS,
-        updatedAt: serverTimestamp(),
-      });
-      await addNotification(
-        `${found.friendName} joined BroPay!`,
-        `+${JOIN_COMPLETION_BONUS_POINTS} referral completion bonus points added to your balance.`,
-        'promo'
-      );
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/referrals/${referralId}`);
-    }
-  };
-
   const handleClaimDailyCheckIn = async () => {
-    if (!firebaseUser) return;
+    if (!firebaseUser || claimingRewardRef.current) return;
     const uid = firebaseUser.uid;
     const evalRes = evaluateDailyCheckIn({
       lastCheckInDate: user.dailyCheckInDate,
@@ -4355,6 +4281,7 @@ export default function App() {
     const rewId = makeDocId('rew-chk');
     const txnId = makeDocId('txn-chk');
     const notifId = makeDocId('notif');
+    claimingRewardRef.current = true;
 
     try {
       const batch = writeBatch(db);
@@ -4416,11 +4343,13 @@ export default function App() {
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+    } finally {
+      claimingRewardRef.current = false;
     }
   };
 
   const handleClaimOrderMilestone = async (targetCount: number) => {
-    if (!firebaseUser) return;
+    if (!firebaseUser || claimingRewardRef.current) return;
     const uid = firebaseUser.uid;
     const milestone = ORDER_MILESTONES.find((m) => m.count === targetCount);
     if (!milestone) return;
@@ -4440,6 +4369,7 @@ export default function App() {
     const rewId = makeDocId('rew-mil');
     const txnId = makeDocId('txn-mil');
     const notifId = makeDocId('notif');
+    claimingRewardRef.current = true;
 
     try {
       const batch = writeBatch(db);
@@ -4501,6 +4431,8 @@ export default function App() {
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+    } finally {
+      claimingRewardRef.current = false;
     }
   };
 
@@ -4783,17 +4715,20 @@ export default function App() {
   if (authStage !== 'app' || !firebaseUser) {
     return (
       <>
-        {appUpdateInfo?.apkUpdate.forceUpdate && (
-          <AppUpdateBanner
-            updateInfo={appUpdateInfo}
-            dismissed={false}
-            downloadProgress={apkDownloadProgress}
-            downloadStatusMessage={apkDownloadStatus}
-            onDismiss={() => {}}
-            onRefreshWeb={handleRefreshWeb}
-            onDownloadApk={handleDownloadApk}
-          />
-        )}
+        {appUpdateInfo?.isNative &&
+          (appUpdateInfo.apkUpdate.hasUpdate || appUpdateInfo.apkUpdate.forceUpdate) && (
+            <AppUpdateBanner
+              updateInfo={appUpdateInfo}
+              dismissed={false}
+              downloadProgress={apkDownloadProgress}
+              downloadStatusMessage={apkDownloadStatus}
+              readyToInstall={apkReadyToInstall}
+              onDismiss={() => {}}
+              onRefreshWeb={handleRefreshWeb}
+              onDownloadApk={handleDownloadApk}
+              onOpenBrowserDownload={handleOpenBrowserApkDownload}
+            />
+          )}
         <SplashAndOnboarding
           stage={authStage === 'app' ? 'auth' : authStage}
           onStageChange={(next) => {
@@ -4810,15 +4745,29 @@ export default function App() {
 
   if (settings.biometricLock && !isVaultUnlocked) {
     return (
-      <BiometricLockGate
-        user={user}
-        method={biometricMethod}
-        onChangeMethod={handleChangeBiometricMethod}
-        onUnlock={() => setIsVaultUnlocked(true)}
-        onLogout={() => {
-          void handleLogout();
-        }}
-      />
+      <>
+        {appUpdateInfo?.isNative &&
+          (appUpdateInfo.apkUpdate.hasUpdate || appUpdateInfo.apkUpdate.forceUpdate) && (
+            <AppUpdateBanner
+              updateInfo={appUpdateInfo}
+              dismissed={false}
+              downloadProgress={apkDownloadProgress}
+              downloadStatusMessage={apkDownloadStatus}
+              readyToInstall={apkReadyToInstall}
+              onDismiss={() => {}}
+              onRefreshWeb={handleRefreshWeb}
+              onDownloadApk={handleDownloadApk}
+              onOpenBrowserDownload={handleOpenBrowserApkDownload}
+            />
+          )}
+        <BiometricLockGate
+          user={user}
+          onUnlock={() => setIsVaultUnlocked(true)}
+          onLogout={() => {
+            void handleLogout();
+          }}
+        />
+      </>
     );
   }
 
@@ -4879,9 +4828,7 @@ export default function App() {
               }`}
             >
               <span className="inline-flex items-center gap-2">
-                <ShieldCheck
-                  className={`w-4 h-4 ${isAdminView ? 'text-[#0A0A0A]' : 'text-amber-600'}`}
-                />
+                <AdminShieldBadgeIcon className="w-5 h-5 shrink-0" />
                 <span>Admin Panel</span>
               </span>
               {totalPendingAdminCount > 0 && (
@@ -4953,7 +4900,7 @@ export default function App() {
                     : 'bg-neutral-50 border-neutral-200 text-amber-700'
                 }`}
               >
-                <ShieldCheck className="w-4 h-4" />
+                <AdminShieldBadgeIcon className="w-5 h-5 shrink-0" />
                 <span>Admin</span>
                 {totalPendingAdminCount > 0 && (
                   <span className="font-mono">{totalPendingAdminCount}</span>
@@ -4969,7 +4916,7 @@ export default function App() {
                 title="Lock wallet vault"
                 className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 flex items-center justify-center gap-1.5 text-neutral-700 hover:text-amber-700 transition-colors"
               >
-                <Lock className="w-4 h-4" />
+                <VaultLockBadgeIcon className="w-5 h-5 shrink-0" />
                 <span className="hidden sm:inline text-xs font-semibold">Lock</span>
               </button>
             )}
@@ -4980,7 +4927,7 @@ export default function App() {
               aria-label={`Open notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
               className="relative min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 flex items-center justify-center gap-1.5 text-neutral-700 hover:text-amber-700 transition-colors"
             >
-              <Bell className="w-4 h-4" />
+              <NotificationBellBadgeIcon className="w-5 h-5 shrink-0" />
               {unreadCount > 0 && (
                 <span className="text-[11px] font-mono font-bold text-amber-700 tabular-nums">
                   {unreadCount}
@@ -4997,9 +4944,11 @@ export default function App() {
             dismissed={updateBannerDismissed}
             downloadProgress={apkDownloadProgress}
             downloadStatusMessage={apkDownloadStatus}
+            readyToInstall={apkReadyToInstall}
             onDismiss={() => setUpdateBannerDismissed(true)}
             onRefreshWeb={handleRefreshWeb}
             onDownloadApk={handleDownloadApk}
+            onOpenBrowserDownload={handleOpenBrowserApkDownload}
           />
 
           {activeAlertBanner && (
@@ -5149,8 +5098,7 @@ export default function App() {
               accountStatus={primaryAdminUser?.accountStatus ?? 'active'}
               walletFrozen={primaryAdminUser?.walletFrozen ?? false}
               onBack={() => setUsdtViewOpen(false)}
-              onConfirmUsdtBuy={handleConfirmUsdtBuy}
-              onSellUsdtToInr={handleSellUsdtToInr}
+              onTransferUsdtToWallet={handleTransferUsdtToWallet}
               onCompleteCaughtOrder={handleCompleteCaughtOrder}
             />
           ) : (
@@ -5162,7 +5110,6 @@ export default function App() {
                   usdtBalance={usdtBalance}
                   maskBalances={maskBalances}
                   onToggleMask={() => setMaskBalances((m) => !m)}
-                  portfolioSummary={portfolioSummary}
                   recentTransactions={transactions}
                   firstBuyClaimed={firstBuyClaimed}
                   orderFeedConfig={orderFeedConfig}
@@ -5204,7 +5151,6 @@ export default function App() {
                   initialPlanId={selectedPlanId}
                   onClearInitialPlan={() => setSelectedPlanId(null)}
                   onConfirmInvestment={handleConfirmInvestment}
-                  onConfirmUsdtBuy={handleConfirmUsdtBuy}
                   onCompleteCaughtOrder={handleCompleteCaughtOrder}
                   onCreateAlert={handleCreateAlert}
                   onToggleAlertStatus={handleToggleAlertStatus}
@@ -5229,7 +5175,6 @@ export default function App() {
                   referralPayouts={referralPayouts}
                   redeemedPoints={redeemedPoints}
                   onBack={() => setActiveTab('home')}
-                  onCompleteReferralJoin={handleCompleteReferralJoin}
                 />
               )}
 
@@ -5261,7 +5206,6 @@ export default function App() {
                   isAdmin={isAdmin}
                   walletBalance={walletBalance}
                   settings={settings}
-                  biometricMethod={biometricMethod}
                   rewardHistory={rewardHistory}
                   transactions={transactions}
                   appVersionLabel={appVersionLabel}
@@ -5275,9 +5219,9 @@ export default function App() {
                     void runAppUpdateCheck({ forceRefresh: true, showFeedback: true });
                   }}
                   onDownloadApk={handleDownloadApk}
-                  onChangeBiometricMethod={handleChangeBiometricMethod}
                   onLockVaultNow={handleLockVaultNow}
                   onUpdateSetting={handleToggleSetting}
+                  onToggleBiometricLock={handleToggleBiometricLock}
                   onOpenServiceModal={() => setServiceModalOpen(true)}
                   onOpenOrderCheck={() => setOrderCheckOpen(true)}
                   onOpenAdminPanel={() => {

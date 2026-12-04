@@ -6,9 +6,9 @@ export type OrderCurrencyType = 'INR' | 'USDT';
 export type OrderCurrencyFilter = 'ALL' | OrderCurrencyType;
 
 export const ORDER_COMMISSION_PCT = 3.7;
-export const USDT_ORDER_COMMISSION_PCT = 4.7;
-export const USDT_BOOST_EXTRA_PCT = 2.3;
-export const USDT_BOOSTED_COMMISSION_PCT = 7.0;
+export const USDT_ORDER_COMMISSION_PCT = 1.7;
+export const USDT_BOOST_EXTRA_PCT = 1.3;
+export const USDT_BOOSTED_COMMISSION_PCT = 3.0;
 export const USDT_CASH_BONUS_STEP_INR = 500;
 export const USDT_CASH_BONUS_PER_STEP_INR = 5;
 export const PLATFORM_FEE_PCT = 0;
@@ -17,6 +17,8 @@ export const USDT_DISCOUNT_INR = 3;
 export const DEFAULT_USDT_MARKET_PRICE_INR = USDT_MARKET_PRICE_INR;
 export const DEFAULT_USDT_BUY_RATE_INR = USDT_MARKET_PRICE_INR - USDT_DISCOUNT_INR;
 export const DEFAULT_USDT_SELL_RATE_INR = USDT_MARKET_PRICE_INR;
+export const DEFAULT_MIN_USDT_ORDER_QTY = 5;
+export const DEFAULT_MAX_USDT_ORDER_QTY = 1000;
 
 export type UsdtNetwork = 'TRC20' | 'BEP20' | 'ERC20';
 export const ALL_USDT_NETWORKS: UsdtNetwork[] = ['TRC20', 'BEP20', 'ERC20'];
@@ -151,6 +153,8 @@ export interface OrderFeedConfig {
   usdtMarketRateInr?: number;
   usdtBuyRateInr?: number;
   usdtSellRateInr?: number;
+  minUsdtOrderQty?: number;
+  maxUsdtOrderQty?: number;
   usdtOrdersEnabled?: boolean;
   usdtEnabledNetworks?: UsdtNetwork[];
 }
@@ -163,6 +167,8 @@ export interface SanitizedOrderFeedConfig extends OrderFeedConfig {
   usdtMarketRateInr: number;
   usdtBuyRateInr: number;
   usdtSellRateInr: number;
+  minUsdtOrderQty: number;
+  maxUsdtOrderQty: number;
   usdtOrdersEnabled: boolean;
   usdtEnabledNetworks: UsdtNetwork[];
 }
@@ -175,6 +181,8 @@ export const DEFAULT_ORDER_FEED_CONFIG: SanitizedOrderFeedConfig = {
   usdtMarketRateInr: USDT_MARKET_PRICE_INR,
   usdtBuyRateInr: USDT_MARKET_PRICE_INR - USDT_DISCOUNT_INR,
   usdtSellRateInr: USDT_MARKET_PRICE_INR,
+  minUsdtOrderQty: DEFAULT_MIN_USDT_ORDER_QTY,
+  maxUsdtOrderQty: DEFAULT_MAX_USDT_ORDER_QTY,
   usdtOrdersEnabled: true,
   usdtEnabledNetworks: [...ALL_USDT_NETWORKS],
 };
@@ -220,6 +228,17 @@ export function sanitizeOrderFeedConfig(
       : defaultBuyRate;
   const usdtBuyRateInr = Math.min(buyCandidate, usdtSellRateInr, usdtMarketRateInr);
 
+  const rawMinUsdt = Number(input?.minUsdtOrderQty);
+  const minUsdtOrderQty = Number.isFinite(rawMinUsdt)
+    ? Math.max(1, Math.min(100000, Math.round(rawMinUsdt)))
+    : DEFAULT_MIN_USDT_ORDER_QTY;
+
+  const rawMaxUsdt = Number(input?.maxUsdtOrderQty);
+  const maxUsdtCandidate = Number.isFinite(rawMaxUsdt)
+    ? Math.max(1, Math.min(100000, Math.round(rawMaxUsdt)))
+    : DEFAULT_MAX_USDT_ORDER_QTY;
+  const maxUsdtOrderQty = Math.max(minUsdtOrderQty, maxUsdtCandidate);
+
   const usdtOrdersEnabled =
     input?.usdtOrdersEnabled !== undefined ? Boolean(input.usdtOrdersEnabled) : true;
 
@@ -243,6 +262,8 @@ export function sanitizeOrderFeedConfig(
     usdtMarketRateInr,
     usdtBuyRateInr,
     usdtSellRateInr,
+    minUsdtOrderQty,
+    maxUsdtOrderQty,
     usdtOrdersEnabled,
     usdtEnabledNetworks,
   };
@@ -423,6 +444,62 @@ export function calculateUsdtSellQuote(params: {
   };
 }
 
+export function validateUsdtTransfer(params: {
+  usdtQty: number;
+  availableUsdtBalance: number;
+  network: UsdtNetwork;
+  toAddress: string;
+}): {
+  ok: boolean;
+  cleanAddress: string;
+  cleanQty: number;
+  error?: string;
+} {
+  const cleanQty =
+    Number.isFinite(params.usdtQty) && params.usdtQty > 0 ? round2(params.usdtQty) : 0;
+  const cleanAddress = params.toAddress.trim();
+
+  if (cleanQty <= 0) {
+    return {
+      ok: false,
+      cleanAddress,
+      cleanQty,
+      error: 'Enter a valid USDT amount greater than 0.',
+    };
+  }
+  if (cleanQty > round2(Math.max(0, params.availableUsdtBalance))) {
+    return {
+      ok: false,
+      cleanAddress,
+      cleanQty,
+      error: `Insufficient BroPay USDT balance (${params.availableUsdtBalance.toFixed(2)} USDT available).`,
+    };
+  }
+  if (params.network === 'TRC20') {
+    if (!/^T[a-zA-Z0-9]{25,40}$/.test(cleanAddress)) {
+      return {
+        ok: false,
+        cleanAddress,
+        cleanQty,
+        error: 'Enter a valid TRC20 wallet address starting with T (34 characters).',
+      };
+    }
+  } else if (!/^0x[a-fA-F0-9]{40}$/.test(cleanAddress)) {
+    return {
+      ok: false,
+      cleanAddress,
+      cleanQty,
+      error: `Enter a valid ${params.network} address starting with 0x (42 characters).`,
+    };
+  }
+
+  return {
+    ok: true,
+    cleanAddress,
+    cleanQty,
+  };
+}
+
 export function calculateQrExpiryRemaining(
   expiresAtMs: number,
   nowMs: number = Date.now()
@@ -522,6 +599,7 @@ export function generateLiveOrder(
     const marketRate = cfg.usdtMarketRateInr ?? USDT_MARKET_PRICE_INR;
     const buyRate = cfg.usdtBuyRateInr ?? Math.max(1, marketRate - USDT_DISCOUNT_INR);
     const matchingTiers = USDT_QTY_TIERS.filter((qty) => {
+      if (qty < cfg.minUsdtOrderQty || qty > cfg.maxUsdtOrderQty) return false;
       const sub = qty * buyRate;
       return sub >= cfg.minOrderAmountInr && sub <= cfg.maxOrderAmountInr;
     });
@@ -531,9 +609,12 @@ export function generateLiveOrder(
       usdtQty =
         matchingTiers[(seq * 3 + Math.floor(seedFloat * 23)) % matchingTiers.length];
     } else {
-      const minQty = Math.max(1, Math.ceil(cfg.minOrderAmountInr / buyRate));
-      const maxQty = Math.max(minQty, Math.floor(cfg.maxOrderAmountInr / buyRate));
-      const span = Math.max(0, maxQty - minQty);
+      const inrMinQty = Math.ceil(cfg.minOrderAmountInr / buyRate);
+      const inrMaxQty = Math.floor(cfg.maxOrderAmountInr / buyRate);
+      const minQty = Math.max(cfg.minUsdtOrderQty, inrMinQty <= cfg.maxUsdtOrderQty ? inrMinQty : cfg.minUsdtOrderQty);
+      const maxQty = Math.min(cfg.maxUsdtOrderQty, Math.max(minQty, inrMaxQty));
+      const boundedMax = Math.max(minQty, maxQty);
+      const span = Math.max(0, boundedMax - minQty);
       usdtQty = minQty + Math.floor(seedFloat * (span + 0.99));
     }
 
@@ -702,16 +783,21 @@ export function tickLiveOrderFeed(params: {
   const inBoundsExisting = params.currentOrders
     .filter((o) => {
       if (params.forceOrderType && o.orderType !== params.forceOrderType) return false;
-      if (o.amount < cfg.minOrderAmountInr || o.amount > cfg.maxOrderAmountInr) return false;
       if (o.orderType === 'USDT') {
         if (!cfg.usdtOrdersEnabled) return false;
+        const qty = o.usdtQty ?? 0;
+        if (qty < cfg.minUsdtOrderQty || qty > cfg.maxUsdtOrderQty) {
+          return false;
+        }
         if (o.usdtBuyRateInr !== cfg.usdtBuyRateInr || o.usdtMarketRateInr !== cfg.usdtMarketRateInr) {
           return false;
         }
         if (o.network && !cfg.usdtEnabledNetworks.includes(o.network)) {
           return false;
         }
+        return true;
       }
+      if (o.amount < cfg.minOrderAmountInr || o.amount > cfg.maxOrderAmountInr) return false;
       return true;
     })
     .map((o) => ({

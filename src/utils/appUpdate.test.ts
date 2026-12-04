@@ -57,7 +57,7 @@ test('evaluateApkUpdateStatus detects newer GitHub Release build over old instal
   });
 
   assert.equal(status.hasUpdate, true);
-  assert.equal(status.forceUpdate, false);
+  assert.equal(status.forceUpdate, true);
   assert.equal(status.latestBuild, 8);
   assert.equal(status.latestVersion, '1.0.2');
 });

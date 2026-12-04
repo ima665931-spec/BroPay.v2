@@ -65,6 +65,7 @@ import {
   DEFAULT_USDT_SELL_RATE_INR,
   ORDER_COMMISSION_PCT,
   USDT_NETWORK_OPTIONS,
+  USDT_ORDER_COMMISSION_PCT,
   sanitizeOrderFeedConfig,
   type OrderFeedConfig,
   type UsdtNetwork,
@@ -255,6 +256,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
   const [feedUsdtOrdersEnabled, setFeedUsdtOrdersEnabled] = useState<boolean>(
     effectiveFeedConfig.usdtOrdersEnabled
   );
+  const [feedMinUsdtStr, setFeedMinUsdtStr] = useState(() =>
+    String(effectiveFeedConfig.minUsdtOrderQty)
+  );
+  const [feedMaxUsdtStr, setFeedMaxUsdtStr] = useState(() =>
+    String(effectiveFeedConfig.maxUsdtOrderQty)
+  );
   const [feedUsdtEnabledNetworks, setFeedUsdtEnabledNetworks] = useState<UsdtNetwork[]>(
     effectiveFeedConfig.usdtEnabledNetworks
   );
@@ -270,6 +277,8 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     setFeedUsdtBuyStr(String(effectiveFeedConfig.usdtBuyRateInr));
     setFeedUsdtSellStr(String(effectiveFeedConfig.usdtSellRateInr));
     setFeedUsdtOrdersEnabled(effectiveFeedConfig.usdtOrdersEnabled);
+    setFeedMinUsdtStr(String(effectiveFeedConfig.minUsdtOrderQty));
+    setFeedMaxUsdtStr(String(effectiveFeedConfig.maxUsdtOrderQty));
     setFeedUsdtEnabledNetworks(effectiveFeedConfig.usdtEnabledNetworks);
   }, [effectiveFeedConfig]);
 
@@ -469,6 +478,8 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
     const marketRateVal = Number(feedUsdtMarketStr);
     const buyRateVal = Number(feedUsdtBuyStr);
     const sellRateVal = Number(feedUsdtSellStr);
+    const minUsdtVal = Number(feedMinUsdtStr);
+    const maxUsdtVal = Number(feedMaxUsdtStr);
     if (
       !Number.isFinite(countVal) ||
       !Number.isFinite(minVal) ||
@@ -495,6 +506,18 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       );
       return;
     }
+    if (
+      !Number.isFinite(minUsdtVal) ||
+      !Number.isFinite(maxUsdtVal) ||
+      minUsdtVal < 1 ||
+      maxUsdtVal < minUsdtVal ||
+      maxUsdtVal > 100000
+    ) {
+      setFeedFeedback(
+        'Check USDT order limits: Min USDT must be >= 1, Max USDT <= 100,000, and Min <= Max.'
+      );
+      return;
+    }
     const nextPoint = overrides?.pointDiscountEnabled ?? feedPointDiscountEnabled;
     const nextUsdtEnabled = overrides?.usdtOrdersEnabled ?? feedUsdtOrdersEnabled;
     const nextUsdtNets = overrides?.usdtEnabledNetworks ?? feedUsdtEnabledNetworks;
@@ -511,6 +534,8 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       usdtBuyRateInr: buyRateVal,
       usdtSellRateInr: sellRateVal,
       usdtOrdersEnabled: nextUsdtEnabled,
+      minUsdtOrderQty: minUsdtVal,
+      maxUsdtOrderQty: maxUsdtVal,
       usdtEnabledNetworks: nextUsdtNets,
     });
     setFeedSaving(true);
@@ -519,7 +544,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       await onSaveOrderFeedConfig(sanitized);
       setFeedFeedback(
         overrides?.successMessage ??
-          `Saved: ${sanitized.visibleOrderCount} orders · USDT Buy ₹${sanitized.usdtBuyRateInr.toFixed(2)} / Sell ₹${sanitized.usdtSellRateInr.toFixed(2)} (${sanitized.usdtOrdersEnabled ? `ON · ${sanitized.usdtEnabledNetworks.join('/')}` : 'PAUSED'}) · Point System ${sanitized.pointDiscountEnabled ? 'ON' : 'OFF'}.`
+          `Saved: ${sanitized.visibleOrderCount} orders · USDT ${sanitized.minUsdtOrderQty}–${sanitized.maxUsdtOrderQty} USDT · Buy ₹${sanitized.usdtBuyRateInr.toFixed(2)} / Sell ₹${sanitized.usdtSellRateInr.toFixed(2)} (${sanitized.usdtOrdersEnabled ? `ON · ${sanitized.usdtEnabledNetworks.join('/')}` : 'PAUSED'}) · Point System ${sanitized.pointDiscountEnabled ? 'ON' : 'OFF'}.`
       );
     } catch {
       setFeedFeedback('Could not update live order & USDT rate settings.');
@@ -553,7 +578,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
       usdtOrdersEnabled: nextEnabled,
       successMessage: nextEnabled
         ? 'USDT OTC Orders enabled across Order Desk & USDT Wallet.'
-        : 'USDT OTC Orders paused by Admin (existing USDT holders can still sell to INR).',
+        : 'USDT OTC Orders paused by Admin (existing USDT holders can still transfer USDT externally).',
     });
   };
 
@@ -762,7 +787,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-end">
                 <div className="space-y-1">
                   <label htmlFor="quick-usdt-market" className="block text-[11px] font-semibold text-neutral-700">
                     Market Price (₹/USDT)
@@ -808,12 +833,42 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                     className="w-full min-h-[38px] px-3 rounded-xl bg-white border border-emerald-200 text-xs font-mono font-bold text-neutral-950 outline-none"
                   />
                 </div>
+                <div className="space-y-1">
+                  <label htmlFor="quick-usdt-min-qty" className="block text-[11px] font-semibold text-neutral-700">
+                    Min USDT Qty
+                  </label>
+                  <input
+                    id="quick-usdt-min-qty"
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step="1"
+                    value={feedMinUsdtStr}
+                    onChange={(e) => setFeedMinUsdtStr(e.target.value)}
+                    className="w-full min-h-[38px] px-3 rounded-xl bg-white border border-emerald-200 text-xs font-mono font-bold text-neutral-950 outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="quick-usdt-max-qty" className="block text-[11px] font-semibold text-neutral-700">
+                    Max USDT Qty
+                  </label>
+                  <input
+                    id="quick-usdt-max-qty"
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step="1"
+                    value={feedMaxUsdtStr}
+                    onChange={(e) => setFeedMaxUsdtStr(e.target.value)}
+                    className="w-full min-h-[38px] px-3 rounded-xl bg-white border border-emerald-200 text-xs font-mono font-bold text-neutral-950 outline-none"
+                  />
+                </div>
                 <button
                   type="submit"
                   disabled={feedSaving}
                   className="min-h-[38px] px-4 rounded-xl bg-[#FFD600] hover:bg-[#FFC107] disabled:opacity-50 text-[#0A0A0A] text-xs font-extrabold whitespace-nowrap"
                 >
-                  {feedSaving ? 'Saving...' : 'Publish USDT Rates'}
+                  {feedSaving ? 'Saving...' : 'Publish USDT Config'}
                 </button>
               </div>
 
@@ -902,11 +957,6 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                             ? `USDT Buy · ${req.order.usdtQty ?? 0} USDT (${req.order.network ?? 'TRC20'} @ ₹${(req.order.usdtBuyRateInr ?? effectiveFeedConfig.usdtBuyRateInr ?? DEFAULT_USDT_BUY_RATE_INR).toFixed(2)})`
                             : `INR Order · ${req.order.planName}`}
                         </h2>
-                        {req.order.orderType === 'USDT' && req.order.custodyAddress && (
-                          <p className="text-[11px] font-mono text-emerald-700 truncate">
-                            External Wallet ({req.order.network ?? 'TRC20'}): {req.order.custodyAddress}
-                          </p>
-                        )}
                       </div>
 
                       <div className="text-left sm:text-right shrink-0">
@@ -915,7 +965,7 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                         </p>
                         <p className="text-[11px] text-neutral-500 font-mono tabular-nums whitespace-nowrap">
                           {req.order.orderType === 'USDT'
-                            ? `${req.order.usdtQty ?? 0} USDT · +${(req.order.commissionInr && req.order.commissionInr > 0 ? ((req.order.commissionInr / Math.max(1, req.order.amount)) * 100) : 4.7).toFixed(1)}% reward`
+                            ? `${req.order.usdtQty ?? 0} USDT · +${(req.order.commissionInr && req.order.commissionInr > 0 ? ((req.order.commissionInr / Math.max(1, req.order.amount)) * 100) : USDT_ORDER_COMMISSION_PCT).toFixed(1)}% reward`
                             : `Order ${formatCurrency(req.order.amount)} · Principal + ${ORDER_COMMISSION_PCT}% reward`}
                         </p>
                       </div>
@@ -1849,6 +1899,47 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="admin-usdt-min-qty"
+                    className="block text-[11px] font-semibold text-neutral-700"
+                  >
+                    Min USDT Order Qty
+                  </label>
+                  <input
+                    id="admin-usdt-min-qty"
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step="1"
+                    value={feedMinUsdtStr}
+                    onChange={(e) => setFeedMinUsdtStr(e.target.value)}
+                    data-testid="admin-usdt-min-qty-input"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-emerald-200 focus:border-emerald-500 text-sm font-mono font-bold text-neutral-950 outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="admin-usdt-max-qty"
+                    className="block text-[11px] font-semibold text-neutral-700"
+                  >
+                    Max USDT Order Qty
+                  </label>
+                  <input
+                    id="admin-usdt-max-qty"
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step="1"
+                    value={feedMaxUsdtStr}
+                    onChange={(e) => setFeedMaxUsdtStr(e.target.value)}
+                    data-testid="admin-usdt-max-qty-input"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-emerald-200 focus:border-emerald-500 text-sm font-mono font-bold text-neutral-950 outline-none"
+                  />
+                </div>
+              </div>
+
               <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-semibold text-neutral-800">
@@ -1916,6 +2007,8 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                   setFeedUsdtBuyStr(String(DEFAULT_USDT_BUY_RATE_INR));
                   setFeedUsdtSellStr(String(DEFAULT_USDT_SELL_RATE_INR));
                   setFeedUsdtOrdersEnabled(DEFAULT_ORDER_FEED_CONFIG.usdtOrdersEnabled);
+                  setFeedMinUsdtStr(String(DEFAULT_ORDER_FEED_CONFIG.minUsdtOrderQty));
+                  setFeedMaxUsdtStr(String(DEFAULT_ORDER_FEED_CONFIG.maxUsdtOrderQty));
                   setFeedUsdtEnabledNetworks([...ALL_USDT_NETWORKS]);
                 }}
                 className="min-h-[44px] px-4 rounded-xl bg-neutral-50 border border-neutral-200 hover:border-amber-400 text-xs font-semibold text-neutral-700"
@@ -1950,6 +2043,12 @@ export const AdminPanelScreen: React.FC<AdminPanelScreenProps> = ({
                 <dt className="text-neutral-500">USDT Market / Buy / Sell</dt>
                 <dd className="font-mono font-bold text-emerald-700 tabular-nums">
                   ₹{effectiveFeedConfig.usdtMarketRateInr.toFixed(2)} / ₹{effectiveFeedConfig.usdtBuyRateInr.toFixed(2)} / ₹{effectiveFeedConfig.usdtSellRateInr.toFixed(2)}
+                </dd>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-neutral-100">
+                <dt className="text-neutral-500">USDT Order Qty Limit</dt>
+                <dd className="font-mono font-bold text-neutral-950 tabular-nums">
+                  {effectiveFeedConfig.minUsdtOrderQty}–{effectiveFeedConfig.maxUsdtOrderQty} USDT
                 </dd>
               </div>
               <div className="flex justify-between py-1.5 border-b border-neutral-100">

@@ -508,6 +508,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'id', 'visibleOrderCount', 'minOrderAmountInr', 'maxOrderAmountInr', 'pointDiscountEnabled',
         'usdtMarketRateInr', 'usdtBuyRateInr', 'usdtSellRateInr',
+        'minUsdtOrderQty', 'maxUsdtOrderQty',
         'usdtOrdersEnabled', 'usdtEnabledNetworks', 'updatedAt'
       ]) &&
       isValidId(data.id) && data.id == configId &&
@@ -519,6 +520,9 @@ service cloud.firestore {
       (!('usdtBuyRateInr' in data) || (data.usdtBuyRateInr is number && data.usdtBuyRateInr >= 1 && data.usdtBuyRateInr <= 10000)) &&
       (!('usdtSellRateInr' in data) || (data.usdtSellRateInr is number && data.usdtSellRateInr >= 1 && data.usdtSellRateInr <= 10000)) &&
       (!('usdtBuyRateInr' in data) || !('usdtSellRateInr' in data) || data.usdtBuyRateInr <= data.usdtSellRateInr) &&
+      (!('minUsdtOrderQty' in data) || (data.minUsdtOrderQty is number && data.minUsdtOrderQty >= 1 && data.minUsdtOrderQty <= 100000)) &&
+      (!('maxUsdtOrderQty' in data) || (data.maxUsdtOrderQty is number && data.maxUsdtOrderQty >= 1 && data.maxUsdtOrderQty <= 100000)) &&
+      (!('minUsdtOrderQty' in data) || !('maxUsdtOrderQty' in data) || data.minUsdtOrderQty <= data.maxUsdtOrderQty) &&
       (!('usdtOrdersEnabled' in data) || data.usdtOrdersEnabled is bool) &&
       (!('usdtEnabledNetworks' in data) || (
         data.usdtEnabledNetworks is list &&
@@ -640,6 +644,17 @@ service cloud.firestore {
                   !('dailyCheckInDate' in incoming().diff(existing()).affectedKeys()) ||
                   !('dailyCheckInDate' in existing()) ||
                   incoming().dailyCheckInDate != existing().dailyCheckInDate
+                ) &&
+                (
+                  (!('claimedOrderMilestonesDate' in incoming().diff(existing()).affectedKeys()) &&
+                   !('claimedOrderMilestonesCount' in incoming().diff(existing()).affectedKeys())) ||
+                  !('claimedOrderMilestonesDate' in existing()) ||
+                  incoming().claimedOrderMilestonesDate != existing().claimedOrderMilestonesDate ||
+                  (
+                    ('claimedOrderMilestonesCount' in incoming()) &&
+                    (!('claimedOrderMilestonesCount' in existing()) ||
+                     incoming().claimedOrderMilestonesCount > existing().claimedOrderMilestonesCount)
+                  )
                 )
               )
             )

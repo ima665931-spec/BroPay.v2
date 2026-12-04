@@ -113,7 +113,7 @@ test('evaluateOrderMilestones unlocks 3, 5, and 10 order bonuses once per day', 
   assert.equal(unlockedFive.nextMilestone?.count, 10);
 });
 
-test('USDT orders earn 4.7% base + 2.3% boost (7.0%) plus ₹5 per ₹500 cash bonus', () => {
+test('USDT orders earn 1.7% base + 1.3% boost (3.0%) plus ₹5 per ₹500 cash bonus', () => {
   const now = 1_700_000_000_000;
   const activeExpiry = now + 3600_000;
 
@@ -123,12 +123,12 @@ test('USDT orders earn 4.7% base + 2.3% boost (7.0%) plus ₹5 per ₹500 cash b
     nowMs: now,
     orderType: 'USDT',
   });
-  assert.equal(boostedUsdt.basePct, 4.7);
-  assert.equal(boostedUsdt.extraPct, 2.3);
-  assert.equal(boostedUsdt.totalPct, 7.0);
-  assert.equal(boostedUsdt.totalCommissionInr, 70);
+  assert.equal(boostedUsdt.basePct, 1.7);
+  assert.equal(boostedUsdt.extraPct, 1.3);
+  assert.equal(boostedUsdt.totalPct, 3.0);
+  assert.equal(boostedUsdt.totalCommissionInr, 30);
   assert.equal(boostedUsdt.cashBonusInr, 10);
-  assert.equal(boostedUsdt.totalRewardWithBonusInr, 80);
+  assert.equal(boostedUsdt.totalRewardWithBonusInr, 40);
 
   const regularUsdt = computeBoostedOrderCommission({
     amountInr: 500,
@@ -137,10 +137,10 @@ test('USDT orders earn 4.7% base + 2.3% boost (7.0%) plus ₹5 per ₹500 cash b
     orderType: 'USDT',
   });
   assert.equal(regularUsdt.boostApplied, false);
-  assert.equal(regularUsdt.totalPct, 4.7);
-  assert.equal(regularUsdt.totalCommissionInr, 23.5);
+  assert.equal(regularUsdt.totalPct, 1.7);
+  assert.equal(regularUsdt.totalCommissionInr, 8.5);
   assert.equal(regularUsdt.cashBonusInr, 5);
-  assert.equal(regularUsdt.totalRewardWithBonusInr, 28.5);
+  assert.equal(regularUsdt.totalRewardWithBonusInr, 13.5);
 });
 
 test('validateDeleteAccountConfirmation enforces agreement and exact phrase', () => {

@@ -331,3 +331,112 @@ export const RewardCrownIcon: React.FC<IconProps> = ({ className = 'w-8 h-8' }) 
   </svg>
 );
 
+/**
+ * Multi-tone metallic gold/obsidian Admin Shield badge for header & sidebar
+ */
+export const AdminShieldBadgeIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg
+    viewBox="0 0 28 28"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="bp-adm-shield" x1="4" y1="2" x2="24" y2="26" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFE14D" />
+        <stop offset="55%" stopColor="#F59E0B" />
+        <stop offset="100%" stopColor="#B45309" />
+      </linearGradient>
+    </defs>
+    <path
+      d="M14 2.2L23.5 6.2V13.4C23.5 19.2 19.4 23.9 14 25.8C8.6 23.9 4.5 19.2 4.5 13.4V6.2L14 2.2Z"
+      fill="url(#bp-adm-shield)"
+      stroke="#78350F"
+      strokeWidth="1.2"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M14 5.2L20.6 8V13.2C20.6 17.4 17.8 20.9 14 22.5V5.2Z"
+      fill="#FFFBEB"
+      fillOpacity="0.25"
+    />
+    <path
+      d="M10.2 14L12.9 16.7L18.1 11.4"
+      stroke="#0A0A0A"
+      strokeWidth="2.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/**
+ * Brushed obsidian & gold vault lock emblem for top header security lock button
+ */
+export const VaultLockBadgeIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg
+    viewBox="0 0 28 28"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="bp-vlock-body" x1="5" y1="11" x2="23" y2="26" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#262626" />
+        <stop offset="100%" stopColor="#0A0A0A" />
+      </linearGradient>
+      <linearGradient id="bp-vlock-shackle" x1="9" y1="3" x2="19" y2="12" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFE14D" />
+        <stop offset="100%" stopColor="#D97706" />
+      </linearGradient>
+    </defs>
+    <path
+      d="M9.5 11.5V8.5C9.5 6 11.5 4 14 4C16.5 4 18.5 6 18.5 8.5V11.5"
+      stroke="url(#bp-vlock-shackle)"
+      strokeWidth="2.8"
+      strokeLinecap="round"
+    />
+    <rect x="5.5" y="11" width="17" height="13.5" rx="4" fill="url(#bp-vlock-body)" stroke="#F59E0B" strokeOpacity="0.6" strokeWidth="1.1" />
+    <circle cx="14" cy="16.5" r="2.1" fill="#FFD600" />
+    <rect x="13.1" y="17.5" width="1.8" height="3.6" rx="0.9" fill="#FFD600" />
+  </svg>
+);
+
+/**
+ * Polished 3D gold notification bell emblem for top header alerts button
+ */
+export const NotificationBellBadgeIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg
+    viewBox="0 0 28 28"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="bp-bell-grad" x1="6" y1="4" x2="22" y2="23" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFE45E" />
+        <stop offset="55%" stopColor="#F59E0B" />
+        <stop offset="100%" stopColor="#B45309" />
+      </linearGradient>
+    </defs>
+    <circle cx="14" cy="4.4" r="1.7" fill="#B45309" />
+    <path
+      d="M14 5.5C9.8 5.5 7 8.4 7 12.6V16.6L5.1 19.6C4.7 20.2 5.1 21 5.9 21H22.1C22.9 21 23.3 20.2 22.9 19.6L21 16.6V12.6C21 8.4 18.2 5.5 14 5.5Z"
+      fill="url(#bp-bell-grad)"
+      stroke="#78350F"
+      strokeWidth="1.15"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M10.2 9C11 7.6 12.4 6.9 14 6.9"
+      stroke="#FFFBEB"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
+    <path d="M11.6 21.5C12 23 12.9 23.8 14 23.8C15.1 23.8 16 23 16.4 21.5" fill="#78350F" />
+  </svg>
+);
+

@@ -1,9 +1,9 @@
-export type BiometricMethod = 'face' | 'fingerprint';
+export type BiometricMethod = 'fingerprint';
 
 export const DEFAULT_VAULT_PIN = '1234';
 
-export function resolveBiometricMethodLabel(method: BiometricMethod): string {
-  return method === 'face' ? 'Face ID' : 'Fingerprint';
+export function resolveBiometricMethodLabel(_method?: BiometricMethod): string {
+  return 'Fingerprint';
 }
 
 export function shouldEngageBiometricGate(params: {

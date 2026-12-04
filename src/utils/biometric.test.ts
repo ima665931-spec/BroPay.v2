@@ -7,9 +7,9 @@ import {
   verifyFallbackPin,
 } from './biometric';
 
-test('resolveBiometricMethodLabel returns human-readable biometric hardware label', () => {
-  assert.equal(resolveBiometricMethodLabel('face'), 'Face ID');
+test('resolveBiometricMethodLabel returns Fingerprint label only', () => {
   assert.equal(resolveBiometricMethodLabel('fingerprint'), 'Fingerprint');
+  assert.equal(resolveBiometricMethodLabel(), 'Fingerprint');
 });
 
 test('shouldEngageBiometricGate respects biometricEnabled, autostart, and forceLock', () => {
